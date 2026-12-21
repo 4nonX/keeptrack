@@ -1,0 +1,8 @@
+/.env
+/keeptrack
+/data/
+node_modules/
+/internal/webui/dist/*
+!/internal/webui/dist/.gitkeep
+/e2e/shots/
+/result

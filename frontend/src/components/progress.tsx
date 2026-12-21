@@ -1,0 +1,46 @@
+import type { Item } from '../types'
+import { clock, isEpisodic, unfinished } from '../format'
+
+const maxTicks = 26
+
+/** One tick per episode, filled as they are watched. Long shows get a plain bar. */
+export function Ticks({ item }: { item: Item }) {
+  if (!isEpisodic(item)) {
+    if (item.duration_seconds === 0) return null
+    return <Bar value={item.position_seconds / item.duration_seconds} label={`${clock(item.position_seconds)} of ${clock(item.duration_seconds)}`} />
+  }
+  const total = Math.max(item.total_episodes, item.aired_count, item.watched_count)
+  if (total === 0) return null
+  const label = `${item.watched_count} of ${item.total_episodes || `${total} aired`} episodes watched`
+  if (total > maxTicks) return <Bar value={item.watched_count / total} label={label} />
+  const aired = item.air_status === 'airing' ? Math.max(item.aired_count, item.watched_count) : total
+  const part = unfinished(item) && item.duration_seconds > 0 ? item.position_seconds / item.duration_seconds : 0
+  return (
+    <span className="ticks" role="img" aria-label={label}>
+      {Array.from({ length: total }, (_, i) => (
+        <i key={i} className={i < item.watched_count ? 'seen' : i >= aired ? 'unaired' : ''}>
+          {i === item.watched_count && part > 0 && <b style={{ width: `${part * 100}%` }} />}
+        </i>
+      ))}
+    </span>
+  )
+}
+
+function Bar({ value, label }: { value: number; label: string }) {
+  return (
+    <span className="bar" role="img" aria-label={label}>
+      <b style={{ width: `${Math.min(1, value) * 100}%` }} />
+    </span>
+  )
+}
+
+/** Progress in words. */
+export function progressText(item: Item): string {
+  if (isEpisodic(item)) {
+    const total = item.total_episodes
+    if (item.watched_count === 0 && total === 0) return ''
+    return total > 0 ? `${item.watched_count} of ${total}` : `${item.watched_count} watched`
+  }
+  if (item.duration_seconds > 0) return `${clock(item.position_seconds)} of ${clock(item.duration_seconds)}`
+  return ''
+}

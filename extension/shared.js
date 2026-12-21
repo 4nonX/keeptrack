@@ -1,0 +1,112 @@
+// Shared by the background script and the extension's own pages.
+
+export const ext = globalThis.browser ?? globalThis.chrome
+
+export class ServerError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.status = status
+  }
+}
+
+export async function connection() {
+  const { server, token } = await ext.storage.local.get(['server', 'token'])
+  return server && token ? { server, token } : null
+}
+
+export async function request(to, method, path, body) {
+  let response
+  try {
+    response = await fetch(`${to.server}/api/v1${path}`, {
+      method,
+      credentials: 'omit',
+      headers: { Authorization: `Bearer ${to.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ServerError(0, `Can’t reach ${to.server}. Check that the server is running and that this device can open it.`)
+  }
+  const data = await response.json().catch(() => null)
+  if (response.status === 401) throw new ServerError(401, 'KeepTrack no longer accepts this browser. Connect it again.')
+  if (!response.ok) throw new ServerError(response.status, data?.error ?? `The server answered with an error (${response.status}).`)
+  return data
+}
+
+export async function api(method, path, body) {
+  const to = await connection()
+  if (!to) throw new ServerError(401, 'Connect this browser to KeepTrack first.')
+  return request(to, method, path, body)
+}
+
+/** Reads a code like "http://nas:8080/#keeptrack=TOKEN". */
+export function parseCode(text) {
+  let url
+  try {
+    url = new URL(text.trim())
+  } catch {
+    return null
+  }
+  const token = new URLSearchParams(url.hash.slice(1)).get('keeptrack')
+  return token && /^https?:$/.test(url.protocol) ? { server: url.origin, token } : null
+}
+
+/** The permission pattern for an address. Patterns have no port. */
+export function originPattern(address) {
+  const url = new URL(address)
+  return `${url.protocol}//${url.hostname}/*`
+}
+
+/** The name under which a site's settings are kept. */
+export function siteKey(address) {
+  try {
+    const url = new URL(address)
+    return /^https?:$/.test(url.protocol) ? url.hostname.replace(/^www\./, '') : ''
+  } catch {
+    return ''
+  }
+}
+
+export const belongsTo = (host, site) => host === site || host.endsWith(`.${site}`)
+
+/** Settings of the followed site that an address is on: { site, add }, or null. */
+export async function followed(address) {
+  const host = siteKey(address)
+  const { sites = {} } = await ext.storage.local.get('sites')
+  const site = Object.keys(sites).find((s) => host && belongsTo(host, s))
+  return site ? { site, ...sites[site] } : null
+}
+
+export const sitePatterns = (address) => {
+  const host = siteKey(address)
+  // Numeric addresses and local names have no subdomains.
+  const single = !host.includes('.') || host.startsWith('[') || /^[\d.]+$/.test(host)
+  return single ? [`*://${host}/*`] : [`*://${host}/*`, `*://*.${host}/*`]
+}
+
+/** What the person taught about a site, kept locally so progress is read between refreshes. */
+export async function ruleFor(address) {
+  const host = siteKey(address)
+  const { rules = [] } = await ext.storage.local.get('rules')
+  return rules.find((r) => host && belongsTo(host, r.site)) ?? null
+}
+
+export async function refreshRules() {
+  await ext.storage.local.set({ rules: await api('GET', '/site-rules') })
+}
+
+/** Reads the page in a tab. Needs access to the tab. */
+export async function readPage(tab) {
+  await ext.scripting.executeScript({ target: { tabId: tab.id }, files: ['page.js'] })
+  const [result] = await ext.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: (rule) => globalThis.keeptrackReadPage(rule),
+    args: [await ruleFor(tab.url)],
+  })
+  return result.result
+}
+
+export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', video: 'Video', link: 'Bookmark' }
+
+export function kindOptions(select, value) {
+  select.replaceChildren(...Object.entries(kinds).map(([key, name]) => new Option(name, key, false, key === value)))
+}

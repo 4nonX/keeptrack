@@ -1,0 +1,346 @@
+package library
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"keeptrack/internal/detect"
+	"keeptrack/internal/fetch"
+)
+
+// Capture modes.
+const (
+	ModeSave    = "save"    // keep this page; the episode is where the person is now
+	ModeAuto    = "auto"    // a playing video reported its position
+	ModeWatched = "watched" // the episode or video was seen to the end
+)
+
+// finishedShare is how much of a video counts as watched, which leaves room for credits.
+const finishedShare = 0.85
+
+// Capture is a report from a browser about a page.
+type Capture struct {
+	Page detect.Page `json:"page"`
+	Mode string      `json:"mode"`
+	// Create allows a new item in auto mode. The other modes always create.
+	Create   bool `json:"create"`
+	Position int  `json:"position"`
+	Duration int  `json:"duration"`
+	// Corrections by the person. Zero values keep what was detected.
+	Title   string `json:"title"`
+	Kind    string `json:"kind"`
+	Season  int    `json:"season"`
+	Episode int    `json:"episode"`
+	Status  string `json:"status"`
+	// ItemID attaches the page to a known item, which also teaches its name there.
+	ItemID string `json:"item_id"`
+}
+
+// Preview is what a capture would do.
+type Preview struct {
+	Detection detect.Detection `json:"detection"`
+	Item      *Item            `json:"item"`
+}
+
+// Preview parses a page and finds the item it belongs to, without saving.
+func (l *Library) Preview(ctx context.Context, p detect.Page) (*Preview, error) {
+	d := detect.Detect(p)
+	out := &Preview{Detection: d}
+	id, err := l.resolve(ctx, l.db, p.URL, d)
+	if err != nil || id == "" {
+		return out, err
+	}
+	out.Item, err = l.Get(ctx, id)
+	return out, err
+}
+
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// resolve returns the id of the item that a page belongs to, or "".
+func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d detect.Detection) (string, error) {
+	find := func(sql string, args ...any) (string, error) {
+		var id string
+		err := q.QueryRow(ctx, sql, args...).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", nil
+		}
+		return id, err
+	}
+	named := d.Title != "" && detect.NormTitle(d.Title) != "" && d.Title != d.Site
+	if named && (d.Kind == detect.KindAnime || d.Kind == detect.KindTV || d.Kind == detect.KindMovie) {
+		key := detect.NormTitle(d.Title)
+		if d.Season > 1 {
+			// A show keeps all seasons in one item; an anime season is an item of its own.
+			id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=$2`, key, d.Season)
+			if err != nil || id != "" {
+				return id, err
+			}
+			id, err = find(`SELECT a.item_id::text FROM aliases a JOIN items i ON i.id=a.item_id WHERE a.title_key=$1 AND a.season=0 AND i.kind='tv'`, key)
+			if err != nil || id != "" {
+				return id, err
+			}
+		} else {
+			id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=0`, key)
+			if err != nil || id != "" {
+				return id, err
+			}
+		}
+		if d.Episode > 0 {
+			return "", nil
+		}
+	}
+	return find(`SELECT item_id::text FROM links WHERE url_key=$1 ORDER BY visited_at DESC LIMIT 1`, detect.URLKey(rawURL))
+}
+
+// ErrNotTracked means that an automatic report matched nothing and may not create an item.
+var ErrNotTracked = errors.New("this page is not in the library")
+
+// Capture records a page. The boolean reports whether a new item was made.
+func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
+	u, err := fetch.ValidURL(c.Page.URL)
+	if err != nil {
+		return nil, false, InputError("Only http and https pages can be saved.")
+	}
+	c.Page.URL = u.String()
+	switch c.Mode {
+	case ModeSave, ModeAuto, ModeWatched:
+	default:
+		return nil, false, InputError("Unknown capture mode.")
+	}
+	if c.Kind != "" && !validKind(c.Kind) {
+		return nil, false, InputError("Unknown type.")
+	}
+	if c.Duration < 0 || c.Position < 0 || c.Duration > 7*24*3600 {
+		c.Position, c.Duration = 0, 0
+	}
+	c.Position = min(c.Position, c.Duration)
+
+	seen := detect.Detect(c.Page)
+	d := seen
+	if c.Title != "" {
+		d.Title = c.Title
+	}
+	if c.Kind != "" {
+		d.KindSure = d.KindSure && c.Kind == d.Kind || c.Kind != d.Kind
+		d.Kind = c.Kind
+	}
+	if c.Season > 0 {
+		d.Season = c.Season
+	}
+	if c.Episode > 0 {
+		d.Episode = c.Episode
+	}
+
+	l.addMu.Lock()
+	defer l.addMu.Unlock()
+	var id string
+	created := false
+	err = pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
+		id = c.ItemID
+		if id == "" {
+			if id, err = l.resolve(ctx, tx, c.Page.URL, d); err != nil {
+				return err
+			}
+		}
+		if id == "" {
+			// Without a real name there is nothing worth adding on its own.
+			if c.Mode == ModeAuto && (!c.Create || d.Title == "" || d.Title == d.Site) {
+				return ErrNotTracked
+			}
+			if id, err = create(ctx, tx, d); err != nil {
+				return err
+			}
+			created = true
+		}
+		it, err := getItem(ctx, tx, id, true)
+		if err != nil {
+			return err
+		}
+		// A bookmark that turns out to be a film or show gets looked up.
+		if it.Kind == detect.KindLink && d.Kind != detect.KindLink {
+			if err := l.clearMatch(ctx, tx, it, d.Kind); err != nil {
+				return err
+			}
+			it.KindSure = d.KindSure
+		}
+		if err := teach(ctx, tx, it, seen, d); err != nil {
+			return err
+		}
+		if err := l.apply(ctx, tx, it, d, c, created); err != nil {
+			return err
+		}
+		return save(ctx, tx, it)
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	it, err := l.Get(ctx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	l.notify(id)
+	l.wakeAll()
+	return it, created, nil
+}
+
+func create(ctx context.Context, tx pgx.Tx, d detect.Detection) (string, error) {
+	title := d.Title
+	if title == "" {
+		title = d.Site
+	}
+	var id string
+	err := tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title, description, cover_source, art_due_at, season_hint)
+		VALUES ($1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6) RETURNING id::text`,
+		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season).Scan(&id)
+	return id, err
+}
+
+// teach remembers the names a site uses for an item.
+func teach(ctx context.Context, tx pgx.Tx, it *Item, names ...detect.Detection) error {
+	for _, d := range names {
+		if d.Title == "" || d.Title == d.Site || d.Kind == detect.KindVideo || d.Kind == detect.KindLink {
+			continue
+		}
+		if err := addAlias(ctx, tx, it, d.Title, d.Season); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int) error {
+	key := detect.NormTitle(title)
+	if key == "" {
+		return nil
+	}
+	if season <= 1 || (it.Kind == detect.KindTV && it.KindSure) {
+		season = 0
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO aliases (title_key, season, item_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, key, season, it.ID)
+	return err
+}
+
+// apply moves an item's progress according to a capture.
+func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detection, c Capture, created bool) error {
+	now := time.Now()
+	finished := c.Mode == ModeWatched || (c.Duration > 0 && float64(c.Position) >= finishedShare*float64(c.Duration))
+	played := c.Mode == ModeWatched || c.Position > 0
+	season, episode := 0, 0
+	if it.Episodic() && d.Episode > 0 {
+		episode = d.Episode
+		season = max(d.Season, 1)
+		if it.Kind == detect.KindAnime {
+			season = 1
+		}
+	}
+
+	// Saving an old tab must not pull a later episode back.
+	stale := c.Mode == ModeSave && it.CurrentEpisode > 0 && after(it.CurrentSeason, it.CurrentEpisode, season, episode)
+	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode) VALUES ($1,$2,$3,$4,$5,$6,$7)
+		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title,
+			season=excluded.season, episode=excluded.episode, visited_at=now()
+		WHERE NOT $8 OR (excluded.season, excluded.episode) >= (links.season, links.episode)`,
+		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave); err != nil {
+		return err
+	}
+
+	switch {
+	case episode > 0:
+		// Being on episode 7 means that 1 to 6 are behind you.
+		if after(season, episode-1, it.ProgressSeason, it.ProgressEpisode) {
+			it.ProgressSeason, it.ProgressEpisode = season, episode-1
+		}
+		if finished && after(season, episode, it.ProgressSeason, it.ProgressEpisode) {
+			it.ProgressSeason, it.ProgressEpisode = season, episode
+		}
+		if !stale {
+			samePlace := it.CurrentSeason == season && it.CurrentEpisode == episode
+			it.CurrentSeason, it.CurrentEpisode = season, episode
+			if played || !samePlace {
+				it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
+			}
+		}
+		if it.Status != Completed {
+			it.Status = Watching
+		}
+	case !it.Episodic():
+		if played {
+			it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
+		}
+		switch {
+		case finished:
+			if it.Status != Completed {
+				it.Status, it.CompletedAt = Completed, &now
+			}
+			it.PositionSeconds, it.DurationSeconds = 0, 0
+		case played && it.Status != Completed:
+			it.Status = Watching
+		}
+	}
+	if played || (created && episode > 0) {
+		it.LastWatchedAt = &now
+	}
+	if played {
+		if _, err := tx.Exec(ctx, `INSERT INTO history (item_id, season, episode, site, url, position_seconds, duration_seconds, finished) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT (item_id, season, episode) DO UPDATE SET site=excluded.site, url=excluded.url, position_seconds=excluded.position_seconds,
+				duration_seconds=excluded.duration_seconds, finished=history.finished OR excluded.finished, last_at=now()`,
+			it.ID, season, episode, d.Site, c.Page.URL, c.Position, c.Duration, finished); err != nil {
+			return err
+		}
+	}
+	if c.Status != "" {
+		return l.setStatus(ctx, tx, it, c.Status)
+	}
+	return l.settleCompletion(ctx, tx, it, false)
+}
+
+// AddURL saves a pasted address, reading the page for its title and artwork.
+func (l *Library) AddURL(ctx context.Context, raw, status string) (*Item, bool, error) {
+	if _, err := fetch.ValidURL(raw); err != nil {
+		return nil, false, InputError("Enter a full address that starts with http:// or https://.")
+	}
+	return l.Capture(ctx, Capture{Page: l.readPage(ctx, raw), Mode: ModeSave, Status: status})
+}
+
+// readPage downloads a page. Many sites refuse servers, so a failure still leaves the address to go by.
+func (l *Library) readPage(ctx context.Context, raw string) detect.Page {
+	if detect.YouTubeID(raw) != "" {
+		return detect.Page{URL: raw, Title: "YouTube video"} // the worker asks YouTube for the real title
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	p, err := l.web.Page(ctx, raw)
+	if err != nil {
+		slog.Info("could not read page", "site", detect.Site(raw), "error", err)
+	}
+	return p
+}
+
+// Add puts a title from a provider search into the library.
+func (l *Library) Add(ctx context.Context, provider, id, status string) (*Item, error) {
+	res, err := l.meta.Get(ctx, provider, id)
+	if err != nil {
+		return nil, err
+	}
+	if status == "" {
+		status = Planned
+	}
+	itemID, _, err := l.upsertResult(ctx, *res, func(tx pgx.Tx, it *Item, created bool) error {
+		if !created {
+			return nil
+		}
+		return l.setStatus(ctx, tx, it, status)
+	})
+	if err != nil {
+		return nil, err
+	}
+	l.notify(itemID)
+	l.wakeAll()
+	return l.Get(ctx, itemID)
+}

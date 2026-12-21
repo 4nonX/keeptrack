@@ -1,0 +1,7 @@
+.git
+.env
+e2e
+**/node_modules
+internal/webui/dist
+keeptrack
+data

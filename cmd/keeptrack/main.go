@@ -1,0 +1,163 @@
+// Command keeptrack is a self-hosted library that shows your progress in everything you watch.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"keeptrack/extension"
+	"keeptrack/internal/api"
+	"keeptrack/internal/covers"
+	"keeptrack/internal/fetch"
+	"keeptrack/internal/library"
+	"keeptrack/internal/meta"
+	"keeptrack/internal/store"
+	"keeptrack/internal/webui"
+)
+
+// version is set at build time.
+var version = "dev"
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	cmd := "serve"
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	var err error
+	switch cmd {
+	case "serve":
+		err = serve(ctx)
+	case "reset-password":
+		err = resetPassword(ctx)
+	case "healthcheck":
+		err = healthcheck(ctx)
+	case "version":
+		fmt.Println(version)
+	default:
+		err = fmt.Errorf("unknown command %q: use serve, reset-password, healthcheck or version", cmd)
+	}
+	if err != nil {
+		slog.Error("keeptrack stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func serve(ctx context.Context) error {
+	allowPrivate, err := strconv.ParseBool(env("KEEPTRACK_ALLOW_PRIVATE_ADDRESSES", "false"))
+	if err != nil {
+		return errors.New("KEEPTRACK_ALLOW_PRIVATE_ADDRESSES must be true or false")
+	}
+	art, err := covers.Open(env("KEEPTRACK_COVERS_DIR", "data/covers"))
+	if err != nil {
+		return fmt.Errorf("open the artwork folder: %w", err)
+	}
+	db, err := store.Open(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	ext, err := extension.Zip()
+	if err != nil {
+		return err
+	}
+
+	cfg := meta.DefaultConfig()
+	cfg.TMDBKey = strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
+	for key, dst := range map[string]*string{
+		"KEEPTRACK_ANILIST_URL": &cfg.AniListURL, "KEEPTRACK_TVMAZE_URL": &cfg.TVmazeURL,
+		"KEEPTRACK_CINEMETA_URL": &cfg.CinemetaURL, "KEEPTRACK_TMDB_URL": &cfg.TMDBURL, "KEEPTRACK_YOUTUBE_URL": &cfg.YouTubeURL,
+	} {
+		*dst = strings.TrimSuffix(env(key, *dst), "/")
+	}
+	provider := meta.New(cfg)
+	broker := api.NewBroker()
+	lib := library.New(db, provider, fetch.New(allowPrivate), art, broker.Publish)
+	background := make(chan struct{})
+	go func() {
+		defer close(background)
+		lib.Run(ctx)
+	}()
+
+	srv := &http.Server{
+		Addr:              env("KEEPTRACK_LISTEN", ":8080"),
+		Handler:           api.New(db, lib, provider, art, broker, webui.Files(), ext, version).Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
+	failed := make(chan error, 1)
+	go func() { failed <- srv.ListenAndServe() }()
+	slog.Info("KeepTrack is running", "address", srv.Addr, "version", version)
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+	// Open event streams would hold a graceful stop, so it is kept short.
+	end, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err = srv.Shutdown(end)
+	if err != nil {
+		err = srv.Close()
+	}
+	<-background // the database closes after the last lookup has stopped
+	return err
+}
+
+func resetPassword(ctx context.Context) error {
+	fmt.Print("New password: ")
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return errors.New("no password was entered")
+	}
+	db, err := store.Open(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := api.SetPassword(ctx, db, strings.TrimRight(line, "\r\n")); err != nil {
+		return err
+	}
+	fmt.Println("The password is changed. Every browser has to sign in again.")
+	return nil
+}
+
+func healthcheck(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	_, port, ok := strings.Cut(env("KEEPTRACK_LISTEN", ":8080"), ":")
+	if !ok {
+		return errors.New("KEEPTRACK_LISTEN has no port")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+port+"/healthz", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server answered %s", resp.Status)
+	}
+	return nil
+}

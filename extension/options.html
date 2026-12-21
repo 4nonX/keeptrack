@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>KeepTrack extension</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body class="full">
+    <h1>Connect this browser to KeepTrack</h1>
+    <p id="state" class="good" role="status"></p>
+    <form id="connect">
+      <p>In KeepTrack, open Settings, create a connection code under “Browser extension”, and paste it here.</p>
+      <label>Connection code <input id="code" required autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:8080/#keeptrack=…" /></label>
+      <p id="problem" class="problem" role="alert" hidden></p>
+      <div><button type="submit" class="main">Connect</button></div>
+    </form>
+    <section id="settings" hidden>
+      <h2>Your open tabs</h2>
+      <p>Save every tab you keep open as a reminder, then close them in one go.</p>
+      <button type="button" id="tabs" class="main">Save open tabs…</button>
+      <h2>Followed sites</h2>
+      <p>To follow a site, open it, click the KeepTrack button in the toolbar and turn on “Follow my progress”.</p>
+      <ul id="sites" class="sites"></ul>
+      <h2>Embedded players</h2>
+      <p>
+        Many sites load their player from other addresses that change often. If you allow all sites, you are not asked for each one. KeepTrack still reports only from the sites you follow.
+      </p>
+      <button type="button" id="all-sites">Allow all sites</button>
+      <p id="all-sites-done" class="good" hidden>All sites are allowed.</p>
+    </section>
+  </body>
+</html>

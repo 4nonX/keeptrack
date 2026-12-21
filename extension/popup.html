@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>KeepTrack</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body class="popup">
+    <p id="message" role="status" hidden></p>
+    <button type="button" id="connect" class="main" hidden>Connect to KeepTrack</button>
+    <form id="save" hidden>
+      <p id="known" class="good" hidden></p>
+      <label>Title <input id="title" required /></label>
+      <div class="row">
+        <label>Type <select id="kind"></select></label>
+        <label class="fixed" id="season-field">Season <input id="season" type="number" min="0" max="200" /></label>
+        <label class="fixed" id="episode-field">Episode <input id="episode" type="number" min="0" max="5000" /></label>
+      </div>
+      <div class="row">
+        <button type="submit" class="main" value="save">Save</button>
+        <button type="submit" value="watched">Watched</button>
+        <button type="submit" value="close">Save, close tab</button>
+      </div>
+    </form>
+    <div id="site" class="part" hidden>
+      <label class="check"><input type="checkbox" id="follow" /> <span id="follow-text"></span></label>
+      <label class="check" id="add-field"><input type="checkbox" id="add" /> Add new titles by itself</label>
+      <p id="player" hidden>
+        The player on this page comes from <strong id="player-name"></strong>, which KeepTrack can’t see yet.
+        <button type="button" id="allow-player" class="link">Allow it</button>
+      </p>
+      <p class="muted">
+        Read wrong? Show KeepTrack where to look:
+        <button type="button" class="link" data-pick="title">title</button>,
+        <button type="button" class="link" data-pick="season">season</button> or
+        <button type="button" class="link" data-pick="episode">episode</button>.
+      </p>
+    </div>
+    <div id="more" class="part row" hidden>
+      <button type="button" id="all-tabs">Save open tabs…</button>
+      <button type="button" id="open">Open library</button>
+    </div>
+  </body>
+</html>

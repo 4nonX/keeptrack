@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "KeepTrack",
+  "version": "1.0.0",
+  "description": "Saves your tabs to your own KeepTrack server and follows your progress on the sites you choose.",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "KeepTrack", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"], "type": "module" },
+  "permissions": ["activeTab", "alarms", "scripting", "storage"],
+  "optional_permissions": ["tabs"],
+  "optional_host_permissions": ["*://*/*"],
+  "minimum_chrome_version": "121",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "keeptrack@self-hosted.invalid",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["browsingActivity", "websiteContent"] }
+    }
+  }
+}

@@ -1,0 +1,126 @@
+export type Kind = 'anime' | 'tv' | 'movie' | 'video' | 'link'
+export type Status = 'planned' | 'watching' | 'paused' | 'completed' | 'dropped'
+
+export interface Item {
+  id: string
+  kind: Kind
+  title: string
+  original_title: string
+  status: Status
+  favorite: boolean
+  rating: number | null
+  notes: string
+  tags: string[]
+  genres: string[]
+  description: string
+  year: number
+  score: number
+  cover: string
+  banner: string
+  provider: string
+  provider_id: string
+  provider_url: string
+  air_status: '' | 'upcoming' | 'airing' | 'ended'
+  runtime_minutes: number
+  total_episodes: number
+  next_airs_at: string | null
+  next_air_episode: number
+  progress_season: number
+  progress_episode: number
+  current_season: number
+  current_episode: number
+  position_seconds: number
+  duration_seconds: number
+  meta_state: 'pending' | 'matched' | 'unmatched' | 'none'
+  meta_error: string
+  created_at: string
+  last_watched_at: string | null
+  watched_count: number
+  aired_count: number
+  next_season: number
+  next_episode: number
+  next_episode_name: string
+  link_url: string
+  link_site: string
+  link_season: number
+  link_episode: number
+  next_url: string
+}
+
+export interface Link {
+  id: string
+  site: string
+  url: string
+  page_title: string
+  season: number
+  episode: number
+  visited_at: string
+}
+
+export interface Watch {
+  season: number
+  episode: number
+  site: string
+  position_seconds: number
+  duration_seconds: number
+  finished: boolean
+  last_at: string
+}
+
+export interface Episode {
+  season: number
+  number: number
+  name: string
+  airs_at: string | null
+}
+
+export interface Detail extends Item {
+  links: Link[] | null
+  history: Watch[] | null
+  episodes: Episode[] | null
+}
+
+export interface SearchHit {
+  provider: string
+  id: string
+  kind: Kind
+  title: string
+  original_title: string
+  year: number
+  cover: string
+  total_episodes: number
+  known_id: string
+}
+
+export interface ImportEntry {
+  url: string
+  page_title: string
+  detection: { title: string; season: number; episode: number; kind: Kind; site: string }
+  known: Item | null
+}
+
+export interface ImportSummary {
+  added: number
+  updated: number
+  skipped: number
+}
+
+export interface Token {
+  id: string
+  name: string
+  created_at: string
+  last_used_at: string | null
+}
+
+export interface SiteRule {
+  site: string
+  title_selector: string
+  season_selector: string
+  episode_selector: string
+}
+
+export interface ServerStatus {
+  setup_required: boolean
+  signed_in: boolean
+  version: string
+}

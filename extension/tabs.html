@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Save open tabs</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="tabs.js"></script>
+  </head>
+  <body class="full">
+    <h1>Save open tabs</h1>
+    <p id="message" role="status"></p>
+    <button type="button" id="start" class="main">Read my open tabs</button>
+    <div id="review" hidden>
+      <p class="muted">Shows, films and videos are ticked. Tick any other page you want to keep as a bookmark. Several tabs of one show become one item at the latest episode.</p>
+      <label class="check"><input type="checkbox" id="every" /> Select all</label>
+      <ul id="tabs" class="tabs"></ul>
+      <div class="actions">
+        <button type="button" id="save">Save</button>
+        <button type="button" id="save-close" class="main">Save and close tabs</button>
+      </div>
+    </div>
+  </body>
+</html>
