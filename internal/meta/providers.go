@@ -265,7 +265,7 @@ func (m mazeShow) result() Result {
 	r := Result{
 		Provider: TVmaze, ID: strconv.Itoa(m.ID), Kind: detect.KindTV, Title: m.Name, Year: year(m.Premiered), Description: plainText(m.Summary),
 		Genres: m.Genres, Score: int(m.Rating.Average * 10), RuntimeMinutes: max(m.Runtime, m.AverageRuntime), URL: m.URL,
-		Anime: slices.Contains(m.Genres, "Anime") || (m.Type == "Animation" && m.Language == "Japanese"),
+		Anime: slices.Contains(m.Genres, "Anime") || m.Language == "Japanese",
 	}
 	if m.Image != nil {
 		r.Cover = m.Image.Original
@@ -354,7 +354,7 @@ type cineMeta struct {
 var reIMDb = regexp.MustCompile(`^tt\d{5,10}$`)
 
 func (m cineMeta) result() Result {
-	r := Result{Provider: Cinemeta, ID: m.IMDbID, Kind: detect.KindMovie, Title: m.Name, Description: plainText(m.Description), Cover: m.Poster,
+	r := Result{Provider: Cinemeta, ID: m.IMDbID, Kind: detect.KindMovie, Title: m.Name, Description: plainText(m.Description), Cover: strings.Replace(m.Poster, "/poster/small/", "/poster/medium/", 1),
 		Banner: m.Background, Genres: m.Genres, AirStatus: Ended, Year: year(string(m.ReleaseInfo))}
 	if r.ID == "" {
 		r.ID = m.ID

@@ -69,7 +69,9 @@ type Result struct {
 	Episodes       []Episode  `json:"-"`
 	MalID          int        `json:"-"`
 	SequelID       string     `json:"-"`
-	Anime          bool       `json:"-"`
+	// Anime marks a TV entry that an anime of the same name should win against,
+	// such as a live-action remake.
+	Anime bool `json:"-"`
 }
 
 // Match scores how well the result fits a title, from 0 to 1.

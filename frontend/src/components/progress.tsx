@@ -39,7 +39,7 @@ export function progressText(item: Item): string {
   if (isEpisodic(item)) {
     const total = item.total_episodes
     if (item.watched_count === 0 && total === 0) return ''
-    return total > 0 ? `${item.watched_count} of ${total}` : `${item.watched_count} watched`
+    return total > 0 ? `${item.watched_count} of ${total}` : `${item.watched_count} so far`
   }
   if (item.duration_seconds > 0) return `${clock(item.position_seconds)} of ${clock(item.duration_seconds)}`
   return ''
