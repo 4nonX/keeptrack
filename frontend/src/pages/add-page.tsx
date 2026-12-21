@@ -16,12 +16,14 @@ export function AddPage() {
   const shared = linkIn(params.get('url') ?? '') || linkIn(params.get('text') ?? '') || linkIn(params.get('title') ?? '')
   // The browser's own title is better than what the site shows a server.
   const sharedTitle = linkIn(params.get('title') ?? '') ? '' : (params.get('title') ?? '')
+  const seconds = (name: string) => Math.floor(Number(params.get(name))) || 0
+  const sharedDetails = { title: sharedTitle, position: seconds('position'), duration: seconds('duration') }
   const [text, setText] = useState(shared || (params.get('q') ?? ''))
   const [query, setQuery] = useState(shared ? '' : (params.get('q') ?? ''))
   const link = linkIn(text)
 
   const addLink = useAction({
-    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, title: url === shared ? sharedTitle : '' }),
+    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, ...(url === shared ? sharedDetails : {}) }),
     onDone: ({ item }) => void navigate(`/item/${item.id}`, { replace: true }),
   })
   const addTitle = useAction({

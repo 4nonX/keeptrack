@@ -270,17 +270,15 @@ func (s *Server) routes(route func(string, access, handler)) {
 	})
 	route("POST /items", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
-			URL      string `json:"url"`
-			Title    string `json:"title"`
+			library.Address
 			Provider string `json:"provider"`
 			ID       string `json:"id"`
-			Status   string `json:"status"`
 		}](w, r)
 		if err != nil {
 			return nil, err
 		}
 		if in.URL != "" {
-			it, created, err := s.lib.AddURL(r.Context(), in.URL, in.Title, in.Status)
+			it, created, err := s.lib.AddURL(r.Context(), in.Address)
 			return m{"item": it, "created": created}, err
 		}
 		it, err := s.lib.Add(r.Context(), in.Provider, in.ID, in.Status)

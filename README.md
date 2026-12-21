@@ -6,7 +6,9 @@ One self-hosted library for everything you watch: anime, TV shows, films, YouTub
 
 Your sites each have their own account, and most offer no way to read it from outside. KeepTrack therefore doesn't need those accounts. A browser extension reads the page you are on (title, season, episode) and the position of the video player, and reports that to your own server. It works the same on every site and never sees your passwords.
 
-- An episode counts as watched at 85% of its length.
+- The exact second is saved when you pause, leave the page or close the tab, and every 10 seconds in between.
+- “Resume at 12:34” opens the page and jumps there. YouTube, Twitch, Vimeo and Netflix get their own start time links, which work on any device. On all other sites the extension moves the player, so the site has to be followed in the browser that opens the link.
+- An episode counts as watched at 85% of its length. Its history entry still remembers where you stopped.
 - Being on episode 7 marks 1 to 6 as watched. Going back to an old episode never lowers your progress.
 - The same show on two sites is one item, with a link to each site.
 - Each anime season is its own item, as on AniList. A TV show keeps all its seasons in one item.

@@ -124,6 +124,40 @@ try {
     assert.equal(item.total_episodes, 28)
   })
 
+  const playerOf = (page) => until('the player', () => page.frames().find((f) => f.url().includes('/player')))
+  const timeOf = async (page) => (await playerOf(page)).evaluate(() => Math.floor(document.querySelector('video').currentTime))
+  const saved = async (seconds) => (await find('Frieren')).position_seconds === seconds
+
+  await step('pausing saves the exact second', async () => {
+    const frame = await play(show, 400)
+    await show.waitForTimeout(4000)
+    await frame.evaluate(() => document.querySelector('video').pause())
+    const stopped = await timeOf(show)
+    await until(`second ${stopped}`, () => saved(stopped), 3000)
+  })
+
+  await step('a resume link jumps to that second, and closing the tab saves the new one', async () => {
+    await web.goto(server)
+    const stopped = (await find('Frieren')).position_seconds
+    const label = `Resume at ${Math.floor(stopped / 60)}:${String(stopped % 60).padStart(2, '0')}`
+    const [resumed] = await Promise.all([context.waitForEvent('page'), web.getByRole('link', { name: label }).click()])
+    await until('the jump', async () => (await timeOf(resumed)) === stopped)
+    assert.ok(!resumed.url().includes('keeptrack-t'))
+    const frame = await playerOf(resumed)
+    // Some players go back to the start once they are ready.
+    await frame.evaluate(async () => {
+      const v = document.querySelector('video')
+      v.currentTime = 0
+      await v.play()
+    })
+    await until('the second jump', async () => (await timeOf(resumed)) >= stopped + 3)
+    await resumed.waitForTimeout(2500)
+    const left = await timeOf(resumed)
+    const address = resumed.url()
+    await worker.evaluate(async (url) => chrome.tabs.remove(Math.max(...(await chrome.tabs.query({ url: '*://www.animesite.test/*' })).filter((t) => t.url === url).map((t) => t.id))), address)
+    await until(`second ${left} or the next`, async () => (await saved(left)) || (await saved(left + 1)), 4000)
+  })
+
   await step('reaching the end marks the episode as watched', async () => {
     const frame = await play(show, 1150)
     await until('episode 5', async () => (await find('Frieren')).progress_episode === 5, 20_000)
@@ -175,17 +209,23 @@ try {
       const tab = await context.newPage()
       await tab.goto(at(host, `/p?t=${encodeURIComponent(title)}`))
     }
+    // This one never played long enough to be followed, but its video is not at the start.
+    const halfway = await context.newPage()
+    await halfway.goto(at('www.animesite.test', '/watch/frieren?n=7'))
+    await (await playerOf(halfway)).evaluate(() => (document.querySelector('video').currentTime = 600))
     const tabs = await context.newPage()
     await tabs.goto(`${extensionUrl}tabs.html`)
     await tabs.getByRole('button', { name: 'Read my open tabs' }).click()
-    await tabs.getByText('3 pages are open').waitFor()
+    await tabs.getByText('4 pages are open').waitFor()
     assert.equal(await tabs.getByLabel('Save A page to read').isChecked(), false)
     await tabs.getByLabel('Select all').check()
     await tabs.screenshot({ path: join(shots, 'extension-tabs.png') })
     await tabs.getByRole('button', { name: 'Save and close tabs' }).click()
-    await tabs.getByText('Saved: 2 new, 1 already').waitFor()
-    await until('closed tabs', () => !context.pages().some((p) => /shows\.test|blog\.test/.test(p.url())))
+    await tabs.getByText('Saved: 2 new, 2 already').waitFor()
+    await until('closed tabs', () => !context.pages().some((p) => /shows\.test|blog\.test|n=7/.test(p.url())))
     await tabs.close()
+    const frieren = await find('Frieren')
+    assert.deepEqual([frieren.current_episode, frieren.position_seconds], [7, 600])
     await until('the match', async () => (await find('Dark'))?.total_episodes === 5)
   })
 
@@ -219,10 +259,27 @@ try {
     const bookmark = await web.getByRole('link', { name: 'Save to KeepTrack' }).getAttribute('href')
     const plain = await context.newPage()
     await plain.goto(at('noext.test', '/p?t=' + encodeURIComponent('Hero Story Episode 9')))
-    const [opened] = await Promise.all([context.waitForEvent('page'), plain.evaluate((code) => (0, eval)(code.replace('javascript:', '')), bookmark)])
+    const [opened] = await Promise.all([context.waitForEvent('page'), plain.evaluate((code) => (0, eval)(decodeURIComponent(code.replace('javascript:', ''))), bookmark)])
     await opened.getByRole('heading', { name: 'Hero Story' }).waitFor()
     assert.equal((await find('Hero Story')).current_episode, 9)
     await opened.close()
+    // With a player on the page it saves the time as well, and later jumps there.
+    const click = (page) => page.evaluate((code) => (0, eval)(decodeURIComponent(code.replace('javascript:', ''))), bookmark)
+    const seek = (page, to) => page.evaluate((time) => (document.querySelector('video').currentTime = time), to)
+    const ready = (page) => page.waitForFunction(() => document.querySelector('video').duration > 0)
+    await plain.goto(at('noext.test', '/player'))
+    await ready(plain)
+    await seek(plain, 200)
+    const [kept] = await Promise.all([context.waitForEvent('page'), click(plain)])
+    const resume = kept.getByRole('link', { name: 'Resume at 3:20' }).first()
+    const address = await resume.getAttribute('href')
+    await plain.goto('about:blank')
+    await plain.goto(address)
+    await ready(plain)
+    await click(plain)
+    assert.equal(await plain.evaluate(() => document.querySelector('video').currentTime), 200)
+    assert.ok(!plain.url().includes('#'))
+    await kept.close()
     await plain.close()
     await until('all covers', async () => (await items()).filter((i) => i.kind !== 'link').every((i) => i.cover))
   })

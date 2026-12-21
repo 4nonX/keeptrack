@@ -91,6 +91,8 @@ type Item struct {
 	LinkSeason      int    `json:"link_season" db:"link_season"`
 	LinkEpisode     int    `json:"link_episode" db:"link_episode"`
 	NextURL         string `json:"next_url" db:"-"`
+	// ResumeURL opens the unfinished video at PositionSeconds.
+	ResumeURL string `json:"resume_url" db:"resume_url"`
 }
 
 // Episodic reports whether the item is counted in episodes.
@@ -107,7 +109,8 @@ SELECT i.id::text, i.kind, i.kind_sure, i.title, i.title_edited, i.original_titl
   coalesce(nx.season, i.progress_season)::int AS next_season,
   coalesce(nx.number, CASE WHEN ep.total > 0 THEN 0 ELSE i.progress_episode + 1 END)::int AS next_episode,
   coalesce(nx.name, '') AS next_episode_name,
-  coalesce(l.url, '') AS link_url, coalesce(l.site, '') AS link_site, coalesce(l.season, 0) AS link_season, coalesce(l.episode, 0) AS link_episode
+  coalesce(l.url, '') AS link_url, coalesce(l.site, '') AS link_site, coalesce(l.season, 0) AS link_season, coalesce(l.episode, 0) AS link_episode,
+  coalesce(h.url, '') AS resume_url
 FROM items i
 CROSS JOIN LATERAL (
   SELECT count(*) AS total, count(*) FILTER (WHERE (e.season, e.number) <= (i.progress_season, i.progress_episode)) AS watched,
@@ -116,7 +119,8 @@ CROSS JOIN LATERAL (
 LEFT JOIN LATERAL (
   SELECT e.season, e.number, e.name FROM episodes e
   WHERE e.item_id = i.id AND (e.season, e.number) > (i.progress_season, i.progress_episode) ORDER BY e.season, e.number LIMIT 1) nx ON true
-LEFT JOIN LATERAL (SELECT * FROM links WHERE item_id = i.id ORDER BY visited_at DESC LIMIT 1) l ON true `
+LEFT JOIN LATERAL (SELECT * FROM links WHERE item_id = i.id ORDER BY visited_at DESC LIMIT 1) l ON true
+LEFT JOIN history h ON h.item_id = i.id AND h.season = i.current_season AND h.episode = i.current_episode `
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -135,6 +139,12 @@ func queryItems(ctx context.Context, q querier, where string, args ...any) ([]*I
 }
 
 func (i *Item) finish() {
+	seen := i.CurrentEpisode > 0 && !after(i.CurrentSeason, i.CurrentEpisode, i.ProgressSeason, i.ProgressEpisode)
+	if i.PositionSeconds > 0 && !seen {
+		i.ResumeURL = detect.ResumeURL(i.ResumeURL, i.PositionSeconds)
+	} else {
+		i.ResumeURL = ""
+	}
 	if i.Episodic() && i.LinkEpisode > 0 && !after(i.LinkSeason, i.LinkEpisode, i.ProgressSeason, i.ProgressEpisode) {
 		i.NextURL = detect.NextEpisodeURL(i.LinkURL, i.LinkEpisode)
 	}
@@ -164,7 +174,12 @@ type Watch struct {
 	DurationSeconds int       `json:"duration_seconds" db:"duration_seconds"`
 	Finished        bool      `json:"finished" db:"finished"`
 	LastAt          time.Time `json:"last_at" db:"last_at"`
+	// ResumeURL opens the video where it was stopped, unless that was the very end.
+	ResumeURL string `json:"resume_url" db:"-"`
 }
+
+// atTheEnd is how many seconds before its end a video has nothing left to resume.
+const atTheEnd = 30
 
 // Detail is an item with everything attached to it.
 type Detail struct {
@@ -236,6 +251,11 @@ func (l *Library) Detail(ctx context.Context, id string) (*Detail, error) {
 	rows, _ = l.db.Query(ctx, `SELECT season, episode, site, url, position_seconds, duration_seconds, finished, last_at FROM history WHERE item_id = $1 ORDER BY last_at DESC, season DESC, episode DESC LIMIT 200`, id)
 	if d.History, err = pgx.CollectRows(rows, pgx.RowToStructByName[Watch]); err != nil {
 		return nil, err
+	}
+	for i := range d.History {
+		if w := &d.History[i]; w.PositionSeconds > 0 && w.PositionSeconds < w.DurationSeconds-atTheEnd {
+			w.ResumeURL = detect.ResumeURL(w.URL, w.PositionSeconds)
+		}
 	}
 	rows, _ = l.db.Query(ctx, `SELECT season, number, name, airs_at FROM episodes WHERE item_id = $1 ORDER BY season, number`, id)
 	d.Episodes, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (e meta.Episode, err error) {

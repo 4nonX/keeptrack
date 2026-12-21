@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, kindOptions, originPattern, readPage, refreshRules, siteKey, sitePatterns } from './shared.js'
+import { api, connection, ext, followed, kindOptions, originPattern, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -95,6 +95,7 @@ $('save').addEventListener('submit', async (event) => {
   try {
     const { item, created } = await api('POST', '/capture', {
       page: read.page,
+      ...(choice === 'watched' ? {} : await readPosition(tab)),
       mode: choice === 'watched' ? 'watched' : 'save',
       title: $('title').value.trim() === detected.title ? '' : $('title').value.trim(),
       kind: $('kind').value === detected.kind ? '' : $('kind').value,

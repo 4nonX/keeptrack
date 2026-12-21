@@ -537,6 +537,7 @@ var trackingParams = regexp.MustCompile(`(?i)^(utm_.*|fbclid|gclid|si|feature|pp
 
 // URLKey reduces a URL to a stable identity, without tracking parameters or fragments.
 func URLKey(raw string) string {
+	raw = CleanURL(raw)
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" {
 		return raw

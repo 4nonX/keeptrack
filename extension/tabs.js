@@ -1,4 +1,4 @@
-import { api, connection, ext, kindOptions, siteKey } from './shared.js'
+import { api, connection, ext, kindOptions, readPosition, siteKey } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -97,8 +97,15 @@ async function save(close) {
   }
   $('save').disabled = $('save-close').disabled = true
   try {
+    const positions = await Promise.all(
+      chosen.map(async ({ tabIds }) => {
+        const all = await Promise.all(tabIds.map((id) => ext.tabs.get(id).then(readPosition, () => ({ position: 0, duration: 0 }))))
+        return all.sort((a, b) => b.position - a.position)[0]
+      }),
+    )
     const result = await api('POST', '/import/links', {
-      entries: chosen.map(({ entry, title, kind, season, episode }) => ({
+      entries: chosen.map(({ entry, title, kind, season, episode }, index) => ({
+        ...positions[index],
         page: { url: entry.url, title: entry.page_title },
         title: title.value.trim() === entry.detection.title ? '' : title.value.trim(),
         kind: kind.value === entry.detection.kind ? '' : kind.value,

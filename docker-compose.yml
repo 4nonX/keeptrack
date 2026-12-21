@@ -3,7 +3,7 @@ name: keeptrack
 services:
   app:
     build: .
-    image: keeptrack:1.1.0
+    image: keeptrack:1.2.0
     restart: unless-stopped
     depends_on:
       db:

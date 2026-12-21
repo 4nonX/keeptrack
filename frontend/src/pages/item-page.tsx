@@ -151,6 +151,11 @@ function ItemView({ item }: { item: Detail }) {
                       {w.episode > 0 ? episodeLabel(item, w.season, w.episode) : item.title}
                       {!w.finished && w.duration_seconds > 0 && <span className="muted nums"> stopped at {clock(w.position_seconds)}</span>}
                     </span>
+                    {w.resume_url && (
+                      <a className="nums" href={w.resume_url} target="_blank" rel="noreferrer">
+                        Resume at {clock(w.position_seconds)}
+                      </a>
+                    )}
                     <span className="muted">
                       {w.site && `${w.site}, `}
                       {ago(w.last_at)}

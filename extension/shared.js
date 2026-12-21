@@ -105,6 +105,24 @@ export async function readPage(tab) {
   return result.result
 }
 
+/** Where the video in a tab is: { position, duration }. Zero when there is none, or when the browser gives no access. */
+export async function readPosition(tab) {
+  const none = { position: 0, duration: 0 }
+  if (tab.discarded) return none // asking would load the page again
+  const look = ext.scripting
+    .executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: () =>
+        [...document.querySelectorAll('video')]
+          .filter((v) => Number.isFinite(v.duration) && v.duration >= 120 && v.currentTime >= 30)
+          .map((v) => ({ position: Math.floor(v.currentTime), duration: Math.floor(v.duration) })),
+    })
+    .then((frames) => frames.flatMap((frame) => frame.result ?? []).sort((a, b) => b.duration - a.duration)[0] ?? none)
+    .catch(() => none)
+  // A tab that hangs must not hold up the others.
+  return Promise.race([look, new Promise((resolve) => setTimeout(resolve, 3000, none))])
+}
+
 export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', video: 'Video', link: 'Bookmark' }
 
 export function kindOptions(select, value) {

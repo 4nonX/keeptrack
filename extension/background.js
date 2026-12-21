@@ -90,12 +90,65 @@ const badge = async (tabId, text, color, title) => {
   }
 }
 
-async function onPlaying({ position, duration }, sender) {
-  const tab = sender.tab
+const videosKept = 20
+let lastNote = Promise.resolve()
+/** Remembers which page a video belongs to. When a tab closes, the page can't be asked any more. */
+function note(id, page, site) {
+  const run = async () => {
+    const { seen = [] } = await ext.storage.session.get('seen')
+    await ext.storage.session.set({ seen: [...seen.filter((s) => s.id !== id), { id, page, site }].slice(-videosKept) })
+  }
+  lastNote = lastNote.then(run, run)
+  return lastNote
+}
+
+async function noted(id) {
+  await lastNote.catch(() => undefined)
+  const { seen = [] } = await ext.storage.session.get('seen')
+  return seen.find((s) => s.id === id) ?? null
+}
+
+async function readNow(tab) {
   const site = tab?.url ? await followed(tab.url) : null
-  if (!site) return
-  const read = await ext.tabs.sendMessage(tab.id, { type: 'read-page', rule: await ruleFor(tab.url) }, { frameId: 0 })
-  if (!read) return
+  if (!site) return null
+  const read = await ext.tabs.sendMessage(tab.id, { type: 'read-page', rule: await ruleFor(tab.url) }, { frameId: 0 }).catch(() => null)
+  return read && { page: read.page, site }
+}
+
+async function onStarted({ id }, sender) {
+  const read = await readNow(sender.tab)
+  if (read) await note(id, read.page, read.site)
+}
+
+const withoutMark = (address) => address.replace(/#.*$/, '')
+const resumeKey = (tab) => `resume-${tab.id}`
+
+/** A link from KeepTrack was opened. The player that should jump may sit in another frame. */
+async function onResumeAt({ at, url }, sender) {
+  await ext.storage.session.set({ [resumeKey(sender.tab)]: { at, page: withoutMark(url) } })
+}
+
+async function onResumePoint(_message, sender) {
+  const tab = sender.tab
+  if (!tab?.url) return null
+  // A player can be ready before the page around it has handed over the start time.
+  const inAddress = /[#?&]keeptrack-t=(\d+)$/.exec(tab.url)
+  if (inAddress) return { at: Number(inAddress[1]) }
+  const key = resumeKey(tab)
+  const { [key]: wanted } = await ext.storage.session.get(key)
+  return wanted?.page === withoutMark(tab.url) ? { at: wanted.at } : null
+}
+
+const onResumed = (_message, sender) => ext.storage.session.remove(resumeKey(sender.tab))
+
+const sent = new Map() // the last position per video, to skip repeats
+async function onPlaying({ id, leaving, position, duration }, sender) {
+  const tab = sender.tab
+  const read = (leaving && (await noted(id))) || (await readNow(tab)) || (await noted(id))
+  if (!read || (leaving && sent.get(id) === position)) return
+  sent.set(id, position)
+  const { site } = read
+  if (!leaving) await note(id, read.page, site).catch(() => undefined)
   // The player may sit in a frame that the page reader can't look into.
   read.page.has_video ||= duration >= 1200
   try {
@@ -112,16 +165,27 @@ async function onPicked({ field, selector }, sender) {
   await refreshRules()
 }
 
-const handlers = { playing: onPlaying, picked: onPicked, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
   if (!handler) return false
   handler(message, sender).then(
-    () => reply({ ok: true }),
+    (answer) => reply({ ok: true, ...answer }),
     (error) => reply({ ok: false, error: error.message }),
   )
   return true
+})
+
+ext.tabs.onRemoved.addListener((tabId) => void ext.storage.session.remove(resumeKey({ id: tabId })))
+// Messages that a page sends while it closes can get lost, but the end of a connection is always noticed.
+ext.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'position') return
+  let last = null
+  port.onMessage.addListener((message) => (last = message))
+  port.onDisconnect.addListener(() => {
+    if (last) void onPlaying({ ...last, leaving: true }, port.sender)
+  })
 })
 
 ext.permissions.onAdded.addListener(() => void finishFollowing())

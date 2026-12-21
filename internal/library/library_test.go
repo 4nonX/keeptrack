@@ -185,7 +185,7 @@ func TestMovieVideoAndBookmark(t *testing.T) {
 	l, f := setup(t)
 	ctx := context.Background()
 	m := capture(t, l, Capture{Mode: ModeAuto, Create: true, Position: 3000, Duration: 8160, Page: detect.Page{URL: "https://films.example/movie/the-matrix", Title: "Watch The Matrix Online", HasVideo: true}})
-	v, _, err := l.AddURL(ctx, "https://youtu.be/dQw4w9WgXcQ?si=1", "", "")
+	v, _, err := l.AddURL(ctx, Address{URL: "https://youtu.be/dQw4w9WgXcQ?si=1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,9 +211,36 @@ func TestMovieVideoAndBookmark(t *testing.T) {
 
 func TestTitleFromTheBrowserWins(t *testing.T) {
 	l, f := setup(t)
-	it, _, err := l.AddURL(context.Background(), f.URL+"/blocked", "Mushishi Episode 8 - AnimeSite", "")
+	it, _, err := l.AddURL(context.Background(), Address{URL: f.URL + "/blocked", Title: "Mushishi Episode 8 - AnimeSite"})
 	if err != nil || it.Title != "Mushishi" || it.CurrentEpisode != 8 {
 		t.Fatalf("%+v %v", it, err)
+	}
+}
+
+func TestResumeLinks(t *testing.T) {
+	l, _ := setup(t)
+	ctx := context.Background()
+	watch := func(url, title string, position int) *Item {
+		return capture(t, l, Capture{Mode: ModeAuto, Create: true, Position: position, Duration: 1400, Page: detect.Page{URL: url, Title: title, HasVideo: true}})
+	}
+	it := watch("https://anime.example/w/5", "Mushishi Episode 5", 754)
+	if want := "https://anime.example/w/5#keeptrack-t=754"; it.ResumeURL != want || it.PositionSeconds != 754 {
+		t.Fatalf("got %q at %d", it.ResumeURL, it.PositionSeconds)
+	}
+	// Opening that link and stopping later is the same page.
+	it = watch(it.ResumeURL, "Mushishi Episode 5", 801)
+	if want := "https://anime.example/w/5#keeptrack-t=801"; it.ResumeURL != want || it.LinkURL != "https://anime.example/w/5" {
+		t.Fatalf("got %q, link %q", it.ResumeURL, it.LinkURL)
+	}
+	// Past the credits mark the episode is done, but history still knows the place.
+	it = watch("https://anime.example/w/5", "Mushishi Episode 5", 1250)
+	d, err := l.Detail(ctx, it.ID)
+	if err != nil || it.ResumeURL != "" || len(d.History) != 1 || d.History[0].ResumeURL != "https://anime.example/w/5#keeptrack-t=1250" {
+		t.Fatalf("%q %+v %v", it.ResumeURL, d, err)
+	}
+	video, _, err := l.AddURL(ctx, Address{URL: "https://youtu.be/dQw4w9WgXcQ?t=3", Position: 61, Duration: 212})
+	if err != nil || video.ResumeURL != "https://youtu.be/dQw4w9WgXcQ?t=61s" {
+		t.Fatalf("%+v %v", video, err)
 	}
 }
 

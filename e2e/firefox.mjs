@@ -107,6 +107,30 @@ try {
     assert.equal(item.total_episodes, 28)
   })
 
+  await step('closing the tab saves the exact second, and a resume link jumps there', async () => {
+    const player = async (script) => {
+      await driver.switchTo().frame(await wait(By.css('iframe')))
+      const value = await driver.executeScript(`const v = document.querySelector('video'); ${script}`)
+      await driver.switchTo().defaultContent()
+      return value
+    }
+    const frieren = async () => (await items()).find((i) => i.title.startsWith('Frieren'))
+    await driver.get(at('www.animesite.test', '/watch/frieren?n=6'))
+    await player('v.currentTime = 300; v.playbackRate = 8; return v.play()')
+    await until('episode 6', async () => (await frieren()).current_episode === 6 && (await frieren()).position_seconds > 330, 30_000)
+    await driver.sleep(2500)
+    await driver.switchTo().window(show)
+    const left = await player('v.playbackRate = 1; return Math.floor(v.currentTime)')
+    await driver.close()
+    await driver.switchTo().window(web)
+    const item = await until(`second ${left}`, async () => {
+      const i = await frieren()
+      return i.position_seconds >= left && i.position_seconds <= left + 1 ? i : null
+    }, 5000)
+    show = await open(item.resume_url)
+    await until('the jump', async () => (await player('return Math.floor(v.currentTime)')) === item.position_seconds)
+  })
+
   await step('open tabs are saved and closed', async () => {
     await open(at('shows.test', '/p?t=Dark%20S01E02'))
     await openOwn('tabs.html')

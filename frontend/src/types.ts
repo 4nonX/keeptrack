@@ -45,6 +45,7 @@ export interface Item {
   link_season: number
   link_episode: number
   next_url: string
+  resume_url: string
 }
 
 export interface Link {
@@ -65,6 +66,7 @@ export interface Watch {
   duration_seconds: number
   finished: boolean
   last_at: string
+  resume_url: string
 }
 
 export interface Episode {

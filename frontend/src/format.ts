@@ -65,13 +65,12 @@ export interface OpenTarget {
   label: string
 }
 
-/** Where the main button leads: the next episode when its address is known, or the last page. */
+/** Where the main button leads: the place where a video was stopped, the next episode when its address is known, or the last page. */
 export function openTarget(item: Item): OpenTarget | null {
+  if (item.resume_url) return { url: item.resume_url, label: `Resume at ${clock(item.position_seconds)}` }
   if (item.next_url && !caughtUp(item)) return { url: item.next_url, label: `Open episode ${item.link_episode + 1}` }
   if (!item.link_url) return null
   const current = unfinished(item)
-  if (current && current.season === item.link_season && current.episode === item.link_episode)
-    return { url: item.link_url, label: `${item.position_seconds > 0 ? 'Resume' : 'Open'} episode ${current.episode}` }
-  if (!isEpisodic(item) && item.position_seconds > 0) return { url: item.link_url, label: 'Resume' }
+  if (current && current.season === item.link_season && current.episode === item.link_episode) return { url: item.link_url, label: `Open episode ${current.episode}` }
   return { url: item.link_url, label: `Open ${item.link_site}` }
 }

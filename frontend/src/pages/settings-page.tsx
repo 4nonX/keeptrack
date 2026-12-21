@@ -137,14 +137,23 @@ function Extension() {
 
 /** A bookmark that works where extensions don't. */
 function SaveButton() {
-  const code = `javascript:void open('${location.origin}/add?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title))`
+  // On a page that was opened to resume a video, it moves the player there. Everywhere else it saves the page.
+  const script = `(()=>{
+    const v=[...document.querySelectorAll('video')].filter(v=>v.duration>=120&&v.duration<1/0).sort((a,b)=>b.duration-a.duration)[0];
+    const m=/[#?&]keeptrack-t=(\\d+)$/.exec(location.href);
+    if(v&&m){v.currentTime=m[1];history.replaceState(history.state,'',location.href.slice(0,m.index));return}
+    const p=new URLSearchParams({url:location.href,title:document.title});
+    if(v&&v.currentTime>=30){p.set('position',Math.floor(v.currentTime));p.set('duration',Math.floor(v.duration))}
+    open('${location.origin}/add?'+p)
+  })()`
+  const code = `javascript:${encodeURIComponent(`void ${script.replace(/\n\s*/g, '')}`)}`
   // React refuses to write script addresses, and this one is meant to be kept as a bookmark.
   const attach = (link: HTMLAnchorElement | null) => link?.setAttribute('href', code)
   return (
     <section id="save-button">
       <h2>Any other browser</h2>
       <p>
-        Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode. It needs no extension, but it can’t follow a video while you watch.
+        Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode and, where it can see the player, the time. It needs no extension, but it can’t follow a video while you watch. After a “Resume” link, click it once to jump to the saved time.
       </p>
       <a ref={attach} className="button" onClick={(event) => event.preventDefault()}>
         Save to KeepTrack

@@ -108,7 +108,7 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	if err != nil {
 		return nil, false, InputError("Only http and https pages can be saved.")
 	}
-	c.Page.URL = u.String()
+	c.Page.URL = detect.CleanURL(u.String())
 	switch c.Mode {
 	case ModeSave, ModeAuto, ModeWatched:
 	default:
@@ -270,7 +270,12 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 		if it.Status != Completed {
 			it.Status = Watching
 		}
-	case !it.Episodic():
+	case it.Episodic():
+		// The page doesn't tell which episode this is, but the position still helps.
+		if played && it.CurrentEpisode == 0 {
+			it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
+		}
+	default:
 		if played {
 			it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
 		}
@@ -301,17 +306,26 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 	return l.settleCompletion(ctx, tx, it, false)
 }
 
+// Address is a page to save, with what a browser knows about it.
+type Address struct {
+	URL      string `json:"url"`
+	Title    string `json:"title"`
+	Status   string `json:"status"`
+	Position int    `json:"position"`
+	Duration int    `json:"duration"`
+}
+
 // AddURL saves an address, reading the page for its title and artwork. A title
 // that a browser saw wins, because many sites show servers something else.
-func (l *Library) AddURL(ctx context.Context, raw, title, status string) (*Item, bool, error) {
-	if _, err := fetch.ValidURL(raw); err != nil {
+func (l *Library) AddURL(ctx context.Context, a Address) (*Item, bool, error) {
+	if _, err := fetch.ValidURL(a.URL); err != nil {
 		return nil, false, InputError("Enter a full address that starts with http:// or https://.")
 	}
-	p := l.readPage(ctx, raw)
-	if title = strings.TrimSpace(title); title != "" {
+	p := l.readPage(ctx, a.URL)
+	if title := strings.TrimSpace(a.Title); title != "" {
 		p.Title, p.OGTitle, p.Heading = title, "", ""
 	}
-	return l.Capture(ctx, Capture{Page: p, Mode: ModeSave, Status: status})
+	return l.Capture(ctx, Capture{Page: p, Mode: ModeSave, Status: a.Status, Position: a.Position, Duration: a.Duration})
 }
 
 // readPage downloads a page. Many sites refuse servers, so a failure still leaves the address to go by.
