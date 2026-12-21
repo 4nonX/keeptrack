@@ -2,6 +2,12 @@
   "name": "keeptrack-e2e",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node run.mjs" },
-  "devDependencies": { "playwright": "1.63.0" }
+  "scripts": {
+    "test": "node run.mjs",
+    "test:firefox": "node firefox.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "selenium-webdriver": "^4.55.0"
+  }
 }

@@ -185,7 +185,7 @@ func TestMovieVideoAndBookmark(t *testing.T) {
 	l, f := setup(t)
 	ctx := context.Background()
 	m := capture(t, l, Capture{Mode: ModeAuto, Create: true, Position: 3000, Duration: 8160, Page: detect.Page{URL: "https://films.example/movie/the-matrix", Title: "Watch The Matrix Online", HasVideo: true}})
-	v, _, err := l.AddURL(ctx, "https://youtu.be/dQw4w9WgXcQ?si=1", "")
+	v, _, err := l.AddURL(ctx, "https://youtu.be/dQw4w9WgXcQ?si=1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,6 +206,14 @@ func TestMovieVideoAndBookmark(t *testing.T) {
 	m = capture(t, l, Capture{Mode: ModeAuto, Position: 7900, Duration: 8160, Page: detect.Page{URL: "https://films.example/movie/the-matrix", Title: "Watch The Matrix Online", HasVideo: true}})
 	if m.Status != Completed {
 		t.Errorf("want completed, got %s", m.Status)
+	}
+}
+
+func TestTitleFromTheBrowserWins(t *testing.T) {
+	l, f := setup(t)
+	it, _, err := l.AddURL(context.Background(), f.URL+"/blocked", "Mushishi Episode 8 - AnimeSite", "")
+	if err != nil || it.Title != "Mushishi" || it.CurrentEpisode != 8 {
+		t.Fatalf("%+v %v", it, err)
 	}
 }
 

@@ -91,7 +91,7 @@ func setup(t *testing.T) *client {
 	b := NewBroker()
 	lib := library.New(db, m, fetch.New(true), art, b.Publish)
 	web := fstest.MapFS{"index.html": {Data: []byte("<title>app</title>")}, "assets/a.js": {Data: []byte("1")}}
-	srv := httptest.NewServer(New(db, lib, m, art, b, web, []byte("zip"), "test").Handler())
+	srv := httptest.NewServer(New(db, lib, m, art, b, web, Downloads{Unpack: []byte("zip"), Install: []byte("xpi")}, "test").Handler())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
 	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar, Timeout: 20 * time.Second}}
@@ -146,7 +146,7 @@ func TestAccountsAndAccess(t *testing.T) {
 
 func TestPages(t *testing.T) {
 	c := setup(t)
-	for path, code := range map[string]int{"/": 200, "/item/some-id": 200, "/assets/a.js": 200, "/assets/gone.js": 404, "/covers/x.png": 404, "/healthz": 200, "/keeptrack-extension.zip": 200, "/api/v1/nope": 404, "/api": 404} {
+	for path, code := range map[string]int{"/": 200, "/item/some-id": 200, "/assets/a.js": 200, "/assets/gone.js": 404, "/covers/x.png": 404, "/healthz": 200, "/keeptrack-extension.zip": 200, "/keeptrack-extension.xpi": 200, "/api/v1/nope": 404, "/api": 404} {
 		if got, _ := c.do("GET", path, nil); got != code {
 			t.Errorf("%s: got %d, want %d", path, got, code)
 		}

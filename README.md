@@ -32,7 +32,16 @@ Settings has the download, the steps and the connection code. Then:
 - **Follow a site:** open an episode there, click the button and turn on “Follow my progress”. The browser asks for access to that site.
 - **Correct a site that is read wrong:** in the same window, choose title, season or episode and click it on the page. KeepTrack remembers the spot for that site.
 
-Chrome, Edge, Brave and Vivaldi (version 121 or later) keep the extension installed. Release builds of Firefox only keep signed extensions, so there it is gone after a restart until you sign it with your own Mozilla account (`web-ext sign --channel unlisted`).
+### Which browsers
+
+| Browser | Extension |
+| --- | --- |
+| Vivaldi, Helium, Chrome, Edge, Brave (Chromium 121 or later) | Load the unpacked .zip folder. It stays installed. |
+| Floorp and other Firefox relatives (128 or later) | Install the .xpi after setting `xpinstall.signatures.required` to `false`. Tested in Firefox Developer Edition. A browser that ignores this setting, like the regular Firefox, only keeps signed extensions: load it for the session in `about:debugging`, or sign it with your own Mozilla account (`web-ext sign --channel unlisted`). |
+| Ladybird | Its alpha can install .xpi files, but its support for extensions of this kind is incomplete, so this one may not run. |
+| Anything else | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, but can't follow a video. |
+
+Every browser gets its own connection code, and all of them share one library.
 
 On Android, Chrome can install KeepTrack as an app when it is served over HTTPS. It then appears in the share menu, so you can share a page or video to it.
 
@@ -73,6 +82,7 @@ make build
 KEEPTRACK_TEST_DATABASE_URL=postgres://… make test
 make lint
 E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromium from Playwright
+# The same for Firefox Developer Edition: npm run test:firefox in e2e, see firefox.mjs
 ```
 
 `internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `extension` is plain JavaScript with no build step, and `frontend` is the React app.

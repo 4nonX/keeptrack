@@ -75,7 +75,11 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	ext, err := extension.Zip()
+	unpacked, err := extension.Zip("keeptrack-extension/")
+	if err != nil {
+		return err
+	}
+	packed, err := extension.Zip("")
 	if err != nil {
 		return err
 	}
@@ -99,7 +103,7 @@ func serve(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:              env("KEEPTRACK_LISTEN", ":8080"),
-		Handler:           api.New(db, lib, provider, art, broker, webui.Files(), ext, version).Handler(),
+		Handler:           api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: unpacked, Install: packed}, version).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}

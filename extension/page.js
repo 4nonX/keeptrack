@@ -89,3 +89,6 @@ globalThis.keeptrackReadPage = (rule) => {
     ),
   }
 }
+
+// Firefox hands the last value of an injected file back, and a function can not be copied.
+undefined

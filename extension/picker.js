@@ -87,3 +87,6 @@ globalThis.keeptrackPick = (field) => {
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) addEventListener(type, swallow, true)
   addEventListener('click', click, true)
 }
+
+// Firefox hands the last value of an injected file back, and a function can not be copied.
+undefined

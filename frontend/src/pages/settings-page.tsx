@@ -18,6 +18,7 @@ export function SettingsPage({ version }: { version: string }) {
     <div className="narrow">
       <h1>Settings</h1>
       <Extension />
+      <SaveButton />
       <TaughtSites />
       <Backup />
       <Password />
@@ -63,19 +64,38 @@ function Extension() {
     <section id="extension">
       <h2>Browser extension</h2>
       <p>It saves open tabs and follows your progress on any site you choose, whichever account you use there.</p>
+      <h3>Vivaldi, Helium, Chrome, Edge, Brave</h3>
       <ol className="steps">
         <li>
           <a href="/keeptrack-extension.zip" download>
-            Download the extension
+            Download the .zip
           </a>{' '}
           and unpack it into a folder that you keep.
         </li>
         <li>
-          In Chrome, Edge, Brave or Vivaldi, open <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick that folder. In Firefox, open{' '}
-          <code>about:debugging#/runtime/this-firefox</code>, choose “Load Temporary Add-on” and pick its <code>manifest.json</code>. Firefox forgets it on restart unless the extension is signed.
+          Open <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick that folder.
         </li>
-        <li>Create a connection code and paste it into the extension.</li>
       </ol>
+      <h3>Floorp and other browsers based on Firefox</h3>
+      <ol className="steps">
+        <li>
+          <a href="/keeptrack-extension.xpi" download>
+            Download the .xpi
+          </a>
+          .
+        </li>
+        <li>
+          In <code>about:config</code>, set <code>xpinstall.signatures.required</code> to false.
+        </li>
+        <li>
+          In <code>about:addons</code>, open the gear menu, choose “Install Add-on From File” and pick the .xpi.
+        </li>
+      </ol>
+      <p className="muted">
+        If the browser still refuses it as unsigned, as the regular Firefox does, load the .xpi in <code>about:debugging#/runtime/this-firefox</code>. It then stays until the next restart.
+      </p>
+      <h3>Connection code</h3>
+      <p>Each browser gets its own code. Paste it into the page that opens when the extension is installed.</p>
       <form
         className="joined"
         onSubmit={(e) => {
@@ -111,6 +131,26 @@ function Extension() {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** A bookmark that works where extensions don't. */
+function SaveButton() {
+  const code = `javascript:void open('${location.origin}/add?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title))`
+  // React refuses to write script addresses, and this one is meant to be kept as a bookmark.
+  const attach = (link: HTMLAnchorElement | null) => link?.setAttribute('href', code)
+  return (
+    <section id="save-button">
+      <h2>Any other browser</h2>
+      <p>
+        Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode. It needs no extension, but it can’t follow a video while you watch.
+      </p>
+      <a ref={attach} className="button" onClick={(event) => event.preventDefault()}>
+        Save to KeepTrack
+      </a>
+      <p className="muted">If dragging doesn’t work, make a new bookmark and paste this as its address:</p>
+      <input readOnly aria-label="Bookmark address" value={code} onFocus={(event) => event.target.select()} />
     </section>
   )
 }

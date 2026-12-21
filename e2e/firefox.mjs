@@ -1,0 +1,126 @@
+// Runs the unchanged extension in Firefox, or a browser built from it.
+//
+//   E2E_DATABASE_URL=postgres://… E2E_FIREFOX=/path/to/firefox npm run test:firefox
+//
+// The browser must accept unsigned extensions, as Developer Edition does. geckodriver has to be on the PATH.
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+
+import { Builder, By, until as when } from 'selenium-webdriver'
+import { Options, ServiceBuilder } from 'selenium-webdriver/firefox.js'
+
+import { at, cleanUp, server, step, until, work } from './stage.mjs'
+
+const uuid = '6b1d3c2e-55aa-4c0f-9f0e-2f1f5d0c7a11'
+const page = (name) => `moz-extension://${uuid}/${name}`
+const options = new Options()
+  .addArguments('-headless')
+  .setPreference('xpinstall.signatures.required', false)
+  .setPreference('extensions.webextensions.uuids', JSON.stringify({ 'keeptrack@self-hosted.invalid': uuid }))
+  // Answers "Allow" to the extension's permission prompts, which run in full otherwise.
+  .setPreference('extensions.webextOptionalPermissionPrompts', false)
+  .setPreference('network.dns.localDomains', 'keeptrack.test,www.animesite.test,player.cdn.test,shows.test')
+  .setPreference('media.autoplay.default', 0)
+if (process.env.E2E_FIREFOX) options.setBinary(process.env.E2E_FIREFOX)
+let driver
+try {
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).setFirefoxService(new ServiceBuilder(process.env.E2E_GECKODRIVER).addArguments('--allow-system-access')).build()
+  const wait = (locator) => driver.wait(when.elementLocated(locator), 8000)
+  const see = async (locator) => driver.wait(when.elementIsVisible(await wait(locator)), 8000)
+  const button = (text) => By.xpath(`//button[normalize-space()='${text}']`)
+  const open = async (url) => {
+    await driver.switchTo().newWindow('tab')
+    await driver.get(url)
+    return driver.getWindowHandle()
+  }
+  // Drivers may not open extension pages, so this reuses the tab that the extension opens after it is installed.
+  let own
+  const openOwn = async (name) => {
+    await driver.switchTo().window(own)
+    await driver.executeScript(`location.assign(arguments[0])`, page(name))
+    await driver.wait(async () => (await driver.getCurrentUrl()) === page(name), 8000)
+  }
+  let web
+  const items = async () => {
+    const back = await driver.getWindowHandle()
+    await driver.switchTo().window(web)
+    const list = await driver.executeAsyncScript(`const done = arguments[0]; fetch('/api/v1/items').then((r) => r.json()).then(done, (e) => done([]))`)
+    await driver.switchTo().window(back)
+    return list
+  }
+
+  let code
+  await step('the packed extension installs for good, not only until the next start', async () => {
+    const file = join(work, 'keeptrack.xpi')
+    writeFileSync(file, Buffer.from(await (await fetch(server.replace('keeptrack.test', '127.0.0.1') + '/keeptrack-extension.xpi')).arrayBuffer()))
+    assert.equal(await driver.installAddon(file, false), 'keeptrack@self-hosted.invalid')
+    own = await until('the welcome page', async () => {
+      for (const handle of await driver.getAllWindowHandles()) {
+        await driver.switchTo().window(handle)
+        if ((await driver.getCurrentUrl()) === page('options.html')) return handle
+      }
+    })
+  })
+
+  await step('it connects with a code', async () => {
+    web = await open(server)
+    await (await see(By.name('username'))).sendKeys('sam')
+    await driver.findElement(By.name('password')).sendKeys('correct horse')
+    await driver.findElement(By.name('repeat')).sendKeys('correct horse')
+    await driver.findElement(button('Create account')).click()
+    await see(By.css('.welcome'))
+    await driver.get(`${server}/settings`)
+    await (await see(button('Create code'))).click()
+    code = await (await see(By.css('input[aria-label="Connection code"]'))).getAttribute('value')
+    await openOwn('options.html')
+    await (await see(By.id('code'))).sendKeys(code)
+    await driver.findElement(By.css('#connect button')).click()
+    await see(By.xpath(`//*[contains(text(), 'Connected to ${server}')]`))
+  })
+
+  let show
+  await step('the popup recognises an episode and follows the site', async () => {
+    show = await open(at('www.animesite.test', '/watch/frieren?n=5'))
+    const address = await driver.getCurrentUrl()
+    await openOwn('options.html')
+    // A click on the toolbar button gives the popup one-time access to the page. In a tab it has to ask instead.
+    await (await see(By.id('all-sites'))).click()
+    await see(By.id('all-sites-done'))
+    const tab = await until('the page', () =>
+      driver.executeAsyncScript(`const [url, done] = arguments; browser.tabs.query({}).then((all) => done(all.find((t) => t.url === url)?.id))`, address),
+    )
+    await openOwn(`popup.html?tab=${tab}`)
+    await see(By.id('save'))
+    assert.equal(await driver.findElement(By.id('title')).getAttribute('value'), 'Sousou no Frieren')
+    assert.equal(await driver.findElement(By.id('episode')).getAttribute('value'), '5')
+    await driver.findElement(By.id('follow')).click()
+    await see(By.id('add-field'))
+  })
+
+  await step('a video in an embedded player saves progress', async () => {
+    await driver.switchTo().window(show)
+    await driver.switchTo().frame(await wait(By.css('iframe')))
+    await driver.executeAsyncScript(`const done = arguments[0]; const v = document.querySelector('video'); v.currentTime = 1000; v.playbackRate = 8; v.play().then(() => done(), (e) => done(String(e)))`)
+    await driver.switchTo().defaultContent()
+    const item = await until('episode 5', async () => (await items()).find((i) => i.title.startsWith('Frieren') && i.progress_episode === 5), 50_000)
+    assert.equal(item.total_episodes, 28)
+  })
+
+  await step('open tabs are saved and closed', async () => {
+    await open(at('shows.test', '/p?t=Dark%20S01E02'))
+    await openOwn('tabs.html')
+    await (await see(button('Read my open tabs'))).click()
+    await (await see(button('Save and close tabs'))).click()
+    await see(By.xpath("//*[starts-with(text(), 'Saved: 1 new')]"))
+    assert.ok((await items()).some((i) => i.title === 'Dark' && i.current_episode === 2))
+  })
+  console.log('All steps passed.')
+} catch (error) {
+  console.error(error, await driver?.executeScript('return document.body.innerText').catch(() => ''))
+  process.exitCode = 1
+} finally {
+  await driver?.quit().catch(() => undefined)
+  cleanUp()
+}
+process.exit()

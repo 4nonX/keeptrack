@@ -11,8 +11,9 @@ import (
 //go:embed *.js *.html *.css *.json icons
 var files embed.FS
 
-// Zip packs the extension into one download.
-func Zip() ([]byte, error) {
+// Zip packs the extension into one download. The folder, which may be empty,
+// goes in front of every file: browsers that install the archive itself expect none.
+func Zip(folder string) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
@@ -23,7 +24,7 @@ func Zip() ([]byte, error) {
 		if err != nil {
 			return err
 		}
-		w, err := zw.Create("keeptrack-extension/" + path)
+		w, err := zw.Create(folder + path)
 		if err != nil {
 			return err
 		}

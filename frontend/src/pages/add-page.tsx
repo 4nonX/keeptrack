@@ -14,12 +14,14 @@ export function AddPage() {
   const navigate = useNavigate()
   // Phones put a shared address in either field.
   const shared = linkIn(params.get('url') ?? '') || linkIn(params.get('text') ?? '') || linkIn(params.get('title') ?? '')
+  // The browser's own title is better than what the site shows a server.
+  const sharedTitle = linkIn(params.get('title') ?? '') ? '' : (params.get('title') ?? '')
   const [text, setText] = useState(shared || (params.get('q') ?? ''))
   const [query, setQuery] = useState(shared ? '' : (params.get('q') ?? ''))
   const link = linkIn(text)
 
   const addLink = useAction({
-    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url }),
+    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, title: url === shared ? sharedTitle : '' }),
     onDone: ({ item }) => void navigate(`/item/${item.id}`, { replace: true }),
   })
   const addTitle = useAction({

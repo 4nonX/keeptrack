@@ -75,13 +75,19 @@ type Server struct {
 	covers    *covers.Store
 	broker    *Broker
 	web       fs.FS
-	extension []byte
+	extension Downloads
 	version   string
 	logins    throttle
 }
 
-// New returns a Server. web holds the built web app and extension a zip of the browser extension.
-func New(db *pgxpool.Pool, lib *library.Library, m *meta.Service, c *covers.Store, b *Broker, web fs.FS, extension []byte, version string) *Server {
+// Downloads holds the browser extension in the two shapes that browsers want.
+type Downloads struct {
+	Unpack  []byte // a zip with one folder, for "Load unpacked"
+	Install []byte // an xpi, for browsers that install the file itself
+}
+
+// New returns a Server. web holds the built web app.
+func New(db *pgxpool.Pool, lib *library.Library, m *meta.Service, c *covers.Store, b *Broker, web fs.FS, extension Downloads, version string) *Server {
 	return &Server{db: db, lib: lib, meta: m, covers: c, broker: b, web: web, extension: extension, version: version, logins: throttle{tries: map[string][]time.Time{}}}
 }
 
@@ -138,12 +144,17 @@ func (s *Server) Handler() http.Handler {
 	s.routes(route)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "Unknown address.") })
 	mux.HandleFunc("GET /covers/{name}", s.cover)
-	mux.HandleFunc("GET /keeptrack-extension.zip", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/zip")
-		w.Header().Set("Content-Disposition", `attachment; filename="keeptrack-extension.zip"`)
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Write(s.extension)
-	})
+	download := func(name, contentType string, data []byte) {
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Write(data)
+		})
+	}
+	download("keeptrack-extension.zip", "application/zip", s.extension.Unpack)
+	// Sent as plain data, so that Firefox saves the file instead of refusing it as unsigned.
+	download("keeptrack-extension.xpi", "application/octet-stream", s.extension.Install)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()
@@ -260,6 +271,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 	route("POST /items", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
 			URL      string `json:"url"`
+			Title    string `json:"title"`
 			Provider string `json:"provider"`
 			ID       string `json:"id"`
 			Status   string `json:"status"`
@@ -268,7 +280,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, err
 		}
 		if in.URL != "" {
-			it, created, err := s.lib.AddURL(r.Context(), in.URL, in.Status)
+			it, created, err := s.lib.AddURL(r.Context(), in.URL, in.Title, in.Status)
 			return m{"item": it, "created": created}, err
 		}
 		it, err := s.lib.Add(r.Context(), in.Provider, in.ID, in.Status)

@@ -140,7 +140,7 @@ async function start() {
     await refreshRules()
     read = await readPage(tab)
   } catch (error) {
-    say(error.status === undefined ? 'The browser does not let extensions read this page.' : error.message, true)
+    say(error.status === undefined ? `The browser does not let extensions read this page. (${error.message})` : error.message, true)
     $('connect').hidden = error.status !== 401
     return
   }

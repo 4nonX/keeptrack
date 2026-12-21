@@ -61,3 +61,6 @@ if (!globalThis.keeptrackWatching) {
     if (message.type === 'read-page' && globalThis.keeptrackReadPage) reply(globalThis.keeptrackReadPage(message.rule))
   })
 }
+
+// Firefox hands the last value of an injected file back, and a function can not be copied.
+undefined

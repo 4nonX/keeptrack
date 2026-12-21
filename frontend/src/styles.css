@@ -292,6 +292,9 @@ button:disabled {
 .narrow section > * + * {
   margin-top: 0.8rem;
 }
+.narrow section > h3 {
+  margin-top: 1.4rem;
+}
 .narrow p {
   max-width: 65ch;
 }

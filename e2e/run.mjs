@@ -4,89 +4,20 @@
 //
 // The database is emptied first. Screenshots go to e2e/shots.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-const root = join(import.meta.dirname, '..')
+import { at, cleanUp, root, server, startServer, step, stopServer, until, work } from './stage.mjs'
+
 const shots = join(import.meta.dirname, 'shots')
-const work = mkdtempSync(join(tmpdir(), 'keeptrack-e2e-'))
-const database = process.env.E2E_DATABASE_URL
-if (!database) throw new Error('Set E2E_DATABASE_URL to a database that may be emptied.')
 rmSync(shots, { recursive: true, force: true })
 mkdirSync(shots, { recursive: true })
-
-const children = []
-const run = (file, env = {}) => {
-  const child = spawn(file, [], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] })
-  children.push(child)
-  return child
-}
-const step = async (name, fn) => {
-  await fn()
-  console.log(`ok  ${name}`)
-}
-const until = async (what, fn, ms = 15_000) => {
-  const end = Date.now() + ms
-  for (;;) {
-    const value = await fn()
-    if (value) return value
-    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`)
-    await new Promise((r) => setTimeout(r, 250))
-  }
-}
 
 let context
 const problems = []
 try {
-  execFileSync('psql', [database, '-qc', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'], { stdio: 'inherit' })
-  execFileSync('go', ['build', '-o', work, './cmd/keeptrack', './e2e/fakes'], { cwd: root, stdio: 'inherit' })
-  const fakes = run(join(work, 'fakes'))
-  const fakeUrl = await new Promise((resolve) => fakes.stdout.once('data', (d) => resolve(String(d).trim())))
-  const port = 18080
-  const server = `http://keeptrack.test:${port}`
-  const serverEnv = {
-    DATABASE_URL: database,
-    KEEPTRACK_LISTEN: `:${port}`,
-    KEEPTRACK_COVERS_DIR: join(work, 'covers'),
-    KEEPTRACK_ALLOW_PRIVATE_ADDRESSES: 'true',
-    KEEPTRACK_ANILIST_URL: `${fakeUrl}/anilist`,
-    KEEPTRACK_TVMAZE_URL: `${fakeUrl}/tvmaze`,
-    KEEPTRACK_CINEMETA_URL: `${fakeUrl}/cinemeta`,
-    KEEPTRACK_YOUTUBE_URL: `${fakeUrl}/youtube`,
-  }
-  let app = run(join(work, 'keeptrack'), serverEnv)
-  await until('the server', () => fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false))
-
-  // A streaming site whose player sits in a frame from another address.
-  const video = readFileSync(process.env.E2E_VIDEO ?? join(import.meta.dirname, 'episode.webm'))
-  const site = createServer((req, res) => {
-    const url = new URL(req.url, 'http://x')
-    if (url.pathname === '/video.webm') {
-      const [from, to] = (/bytes=(\d+)-(\d*)/.exec(req.headers.range ?? '') ?? [0, 0, '']).slice(1)
-      const start = Number(from)
-      const end = to ? Number(to) : video.length - 1
-      res.writeHead(206, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${start}-${end}/${video.length}` })
-      res.end(video.subarray(start, end + 1))
-      return
-    }
-    res.setHeader('Content-Type', 'text/html; charset=utf-8')
-    if (url.pathname === '/player') res.end('<body style="margin:0"><video src="/video.webm" muted controls style="width:100%"></video>')
-    else if (url.pathname.startsWith('/watch/')) {
-      const n = url.searchParams.get('n') ?? '5'
-      res.end(`<title>Watch Sousou no Frieren Episode ${n} English Subbed - AnimeSite</title><h1>Sousou no Frieren</h1>
-        <iframe src="http://player.cdn.test:${site.address().port}/player" width="800" height="450" allowfullscreen allow="autoplay"></iframe>`)
-    } else if (url.pathname === '/odd')
-      res.end('<title>Player</title><div class="crumbs"><b class="show-name">Mushishi</b></div><ul class="list"><li>1</li><li class="on">14</li></ul>')
-    else res.end(`<title>${url.searchParams.get('t') ?? 'Page'}</title>`)
-  })
-  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
-  const at = (host, path) => `http://${host}:${site.address().port}${path}`
-
   // Browser tests can't press the permission prompt, so this copy starts with the optional permissions.
   const extension = join(work, 'extension')
   cpSync(join(root, 'extension'), extension, { recursive: true })
@@ -200,15 +131,13 @@ try {
   })
 
   await step('progress made while the server is down arrives later', async () => {
-    app.kill()
-    await new Promise((r) => app.once('exit', r))
+    await stopServer()
     await show.goto(at('www.animesite.test', '/watch/frieren?n=6'))
     const frame = await play(show, 1150)
     await until('the unsent report', () => worker.evaluate(async () => (await chrome.storage.local.get('queue')).queue?.some((r) => r.page.url.endsWith('n=6') && r.position / r.duration > 0.85)), 20_000)
     await frame.evaluate(() => document.querySelector('video').pause())
     await show.close()
-    app = run(join(work, 'keeptrack'), serverEnv)
-    await until('the server', () => fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false))
+    await startServer()
     await worker.evaluate(() => chrome.alarms.create('sync', { when: Date.now() + 500, periodInMinutes: 1 })) // instead of waiting for the next minute
     await until('episode 6', async () => (await find('Frieren')).progress_episode === 6).catch(async (error) => {
       throw new Error(`${error.message}: ${await worker.evaluate(async () => JSON.stringify([await chrome.storage.local.get('queue'), await chrome.alarms.getAll()]))}`)
@@ -285,6 +214,16 @@ try {
     await until('the tags', async () => (await find('The Matrix')).tags.length === 2)
     await web.goto(`${server}/add?text=${encodeURIComponent('look at https://youtu.be/dQw4w9WgXcQ')}`) // shared from a phone
     await web.getByRole('heading', { name: 'A long talk' }).waitFor()
+    // The bookmark for browsers without extensions.
+    await web.goto(`${server}/settings`)
+    const bookmark = await web.getByRole('link', { name: 'Save to KeepTrack' }).getAttribute('href')
+    const plain = await context.newPage()
+    await plain.goto(at('noext.test', '/p?t=' + encodeURIComponent('Hero Story Episode 9')))
+    const [opened] = await Promise.all([context.waitForEvent('page'), plain.evaluate((code) => (0, eval)(code.replace('javascript:', '')), bookmark)])
+    await opened.getByRole('heading', { name: 'Hero Story' }).waitFor()
+    assert.equal((await find('Hero Story')).current_episode, 9)
+    await opened.close()
+    await plain.close()
     await until('all covers', async () => (await items()).filter((i) => i.kind !== 'link').every((i) => i.cover))
   })
 
@@ -314,7 +253,6 @@ try {
   process.exitCode = 1
 } finally {
   await context?.close()
-  for (const child of children) child.kill('SIGINT')
-  rmSync(work, { recursive: true, force: true })
+  cleanUp()
 }
 process.exit()

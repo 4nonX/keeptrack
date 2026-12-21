@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -300,12 +301,17 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 	return l.settleCompletion(ctx, tx, it, false)
 }
 
-// AddURL saves a pasted address, reading the page for its title and artwork.
-func (l *Library) AddURL(ctx context.Context, raw, status string) (*Item, bool, error) {
+// AddURL saves an address, reading the page for its title and artwork. A title
+// that a browser saw wins, because many sites show servers something else.
+func (l *Library) AddURL(ctx context.Context, raw, title, status string) (*Item, bool, error) {
 	if _, err := fetch.ValidURL(raw); err != nil {
 		return nil, false, InputError("Enter a full address that starts with http:// or https://.")
 	}
-	return l.Capture(ctx, Capture{Page: l.readPage(ctx, raw), Mode: ModeSave, Status: status})
+	p := l.readPage(ctx, raw)
+	if title = strings.TrimSpace(title); title != "" {
+		p.Title, p.OGTitle, p.Heading = title, "", ""
+	}
+	return l.Capture(ctx, Capture{Page: p, Mode: ModeSave, Status: status})
 }
 
 // readPage downloads a page. Many sites refuse servers, so a failure still leaves the address to go by.
