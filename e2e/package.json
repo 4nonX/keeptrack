@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node run.mjs",
+    "test:phone": "node phone.mjs",
     "test:look": "node look.mjs",
     "test:connect": "node connect.mjs",
     "test:firefox": "node firefox.mjs"

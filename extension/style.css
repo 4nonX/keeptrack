@@ -194,3 +194,28 @@ ul {
     grid-column: 2;
   }
 }
+/* Phones and tablets: larger targets, and text that the browser doesn't zoom in on. */
+@media (pointer: coarse) {
+  button:not(.link),
+  select,
+  input:not([type='checkbox']) {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  button.link {
+    padding: 0.5rem 0;
+  }
+  input[type='checkbox'] {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  label.check {
+    min-height: 44px;
+  }
+  /* Firefox for Android shows the popup as a full page. Other browsers fit a window around it. */
+  @supports (-moz-appearance: none) {
+    body.popup {
+      width: auto;
+    }
+  }
+}

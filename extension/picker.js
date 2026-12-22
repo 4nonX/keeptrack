@@ -10,9 +10,19 @@ globalThis.keeptrackPick = (field) => {
     :host { all: initial; }
     p { position: fixed; z-index: 2147483647; inset: 16px auto auto 50%; transform: translateX(-50%); margin: 0; padding: 12px 18px;
       font: 600 16px/1.4 system-ui, sans-serif; color: #1c1503; background: #f4bf4f; border-radius: 10px; pointer-events: none; max-width: 80vw; }
+    @media (pointer: coarse) { p { inset: auto auto 24px 50%; width: max-content; } }
+    button { pointer-events: auto; display: block; margin: 8px 0 0; padding: 8px 14px; font: inherit; color: inherit; background: none; border: 2px solid; border-radius: 8px; }
     div { position: fixed; z-index: 2147483646; border: 3px solid #f4bf4f; border-radius: 4px; pointer-events: none; }`
   const note = document.createElement('p')
-  note.textContent = `Click the ${field === 'title' ? 'name of the show' : field} on this page. Press Escape to stop.`
+  const text = document.createElement('span')
+  const say = (message) => (text.textContent = message)
+  // Phones have no pointer to hover with and no Escape key.
+  const press = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'
+  say(`${press} the ${field === 'title' ? 'name of the show' : field} on this page.`)
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Stop'
+  note.append(text, cancel)
   const frame = document.createElement('div')
   frame.hidden = true
   root.append(style, note, frame)
@@ -47,20 +57,22 @@ globalThis.keeptrackPick = (field) => {
     removeEventListener('click', click, true)
     host.remove()
   }
-  const finish = (text) => {
+  const finish = (message) => {
     frame.hidden = true
-    note.textContent = text
+    say(message)
     removeEventListener('click', click, true)
     removeEventListener('pointermove', move, true)
     setTimeout(stop, 3500)
   }
+  const own = (event) => event.target === host
   const swallow = (event) => {
+    if (own(event)) return
     event.preventDefault()
     event.stopImmediatePropagation()
   }
   const move = (event) => {
     const element = document.elementFromPoint(event.clientX, event.clientY)
-    if (!element) return
+    if (!element || element === host) return
     const box = element.getBoundingClientRect()
     frame.hidden = false
     Object.assign(frame.style, { left: `${box.left - 3}px`, top: `${box.top - 3}px`, width: `${box.width}px`, height: `${box.height}px` })
@@ -71,17 +83,19 @@ globalThis.keeptrackPick = (field) => {
     stop()
   }
   const click = async (event) => {
+    if (own(event)) return
     swallow(event)
     const element = document.elementFromPoint(event.clientX, event.clientY)
     if (!element) return
-    const text = element.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)
-    if (!text || (field !== 'title' && !/\d/.test(text))) {
-      note.textContent = field === 'title' ? 'There is no text there. Click the name itself.' : `There is no number there. Click the ${field} number itself.`
+    const found = element.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)
+    if (!found || (field !== 'title' && !/\d/.test(found))) {
+      say(field === 'title' ? `There is no text there. ${press} the name itself.` : `There is no number there. ${press} the ${field} number itself.`)
       return
     }
     const answer = await ext.runtime.sendMessage({ type: 'picked', field, selector: selectorFor(element) })
-    finish(answer?.ok ? `Got it: “${text}”. KeepTrack will look there on this site from now on.` : `That could not be saved. ${answer?.error ?? ''}`)
+    finish(answer?.ok ? `Got it: “${found}”. KeepTrack will look there on this site from now on.` : `That could not be saved. ${answer?.error ?? ''}`)
   }
+  cancel.addEventListener('click', stop)
   addEventListener('pointermove', move, true)
   addEventListener('keydown', key, true)
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) addEventListener(type, swallow, true)

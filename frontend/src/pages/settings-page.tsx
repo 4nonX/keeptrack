@@ -105,7 +105,7 @@ function Extension() {
         </li>
       </ol>
       <p className="muted">
-        Other browsers based on Firefox may first need <code>xpinstall.signatures.required</code> set to false in <code>about:config</code>. The regular Firefox ignores that and refuses unsigned extensions: load the .xpi in <code>about:debugging#/runtime/this-firefox</code>, where it stays until the next restart.
+        Other browsers based on Firefox may first need <code>xpinstall.signatures.required</code> set to false in <code>about:config</code>. The regular Firefox ignores that and only keeps signed extensions, so follow the steps for Firefox below.
       </p>
       <h3>Ladybird</h3>
       <p className="muted">Needs version 2026.51 or later, which exists for macOS and Linux.</p>
@@ -123,8 +123,47 @@ function Extension() {
           In <code>about:extensions</code>, choose “Install from file…”, pick the .xpi, tick “I trust this extension” and choose “Add”. If the file is not listed, rename it to end in <code>.zip</code>.
         </li>
       </ol>
+      <h3>Android phone: Titanium</h3>
+      <p className="muted">
+        Titanium is an open-source browser built on Vanadium, the browser of GrapheneOS, that also runs extensions. Chrome and Vanadium itself don’t run them.
+      </p>
+      <ol className="steps">
+        <li>
+          Install <a href="https://github.com/jqssun/android-titanium-browser/releases/latest">Titanium</a> and open this page in it.
+        </li>
+        <li>
+          <a href="/keeptrack-extension.zip" download>
+            Download the .zip
+          </a>
+          . It stays packed.
+        </li>
+        <li>
+          Open <code>chrome://extensions</code>, go to the options of the extension “Titanium”, and choose the .zip under “Install from file”. Then confirm.
+        </li>
+        <li>Create a connection code below. Leave this page open, open KeepTrack from the browser’s extensions menu and choose “Connect”.</li>
+      </ol>
+      <h3>Firefox on Android, and the regular Firefox</h3>
+      <p className="muted">
+        Firefox only keeps extensions that Mozilla has signed. That is free, and the extension stays private: it is not listed anywhere. On GrapheneOS, its makers <a href="https://grapheneos.org/usage#web-browsing">advise against Firefox</a> for security reasons.
+      </p>
+      <ol className="steps">
+        <li>
+          <a href="/keeptrack-extension.xpi" download>
+            Download the .xpi
+          </a>
+          .
+        </li>
+        <li>
+          Sign in at <a href="https://addons.mozilla.org/developers/">addons.mozilla.org/developers</a> with a Mozilla account, submit a new add-on, choose “On your own” and upload the .xpi. Tick Firefox and Firefox for Android. The code is not minified, so no source code is needed.
+        </li>
+        <li>When Mozilla’s email arrives, open the add-on there under “My Add-ons” and download the signed file.</li>
+        <li>
+          On Android (Firefox 142 or later): in Settings, open “About Firefox” and tap the logo five times. Settings then has “Install extension from file”. On a computer: open <code>about:addons</code>, then “Install Add-on From File” in the gear menu.
+        </li>
+        <li>After an update of KeepTrack, upload the new .xpi there as a new version.</li>
+      </ol>
       <h3>Connection code</h3>
-      <p>Each browser gets its own code. Paste it into the page that opens when the extension is installed.</p>
+      <p>Each browser gets its own code. In the browser that you want to connect, create the code, leave this page open, open KeepTrack from the toolbar or menu and choose “Connect”. Or paste the code into the page that opens when the extension is installed.</p>
       <form
         className="joined"
         onSubmit={(e) => {
@@ -139,9 +178,9 @@ function Extension() {
       </form>
       {code && (
         <div className="notice">
-          <p>Paste this into the extension. It is shown only once, and it gives access to your library, so keep it private.</p>
+          <p>Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste this into the extension of another browser. It is shown only once, and it gives access to your library, so keep it private.</p>
           <div className="joined">
-            <input readOnly aria-label="Connection code" value={code} onFocus={(e) => e.target.select()} />
+            <input readOnly data-keeptrack-code aria-label="Connection code" value={code} onFocus={(e) => e.target.select()} />
             <button type="button" className="button" onClick={() => void copy()}>
               Copy
             </button>

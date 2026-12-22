@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, kindOptions, originPattern, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
+import { api, connection, ext, followed, kindOptions, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -115,10 +115,43 @@ $('save').addEventListener('submit', async (event) => {
   }
 })
 
-$('connect').addEventListener('click', () => {
-  void ext.runtime.openOptionsPage()
-  window.close()
-})
+/** The connection code that KeepTrack's settings show in this tab. A page can only offer its own server. */
+async function codeOnPage() {
+  const answers = await ext.scripting
+    .executeScript({ target: { tabId: tab.id }, func: () => document.querySelector('input[data-keeptrack-code]')?.value ?? '' })
+    .catch(() => []) // not a page that extensions may read
+  const to = parseCode(answers[0]?.result ?? '')
+  return to?.server === new URL(tab.url).origin ? to : null
+}
+
+/** Shows the button that connects this browser, with the code from the open page if there is one. */
+async function offerConnection() {
+  const to = tab?.url && siteKey(tab.url) ? await codeOnPage() : null
+  $('connect').hidden = false
+  $('connect').textContent = to ? `Connect to ${new URL(to.server).host}` : 'Connect to KeepTrack'
+  $('connect').onclick = async () => {
+    if (!to) {
+      void ext.runtime.openOptionsPage()
+      window.close()
+      return
+    }
+    // The browser may close this window while it asks, so the background script finishes the job.
+    void ext.storage.session.set({ wantConnect: to })
+    if (!(await ext.permissions.request({ origins: [originPattern(to.server)] }))) {
+      await ext.storage.session.remove('wantConnect')
+      say('The extension needs permission to talk to your server.', true)
+      return
+    }
+    const answer = await ext.runtime.sendMessage({ type: 'finish-connecting' })
+    if (!answer?.ok) {
+      say(answer?.error ?? 'That did not work. Try again.', true)
+      return
+    }
+    $('connect').hidden = true
+    say('This browser is connected. Open an episode or video, then open KeepTrack here again to follow that site.')
+  }
+}
+
 $('all-tabs').addEventListener('click', () => void openPage(ext.runtime.getURL('tabs.html')))
 $('open').addEventListener('click', async () => void openPage((await connection()).server))
 
@@ -152,16 +185,16 @@ async function showWaiting() {
 
 async function start() {
   kindOptions($('kind'), 'link')
+  // The tests open this page in a tab and name the page to look at.
+  const wanted = Number(new URLSearchParams(location.search).get('tab'))
+  tab = wanted ? await ext.tabs.get(wanted) : (await ext.tabs.query({ active: true, currentWindow: true }))[0]
   if (!(await connection())) {
     say('Follow what you watch on any site, in one library on your own server.')
-    $('connect').hidden = false
+    await offerConnection()
     return
   }
   $('more').hidden = false
   showWaiting().catch(() => undefined) // the rest of this window says what is wrong
-  // The tests open this page in a tab and name the page to look at.
-  const wanted = Number(new URLSearchParams(location.search).get('tab'))
-  tab = wanted ? await ext.tabs.get(wanted) : (await ext.tabs.query({ active: true, currentWindow: true }))[0]
   if (!tab?.url || !siteKey(tab.url)) {
     say('This page can’t be saved. Open a web page first.')
     return
@@ -171,7 +204,7 @@ async function start() {
     read = await readPage(tab)
   } catch (error) {
     say(error.status === undefined ? `The browser does not let extensions read this page. (${error.message})` : error.message, true)
-    $('connect').hidden = error.status !== 401
+    if (error.status === 401) await offerConnection()
     return
   }
   try {

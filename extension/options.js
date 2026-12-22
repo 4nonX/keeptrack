@@ -1,4 +1,4 @@
-import { connection, ext, originPattern, parseCode, refreshRules, request } from './shared.js'
+import { connection, connectTo, ext, originPattern, parseCode } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const everywhere = { origins: ['*://*/*'] }
@@ -47,13 +47,7 @@ $('connect').addEventListener('submit', async (event) => {
     return
   }
   try {
-    const status = await request(to, 'GET', '/status')
-    if (!status.signed_in) {
-      fail('KeepTrack does not know this code. Create a new one.')
-      return
-    }
-    await ext.storage.local.set(to)
-    await refreshRules()
+    await connectTo(to)
     $('code').value = ''
     await show()
   } catch (error) {

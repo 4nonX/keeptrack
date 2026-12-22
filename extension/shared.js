@@ -52,6 +52,14 @@ export function parseCode(text) {
   return token && /^https?:$/.test(url.protocol) ? { server: url.origin, token } : null
 }
 
+/** Keeps a connection code, once its server accepts it. */
+export async function connectTo(to) {
+  const status = await request(to, 'GET', '/status')
+  if (!status.signed_in) throw new ServerError(401, 'KeepTrack does not know this code. Create a new one.')
+  await ext.storage.local.set(to)
+  await refreshRules()
+}
+
 /** The permission pattern for an address. Patterns have no port. */
 export function originPattern(address) {
   const url = new URL(address)

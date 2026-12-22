@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KeepTrack",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "Saves your tabs to your own KeepTrack server and follows your progress on the sites you choose.",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "popup.html", "default_title": "KeepTrack", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
@@ -17,6 +17,7 @@
       "id": "keeptrack@self-hosted.invalid",
       "strict_min_version": "128.0",
       "data_collection_permissions": { "required": ["browsingActivity", "websiteContent"] }
-    }
+    },
+    "gecko_android": { "strict_min_version": "142.0" }
   }
 }

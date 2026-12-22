@@ -4,12 +4,12 @@
 //
 // The database is emptied first. Screenshots go to e2e/shots.
 import assert from 'node:assert/strict'
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, fakeUrl, root, server, startServer, step, stopServer, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, root, server, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 rmSync(shots, { recursive: true, force: true })
@@ -18,21 +18,7 @@ mkdirSync(shots, { recursive: true })
 let context
 const problems = []
 try {
-  // Browser tests can't press the permission prompt, so this copy starts with the optional permissions.
-  const extension = join(work, 'extension')
-  cpSync(join(root, 'extension'), extension, { recursive: true })
-  const manifest = JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8'))
-  manifest.host_permissions = manifest.optional_host_permissions
-  manifest.permissions.push(...manifest.optional_permissions)
-  delete manifest.optional_host_permissions
-  delete manifest.optional_permissions
-  writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest))
-  // It also looks at the video more often, to keep the test short.
-  const watcher = readFileSync(join(extension, 'content.js'), 'utf8')
-  const quick = watcher.replace('checkEvery = 5', 'checkEvery = 1').replace('reportEvery = 15', 'reportEvery = 3')
-  assert.notEqual(quick, watcher)
-  writeFileSync(join(extension, 'content.js'), quick)
-
+  const extension = testExtension()
   context = await chromium.launchPersistentContext(join(work, 'profile'), {
     channel: 'chromium',
     viewport: { width: 1320, height: 860 },

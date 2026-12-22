@@ -1,4 +1,4 @@
-import { api, belongsTo, connection, ext, followed, refreshRules, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, connectTo, ext, originPattern, followed, refreshRules, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
@@ -29,6 +29,14 @@ async function finishFollowing() {
     return
   }
   await register()
+}
+
+/** Finishes "Connect" from the popup once the browser has granted access to the server. */
+async function finishConnecting() {
+  const { wantConnect } = await ext.storage.session.get('wantConnect')
+  if (!wantConnect || !(await ext.permissions.contains({ origins: [originPattern(wantConnect.server)] }))) return
+  await ext.storage.session.remove('wantConnect')
+  await connectTo(wantConnect)
 }
 
 async function unfollow(site) {
@@ -243,7 +251,7 @@ ext.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 
-const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
@@ -273,6 +281,7 @@ ext.runtime.onConnect.addListener((port) => {
 
 ext.permissions.onAdded.addListener(() => {
   void finishFollowing()
+  finishConnecting().catch((error) => console.warn('KeepTrack: could not connect', error))
   startHandOver().catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 ext.permissions.onRemoved.addListener(() => void register())

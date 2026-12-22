@@ -1,6 +1,7 @@
 // Starts the real server, the stand-in title services and a pretend streaming site.
+import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -79,11 +80,30 @@ const site = createServer((req, res) => {
     res.end(`<title>Watch Sousou no Frieren Episode ${n} English Subbed - AnimeSite</title><h1>Sousou no Frieren</h1>
       <iframe src="http://player.cdn.test:${site.address().port}/player" width="800" height="450" allowfullscreen allow="autoplay"></iframe>`)
   } else if (url.pathname === '/odd')
-    res.end('<title>Player</title><div class="crumbs"><b class="show-name">Mushishi</b></div><ul class="list"><li>1</li><li class="on">14</li></ul>')
+    res.end('<title>Player</title><meta name="viewport" content="width=device-width"><div class="crumbs"><b class="show-name">Mushishi</b></div><ul class="list"><li>1</li><li class="on">14</li></ul>')
   else res.end(`<title>${url.searchParams.get('t') ?? 'Page'}</title>`)
 })
 await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve))
 export const at = (host, path) => `http://${host}:${site.address().port}${path}`
+
+/** A copy of the extension for Chromium, and the folder it is in. */
+export function testExtension() {
+  // Browser tests can't press the permission prompt, so this copy starts with the optional permissions.
+  const extension = join(work, 'extension')
+  cpSync(join(root, 'extension'), extension, { recursive: true })
+  const manifest = JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8'))
+  manifest.host_permissions = manifest.optional_host_permissions
+  manifest.permissions.push(...manifest.optional_permissions)
+  delete manifest.optional_host_permissions
+  delete manifest.optional_permissions
+  writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest))
+  // It also looks at the video more often, to keep the test short.
+  const watcher = readFileSync(join(extension, 'content.js'), 'utf8')
+  const quick = watcher.replace('checkEvery = 5', 'checkEvery = 1').replace('reportEvery = 15', 'reportEvery = 3')
+  assert.notEqual(quick, watcher)
+  writeFileSync(join(extension, 'content.js'), quick)
+  return extension
+}
 
 export function cleanUp() {
   for (const child of children) child.kill('SIGINT')
