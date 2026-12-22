@@ -1,8 +1,8 @@
 import type { Item, Kind, Status } from './types'
 
-export const kindNames: Record<Kind, string> = { anime: 'Anime', tv: 'TV show', movie: 'Movie', video: 'Video', link: 'Bookmark' }
-export const kindPlurals: Record<Kind, string> = { anime: 'Anime', tv: 'TV shows', movie: 'Movies', video: 'Videos', link: 'Bookmarks' }
-export const kinds: Kind[] = ['anime', 'tv', 'movie', 'video', 'link']
+export const kindNames: Record<Kind, string> = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Book', video: 'Video', link: 'Bookmark' }
+export const kindPlurals: Record<Kind, string> = { anime: 'Anime', tv: 'TV shows', movie: 'Movies', book: 'Books', video: 'Videos', link: 'Bookmarks' }
+export const kinds: Kind[] = ['anime', 'tv', 'movie', 'book', 'video', 'link']
 export const statusNames: Record<Status, string> = {
   watching: 'Watching',
   planned: 'Planned',
@@ -11,6 +11,17 @@ export const statusNames: Record<Status, string> = {
   dropped: 'Dropped',
 }
 export const statuses: Status[] = ['watching', 'planned', 'paused', 'completed', 'dropped']
+
+const bookStatusNames: Record<Status, string> = {
+  watching: 'Reading',
+  planned: 'Want to read',
+  paused: 'Paused',
+  completed: 'Read',
+  dropped: 'Did not finish',
+}
+
+/** A status in the words that fit the type: books are read, not watched. */
+export const statusName = (item: { kind: Kind }, status: Status) => (item.kind === 'book' ? bookStatusNames : statusNames)[status]
 
 export const isEpisodic = (item: { kind: Kind }) => item.kind === 'anime' || item.kind === 'tv'
 

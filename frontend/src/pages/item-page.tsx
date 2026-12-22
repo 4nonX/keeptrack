@@ -7,7 +7,7 @@ import { Cover } from '../components/cover'
 import { Dialog } from '../components/dialog'
 import { progressText, Ticks } from '../components/progress'
 import { TitleSearch } from '../components/title-search'
-import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, onDate, openTarget, statuses, statusNames } from '../format'
+import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, onDate, openTarget, statuses, statusName } from '../format'
 import { useAction, useItem, useItems, useTitle } from '../hooks'
 import type { Detail, Episode, Item, Kind, Status } from '../types'
 
@@ -35,6 +35,7 @@ function ItemView({ item }: { item: Detail }) {
   const facts = [
     kindNames[item.kind],
     item.year || '',
+    item.kind === 'book' && item.total_episodes ? `${item.total_episodes} pages` : '',
     item.runtime_minutes ? `${item.runtime_minutes} min` : '',
     item.score ? `rated ${(item.score / 10).toFixed(1)}` : '',
   ].filter(Boolean)
@@ -53,7 +54,7 @@ function ItemView({ item }: { item: Detail }) {
         <Cover item={item} className="item-cover" />
         <header className="item-head">
           <h1>{item.title}</h1>
-          {item.original_title && item.original_title !== item.title && <p className="muted">{item.original_title}</p>}
+          {item.original_title && item.original_title !== item.title && <p className="muted">{item.kind === 'book' ? `by ${item.original_title}` : item.original_title}</p>}
           <p>{facts.join(', ')}</p>
           {item.genres.length > 0 && <p className="muted">{item.genres.join(', ')}</p>}
           <div className="item-actions">
@@ -65,7 +66,7 @@ function ItemView({ item }: { item: Detail }) {
             <select aria-label="Status" value={item.status} onChange={(e) => update.mutate({ status: e.target.value as Status })}>
               {statuses.map((s) => (
                 <option key={s} value={s}>
-                  {statusNames[s]}
+                  {statusName(item, s)}
                 </option>
               ))}
             </select>
@@ -119,6 +120,7 @@ function ItemView({ item }: { item: Detail }) {
               {episodes.length > 0 && <Episodes item={item} episodes={episodes} onPick={(season, episode) => update.mutate({ progress_season: season, progress_episode: episode })} />}
             </section>
           )}
+          {item.kind === 'book' && <Pages item={item} save={(page) => update.mutate({ progress_episode: page })} />}
           {!isEpisodic(item) && item.duration_seconds > 0 && (
             <section>
               <h2>Progress</h2>
@@ -135,7 +137,7 @@ function ItemView({ item }: { item: Detail }) {
               {item.provider_url && item.provider !== 'youtube' && (
                 <p>
                   <a href={item.provider_url} target="_blank" rel="noreferrer">
-                    More on {{ anilist: 'AniList', tvmaze: 'TVmaze', cinemeta: 'IMDb', tmdb: 'TMDB' }[item.provider] ?? item.provider}
+                    More on {{ anilist: 'AniList', tvmaze: 'TVmaze', cinemeta: 'IMDb', tmdb: 'TMDB', openlibrary: 'Open Library' }[item.provider] ?? item.provider}
                   </a>
                 </p>
               )}
@@ -188,7 +190,7 @@ function ItemView({ item }: { item: Detail }) {
               </button>
               {item.kind !== 'link' && item.kind !== 'video' && (
                 <button type="button" className="button" onClick={() => setPanel('match')}>
-                  Wrong show? Match again
+                  {item.kind === 'book' ? 'Wrong book? Match again' : 'Wrong show? Match again'}
                 </button>
               )}
               <button type="button" className="button" onClick={() => setPanel('cover')}>
@@ -214,6 +216,30 @@ function ItemView({ item }: { item: Detail }) {
       {panel === 'merge' && <MergeDialog item={item} onClose={close} onDone={(id) => void navigate(`/item/${id}`, { replace: true })} />}
       {panel === 'delete' && <DeleteDialog item={item} onClose={close} onDone={() => void navigate('/library', { replace: true })} />}
     </article>
+  )
+}
+
+function Pages({ item, save }: { item: Item; save: (page: number) => void }) {
+  return (
+    <section>
+      <h2>Progress</h2>
+      <form
+        className="stepper"
+        key={item.progress_episode}
+        onSubmit={(e) => {
+          e.preventDefault()
+          save(Number(new FormData(e.currentTarget).get('page')))
+        }}
+      >
+        <label htmlFor="page">On page</label>
+        <input id="page" name="page" type="number" className="page-number" min={0} max={item.total_episodes || 10000} defaultValue={item.progress_episode} />
+        {item.total_episodes > 0 && <span className="muted">of {item.total_episodes}</span>}
+        <button type="submit" className="button">
+          Save
+        </button>
+      </form>
+      <Ticks item={item} />
+    </section>
   )
 }
 
@@ -266,7 +292,7 @@ function Links({ item, links }: { item: Detail; links: NonNullable<Detail['links
   const remove = useAction({ run: (link: string) => api('DELETE', `/items/${item.id}/links/${link}`) })
   return (
     <section>
-      <h2>Where you watch it</h2>
+      <h2>{item.kind === 'book' ? 'Links' : 'Where you watch it'}</h2>
       <ul className="links">
         {links.map((link) => (
           <li key={link.id}>
@@ -356,6 +382,12 @@ function EditDialog({ item, onClose, save }: { item: Item; onClose: () => void; 
             ))}
           </select>
         </label>
+        {item.kind === 'book' && (
+          <label>
+            Pages in your edition, 0 if unknown
+            <input name="total" type="number" min={0} max={10000} defaultValue={item.total_episodes} />
+          </label>
+        )}
         {isEpisodic(item) && (
           <>
             {item.kind === 'tv' && (

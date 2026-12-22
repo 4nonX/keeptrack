@@ -1,4 +1,4 @@
-export type Kind = 'anime' | 'tv' | 'movie' | 'video' | 'link'
+export type Kind = 'anime' | 'tv' | 'movie' | 'book' | 'video' | 'link'
 export type Status = 'planned' | 'watching' | 'paused' | 'completed' | 'dropped'
 
 export interface Item {
@@ -103,6 +103,7 @@ export interface ImportEntry {
 }
 
 export interface ImportSummary {
+  source: string
   added: number
   updated: number
   skipped: number
@@ -113,6 +114,21 @@ export interface Token {
   name: string
   created_at: string
   last_used_at: string | null
+}
+
+export interface Connection {
+  service: string
+  state: 'pending' | 'active' | 'expired'
+  account: string
+  push: boolean
+  client_id: string
+  open_url: string
+  user_code: string
+  last_sync_at: string | null
+  last_error: string
+  received: number
+  sent: number
+  busy: boolean
 }
 
 export interface SiteRule {

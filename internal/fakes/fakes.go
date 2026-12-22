@@ -20,7 +20,8 @@ import (
 // Services is a fake of every provider plus an image host.
 type Services struct {
 	*httptest.Server
-	Down atomic.Bool // answers 503 to everything while set
+	Down     atomic.Bool // answers 503 to everything while set
+	Accounts *Accounts
 }
 
 type object = map[string]any
@@ -43,7 +44,7 @@ func anime(id, mal, episodes int, status, english, romaji string, sequel int, ho
 
 // New starts the fake services.
 func New() *Services {
-	s := &Services{}
+	s := &Services{Accounts: newAccounts()}
 	mux := http.NewServeMux()
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Down.Load() {
@@ -61,9 +62,9 @@ func New() *Services {
 			Query     string
 			Variables struct {
 				Q   string
-				ID  int
 				IDs []int
 				U   string
+				aniVars
 			}
 		}
 		json.NewDecoder(r.Body).Decode(&in)
@@ -73,6 +74,17 @@ func New() *Services {
 			anime(3, 103, 26, "FINISHED", "Mushishi", "Mushishi", 0, s.URL),
 			anime(4, 104, 25, "FINISHED", "Hero Story", "Yuusha no Hanashi", 5, s.URL),
 			anime(5, 105, 12, "FINISHED", "Hero Story: The Long Arc", "Yuusha no Hanashi: Nagai Hen", 0, s.URL),
+		}
+		byID := func(id int) object {
+			for _, m := range all {
+				if m["id"] == id {
+					return m
+				}
+			}
+			return nil
+		}
+		if s.aniAccount(w, r, in.Query, byID, in.Variables.aniVars) {
+			return
 		}
 		switch {
 		case strings.Contains(in.Query, "MediaListCollection"):
@@ -115,7 +127,8 @@ func New() *Services {
 		}
 	})
 	dark := object{"id": 17861, "url": "https://www.tvmaze.com/shows/17861/dark", "name": "Dark", "type": "Scripted", "language": "German", "genres": []string{"Drama", "Mystery"},
-		"status": "Ended", "averageRuntime": 55, "premiered": "2017-12-01", "summary": "<p>A missing child.</p>", "rating": object{"average": 8.6}}
+		"status": "Ended", "averageRuntime": 55, "premiered": "2017-12-01", "summary": "<p>A missing child.</p>", "rating": object{"average": 8.6},
+		"externals": object{"tvrage": nil, "thetvdb": 334824, "imdb": "tt5753856"}}
 	mux.HandleFunc("GET /tvmaze/search/shows", func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(strings.ToLower(r.FormValue("q")), "dark") {
 			reply(w, []object{{"score": 1, "show": dark}})
@@ -136,6 +149,13 @@ func New() *Services {
 		}
 		reply(w, full)
 	})
+	mux.HandleFunc("GET /tvmaze/lookup/shows", func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("imdb") == "tt5753856" || r.FormValue("thetvdb") == "334824" {
+			http.Redirect(w, r, "/tvmaze/shows/17861", http.StatusMovedPermanently)
+			return
+		}
+		http.NotFound(w, r)
+	})
 	matrix := object{"id": "tt0133093", "imdb_id": "tt0133093", "type": "movie", "name": "The Matrix", "releaseInfo": "1999", "poster": s.URL + "/img/matrix.png"}
 	mux.HandleFunc("GET /cinemeta/catalog/movie/top/{search}", func(w http.ResponseWriter, r *http.Request) {
 		metas := []object{}
@@ -145,9 +165,40 @@ func New() *Services {
 		reply(w, object{"metas": metas})
 	})
 	mux.HandleFunc("GET /cinemeta/meta/movie/tt0133093.json", func(w http.ResponseWriter, _ *http.Request) {
-		reply(w, object{"meta": object{"id": "tt0133093", "imdb_id": "tt0133093", "name": "The Matrix", "year": "1999", "runtime": "136 min", "imdbRating": "8.7",
+		reply(w, object{"meta": object{"id": "tt0133093", "imdb_id": "tt0133093", "name": "The Matrix", "year": "1999", "runtime": "136 min", "moviedb_id": 603, "imdbRating": "8.7",
 			"genres": []string{"Action"}, "description": "A hacker learns the truth.", "poster": s.URL + "/img/matrix.png"}})
 	})
+	books := []object{
+		{"key": "/works/OL893415W", "title": "Dune", "author_name": []string{"Frank Herbert"}, "first_publish_year": 1965, "cover_i": 11481354, "number_of_pages_median": 592, "ratings_average": 4.3,
+			"subject": []string{"Science fiction", "award:hugo_award=1966", "Deserts"}},
+		{"key": "/works/OL893526W", "title": "Dune Messiah", "author_name": []string{"Frank Herbert"}, "first_publish_year": 1969, "cover_i": 2421405, "number_of_pages_median": 256},
+		{"key": "/works/OL1W", "title": "Dune", "author_name": []string{"Somebody Else"}, "first_publish_year": 2001},
+	}
+	mux.HandleFunc("GET /openlibrary/search.json", func(w http.ResponseWriter, r *http.Request) {
+		q, found := r.FormValue("q"), []object{}
+		for _, b := range books {
+			switch {
+			case strings.HasPrefix(q, "isbn:"):
+				if q == "isbn:9780441013593" && b["key"] == "/works/OL893415W" {
+					found = append(found, b)
+				}
+			case strings.HasPrefix(q, "key:"):
+				if q == "key:"+b["key"].(string) {
+					found = append(found, b)
+				}
+			case strings.Contains(strings.ToLower(q), "dune"):
+				found = append(found, b)
+			}
+		}
+		reply(w, object{"docs": found})
+	})
+	mux.HandleFunc("GET /openlibrary/works/{id}", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, object{"description": object{"type": "/type/text", "value": "A desert planet."}})
+	})
+	mux.HandleFunc("GET /openlibrary/b/id/{name}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/img/"+r.PathValue("name")+".png", http.StatusFound)
+	})
+	s.trackerRoutes(mux)
 	mux.HandleFunc("GET /youtube/oembed", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, object{"title": "A long talk", "author_name": "Some Channel", "thumbnail_url": s.URL + "/img/talk.png"})
 	})
@@ -172,5 +223,5 @@ func New() *Services {
 
 // Config points the metadata service at the fakes.
 func (s *Services) Config() meta.Config {
-	return meta.Config{AniListURL: s.URL + "/anilist", TVmazeURL: s.URL + "/tvmaze", CinemetaURL: s.URL + "/cinemeta", TMDBURL: s.URL + "/tmdb", YouTubeURL: s.URL + "/youtube"}
+	return meta.Config{AniListURL: s.URL + "/anilist", TVmazeURL: s.URL + "/tvmaze", CinemetaURL: s.URL + "/cinemeta", TMDBURL: s.URL + "/tmdb", YouTubeURL: s.URL + "/youtube", OpenLibraryURL: s.URL + "/openlibrary"}
 }

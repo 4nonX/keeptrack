@@ -101,7 +101,7 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE restored (id uuid PRIMARY KEY) ON COMMIT DROP`); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `WITH added AS (INSERT INTO items SELECT * FROM json_populate_recordset(NULL::items, $1::json) ON CONFLICT DO NOTHING RETURNING id)
+		tag, err := tx.Exec(ctx, `WITH added AS (INSERT INTO items SELECT r.* FROM jsonb_array_elements($1::jsonb) e, jsonb_populate_record(NULL::items, '{"ids": {}}'::jsonb || e) r ON CONFLICT DO NOTHING RETURNING id)
 			INSERT INTO restored SELECT id FROM added`, string(b.Tables["items"]))
 		if err != nil {
 			return InputError("The items in that backup could not be read.")
@@ -135,6 +135,10 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 			if _, err := tx.Exec(ctx, `INSERT INTO look (data) VALUES ($1) ON CONFLICT DO NOTHING`, data); err != nil {
 				return err
 			}
+		}
+		// Backups from before 1.4 lack the ids that other services use.
+		if _, err := tx.Exec(ctx, `UPDATE items SET meta_due_at=now() WHERE id IN (SELECT id FROM restored) AND ids='{}' AND provider NOT IN ('', 'youtube')`); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE items SET art_attempts=0, art_due_at=now() WHERE id IN (SELECT id FROM restored) AND (cover_source<>'' OR banner_source<>'')`)
 		return err

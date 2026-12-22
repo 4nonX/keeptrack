@@ -33,7 +33,7 @@ export const until = async (what, fn, ms = 15_000) => {
 execFileSync('psql', [database, '-qc', 'DROP SCHEMA public CASCADE; CREATE SCHEMA public'], { stdio: 'inherit' })
 execFileSync('go', ['build', '-o', work, './cmd/keeptrack', './e2e/fakes'], { cwd: root, stdio: 'inherit' })
 const fakes = run(join(work, 'fakes'))
-const fakeUrl = await new Promise((resolve) => fakes.stdout.once('data', (d) => resolve(String(d).trim())))
+export const fakeUrl = await new Promise((resolve) => fakes.stdout.once('data', (d) => resolve(String(d).trim())))
 export const port = Number(process.env.E2E_PORT ?? 18080)
 export const server = `http://keeptrack.test:${port}`
 const serverEnv = {
@@ -45,6 +45,8 @@ const serverEnv = {
   KEEPTRACK_TVMAZE_URL: `${fakeUrl}/tvmaze`,
   KEEPTRACK_CINEMETA_URL: `${fakeUrl}/cinemeta`,
   KEEPTRACK_YOUTUBE_URL: `${fakeUrl}/youtube`,
+  KEEPTRACK_OPENLIBRARY_URL: `${fakeUrl}/openlibrary`,
+  KEEPTRACK_TRACKERS_URL: fakeUrl,
 }
 let app
 export async function startServer() {

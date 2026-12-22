@@ -20,6 +20,7 @@ import (
 	"keeptrack/internal/library"
 	"keeptrack/internal/meta"
 	"keeptrack/internal/store"
+	"keeptrack/internal/trackers"
 )
 
 type client struct {
@@ -89,7 +90,7 @@ func setup(t *testing.T) *client {
 	t.Cleanup(f.Close)
 	m := meta.New(f.Config())
 	b := NewBroker()
-	lib := library.New(db, m, fetch.New(true), art, b.Publish)
+	lib := library.New(db, m, fetch.New(true), art, trackers.New(f.Trackers(), m), b.Publish)
 	web := fstest.MapFS{"index.html": {Data: []byte("<title>app</title>")}, "assets/a.js": {Data: []byte("1")}}
 	srv := httptest.NewServer(New(db, lib, m, art, b, web, Downloads{Unpack: []byte("zip"), Install: []byte("xpi")}, "test").Handler())
 	t.Cleanup(srv.Close)
@@ -131,10 +132,17 @@ func TestAccountsAndAccess(t *testing.T) {
 	want(200, "POST", "/api/v1/items/"+id+"/advance", map[string]int{"delta": 1})
 	want(403, "GET", "/api/v1/tokens", nil)
 	want(403, "GET", "/api/v1/export", nil)
+	want(403, "GET", "/api/v1/connections", nil)
+	want(403, "POST", "/api/v1/connections/letterboxd", map[string]string{"profile": "sam"})
 	want(403, "POST", "/api/v1/password", map[string]string{"current": "correct horse", "new": "another one"})
 	c.bearer = "wrong"
 	want(401, "GET", "/api/v1/items/"+id, nil)
 	c.http.Jar, c.bearer, c.origin = jar, "", ""
+
+	want(400, "POST", "/api/v1/connections/trakt", map[string]string{"client_id": "trakt-client"})
+	want(404, "POST", "/api/v1/connections/elsewhere", map[string]string{"client_id": "x"})
+	want(400, "GET", "/api/v1/export/letterboxd", nil)
+	want(404, "GET", "/api/v1/export/passwords", nil)
 
 	want(200, "POST", "/api/v1/logout", nil)
 	want(401, "GET", "/api/v1/items", nil)

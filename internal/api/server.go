@@ -24,6 +24,7 @@ import (
 	"keeptrack/internal/fetch"
 	"keeptrack/internal/library"
 	"keeptrack/internal/meta"
+	"keeptrack/internal/trackers"
 )
 
 // Broker passes change notices to connected devices.
@@ -475,8 +476,27 @@ func (s *Server) routes(route func(string, access, handler)) {
 		}
 		return s.lib.ImportAniList(r.Context(), in.Username)
 	})
-	route("POST /import/myanimelist", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.ImportMAL(r.Context(), http.MaxBytesReader(w, r.Body, 32<<20))
+	route("POST /import/file", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.ImportFile(r.Context(), r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, 32<<20))
+	})
+	route("GET /export/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		service := r.PathValue("service")
+		if service != trackers.Letterboxd && service != trackers.Goodreads {
+			return nil, library.ErrNotFound
+		}
+		planned := r.URL.Query().Get("list") == "planned"
+		data, err := s.lib.ExportCSV(r.Context(), service, planned)
+		if err != nil {
+			return nil, err
+		}
+		name := service
+		if planned {
+			name += "-watchlist"
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="keeptrack-for-`+name+`.csv"`)
+		_, err = w.Write(data)
+		return nil, err
 	})
 	route("GET /export", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		b, err := s.lib.Export(r.Context())
@@ -491,6 +511,45 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, library.InputError("That file is not a KeepTrack backup.")
 		}
 		return s.lib.Restore(r.Context(), &b)
+	})
+
+	// Accounts and profiles on other services. Their tokens never leave the server.
+	route("GET /connections", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.Connections(r.Context())
+	})
+	route("POST /connections/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[library.ConnectRequest](w, r)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.lib.Connect(r.Context(), r.PathValue("service"), in); err != nil {
+			return nil, err
+		}
+		return s.lib.Connections(r.Context())
+	})
+	route("POST /connections/{service}/finish", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[struct {
+			Answer string `json:"answer"`
+		}](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return done, s.lib.FinishConnect(r.Context(), r.PathValue("service"), in.Answer)
+	})
+	route("POST /connections/{service}/sync", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return done, s.lib.SyncNow(r.Context(), r.PathValue("service"))
+	})
+	route("PATCH /connections/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[struct {
+			Push bool `json:"push"`
+		}](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return done, s.lib.SetPush(r.Context(), r.PathValue("service"), in.Push)
+	})
+	route("DELETE /connections/{service}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return done, s.lib.Disconnect(r.Context(), r.PathValue("service"))
 	})
 
 	// Look of the web app.
@@ -558,7 +617,7 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if q == "" || len(q) > 200 {
 		return nil, library.InputError("Enter a title to search for.")
 	}
-	kinds := []string{detect.KindAnime, detect.KindTV, detect.KindMovie}
+	kinds := []string{detect.KindAnime, detect.KindTV, detect.KindMovie, detect.KindBook}
 	if k := r.URL.Query().Get("kind"); k != "" {
 		kinds = []string{k}
 	}
@@ -711,6 +770,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case strings.HasPrefix(r.URL.Path, "/api/v1/import/anilist"), strings.HasSuffix(r.URL.Path, "/match"):
 		slog.Warn("metadata provider failed", "error", err)
 		writeError(w, http.StatusBadGateway, "The metadata service did not answer. Try again in a minute.")
+	case strings.HasPrefix(r.URL.Path, "/api/v1/connections/"):
+		slog.Warn("a service failed", "error", err)
+		writeError(w, http.StatusBadGateway, "The service did not answer as expected. Try again in a minute.")
 	default:
 		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 		writeError(w, http.StatusInternalServerError, "Something went wrong on the server. The log has the details.")

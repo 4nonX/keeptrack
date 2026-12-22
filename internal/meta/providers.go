@@ -81,7 +81,11 @@ func (m aniMedia) result() Result {
 		Provider: AniList, ID: strconv.Itoa(m.ID), Kind: detect.KindAnime, Title: m.Title.English, OriginalTitle: m.Title.Romaji,
 		AltTitles: append([]string{m.Title.Native}, m.Synonyms...), Year: m.StartDate.Year, Cover: m.CoverImage.ExtraLarge,
 		Banner: m.BannerImage, Description: plainText(m.Description), Genres: m.Genres, Score: m.AverageScore,
-		TotalEpisodes: m.Episodes, RuntimeMinutes: m.Duration, URL: m.SiteURL, MalID: m.IDMal, Anime: true,
+		TotalEpisodes: m.Episodes, RuntimeMinutes: m.Duration, URL: m.SiteURL, Anime: true,
+		IDs: map[string]string{"anilist": strconv.Itoa(m.ID)},
+	}
+	if m.IDMal > 0 {
+		r.IDs["mal"] = strconv.Itoa(m.IDMal)
 	}
 	if r.Title == "" {
 		r.Title = m.Title.Romaji
@@ -112,6 +116,11 @@ func (m aniMedia) result() Result {
 }
 
 func (s *Service) aniQuery(ctx context.Context, query string, vars map[string]any, out any) error {
+	return s.AniListAs(ctx, "", query, vars, out)
+}
+
+// AniListAs sends a GraphQL request, on behalf of an account when token is set.
+func (s *Service) AniListAs(ctx context.Context, token, query string, vars map[string]any, out any) error {
 	var env struct {
 		Data   json.RawMessage `json:"data"`
 		Errors []struct {
@@ -119,14 +128,22 @@ func (s *Service) aniQuery(ctx context.Context, query string, vars map[string]an
 			Status  int    `json:"status"`
 		} `json:"errors"`
 	}
-	if err := s.call(ctx, AniList, http.MethodPost, s.cfg.AniListURL, map[string]any{"query": query, "variables": vars}, &env, nil); err != nil {
+	var header map[string]string
+	if token != "" {
+		header = map[string]string{"Authorization": "Bearer " + token}
+	}
+	if err := s.call(ctx, AniList, http.MethodPost, s.cfg.AniListURL, map[string]any{"query": query, "variables": vars}, &env, header); err != nil {
 		return err
 	}
 	if len(env.Errors) > 0 {
-		if env.Errors[0].Status == http.StatusNotFound {
+		switch e := env.Errors[0]; {
+		case e.Status == http.StatusNotFound:
 			return ErrNotFound
+		case e.Status == http.StatusUnauthorized || strings.EqualFold(e.Message, "Invalid token"):
+			return ErrUnauthorized
+		default:
+			return fmt.Errorf("anilist: %s", e.Message)
 		}
-		return fmt.Errorf("anilist: %s", env.Errors[0].Message)
 	}
 	return json.Unmarshal(env.Data, out)
 }
@@ -169,39 +186,43 @@ func (s *Service) AnimeByMalID(ctx context.Context, ids []int) (map[int]Result, 
 		if err := s.aniQuery(ctx, `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){`+mediaFields+`}}}`, map[string]any{"ids": chunk}, &out); err != nil {
 			return found, err
 		}
-		for _, r := range aniResults(out.Page.Media) {
-			found[r.MalID] = r
+		for _, m := range out.Page.Media {
+			found[m.IDMal] = m.result()
 		}
 	}
 	return found, nil
 }
 
-// ListEntry is one title on a public AniList profile.
+// ListEntry is one title on an AniList list.
 type ListEntry struct {
 	Media    Result
 	Status   string
 	Progress int
 	Score    float64 // 0 to 10
 	Notes    string
+	// FinishedAt is nil unless the full date is known.
+	FinishedAt *time.Time
 }
 
-// AniListProfile reads a user's public anime list.
-func (s *Service) AniListProfile(ctx context.Context, user string) ([]ListEntry, error) {
+// AniListProfile reads a user's public anime list, or all of it when token belongs to that user.
+func (s *Service) AniListProfile(ctx context.Context, token, user string) ([]ListEntry, error) {
 	var out struct {
 		MediaListCollection *struct {
 			Lists []struct {
-				IsCustomList bool `json:"isCustomList"`
-				Entries      []struct {
-					Status   string   `json:"status"`
-					Progress int      `json:"progress"`
-					Score    float64  `json:"score"`
-					Notes    string   `json:"notes"`
-					Media    aniMedia `json:"media"`
+				Entries []struct {
+					Status   string  `json:"status"`
+					Progress int     `json:"progress"`
+					Score    float64 `json:"score"`
+					Notes    string  `json:"notes"`
+					Finished struct {
+						Year, Month, Day int
+					} `json:"completedAt"`
+					Media aniMedia `json:"media"`
 				} `json:"entries"`
 			} `json:"lists"`
 		}
 	}
-	err := s.aniQuery(ctx, `query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{isCustomList entries{status progress score(format:POINT_10_DECIMAL) notes media{`+mediaFields+`}}}}}`, map[string]any{"u": user}, &out)
+	err := s.AniListAs(ctx, token, `query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{entries{status progress score(format:POINT_10_DECIMAL) notes completedAt{year month day} media{`+mediaFields+`}}}}}`, map[string]any{"u": user}, &out)
 	if err != nil || out.MediaListCollection == nil {
 		return nil, err
 	}
@@ -213,7 +234,12 @@ func (s *Service) AniListProfile(ctx context.Context, user string) ([]ListEntry,
 				continue
 			}
 			seen[e.Media.ID] = true
-			entries = append(entries, ListEntry{Media: e.Media.result(), Status: e.Status, Progress: e.Progress, Score: e.Score, Notes: e.Notes})
+			entry := ListEntry{Media: e.Media.result(), Status: e.Status, Progress: e.Progress, Score: e.Score, Notes: e.Notes}
+			if f := e.Finished; f.Year > 0 && f.Month > 0 && f.Day > 0 {
+				at := time.Date(f.Year, time.Month(f.Month), f.Day, 0, 0, 0, 0, time.UTC)
+				entry.FinishedAt = &at
+			}
+			entries = append(entries, entry)
 		}
 	}
 	return entries, nil
@@ -240,6 +266,10 @@ type mazeShow struct {
 		Original string `json:"original"`
 		Medium   string `json:"medium"`
 	} `json:"image"`
+	Externals struct {
+		TVDB int    `json:"thetvdb"`
+		IMDb string `json:"imdb"`
+	} `json:"externals"`
 	Embedded struct {
 		Episodes []struct {
 			Season   int    `json:"season"`
@@ -266,6 +296,13 @@ func (m mazeShow) result() Result {
 		Provider: TVmaze, ID: strconv.Itoa(m.ID), Kind: detect.KindTV, Title: m.Name, Year: year(m.Premiered), Description: plainText(m.Summary),
 		Genres: m.Genres, Score: int(m.Rating.Average * 10), RuntimeMinutes: max(m.Runtime, m.AverageRuntime), URL: m.URL,
 		Anime: slices.Contains(m.Genres, "Anime") || m.Language == "Japanese",
+	}
+	r.IDs = map[string]string{}
+	if m.Externals.IMDb != "" {
+		r.IDs["imdb"] = m.Externals.IMDb
+	}
+	if m.Externals.TVDB > 0 {
+		r.IDs["tvdb"] = strconv.Itoa(m.Externals.TVDB)
 	}
 	if m.Image != nil {
 		r.Cover = m.Image.Original
@@ -334,6 +371,17 @@ func (s *Service) getTVmaze(ctx context.Context, id string) (*Result, error) {
 	return &r, nil
 }
 
+// tvmazeBy finds a show by what IMDb or TheTVDB calls it.
+func (s *Service) tvmazeBy(service string) func(context.Context, string) (*Result, error) {
+	return func(ctx context.Context, id string) (*Result, error) {
+		var show mazeShow
+		if err := s.call(ctx, TVmaze, http.MethodGet, s.cfg.TVmazeURL+"/lookup/shows?"+url.Values{service: {id}}.Encode(), nil, &show, nil); err != nil {
+			return nil, err
+		}
+		return s.getTVmaze(ctx, strconv.Itoa(show.ID))
+	}
+}
+
 // ---- Cinemeta (movies, no key needed) ----
 
 type cineMeta struct {
@@ -349,6 +397,7 @@ type cineMeta struct {
 	Released    string          `json:"released"`
 	Runtime     string          `json:"runtime"`
 	IMDbRating  json.RawMessage `json:"imdbRating"`
+	TMDBID      json.RawMessage `json:"moviedb_id"`
 }
 
 var reIMDb = regexp.MustCompile(`^tt\d{5,10}$`)
@@ -364,6 +413,10 @@ func (m cineMeta) result() Result {
 	}
 	if n, err := strconv.ParseFloat(strings.Trim(string(m.IMDbRating), `"`), 64); err == nil {
 		r.Score = int(n * 10)
+	}
+	r.IDs = map[string]string{"imdb": r.ID}
+	if n, err := strconv.Atoi(strings.Trim(string(m.TMDBID), `"`)); err == nil && n > 0 {
+		r.IDs["tmdb"] = strconv.Itoa(n)
 	}
 	r.RuntimeMinutes = minutes(m.Runtime)
 	r.URL = "https://www.imdb.com/title/" + r.ID + "/"
@@ -430,6 +483,7 @@ type tmdbMovie struct {
 	ReleaseDate   string  `json:"release_date"`
 	VoteAverage   float64 `json:"vote_average"`
 	Runtime       int     `json:"runtime"`
+	IMDbID        string  `json:"imdb_id"`
 	Genres        []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
@@ -438,6 +492,10 @@ type tmdbMovie struct {
 func (m tmdbMovie) result() Result {
 	r := Result{Provider: TMDB, ID: strconv.Itoa(m.ID), Kind: detect.KindMovie, Title: m.Title, OriginalTitle: m.OriginalTitle, Description: m.Overview,
 		Year: year(m.ReleaseDate), Score: int(m.VoteAverage * 10), RuntimeMinutes: m.Runtime, AirStatus: Ended, URL: "https://www.themoviedb.org/movie/" + strconv.Itoa(m.ID)}
+	r.IDs = map[string]string{"tmdb": r.ID}
+	if m.IMDbID != "" {
+		r.IDs["imdb"] = m.IMDbID
+	}
 	if m.PosterPath != "" {
 		r.Cover = "https://image.tmdb.org/t/p/w780" + m.PosterPath
 	}
@@ -506,4 +564,108 @@ func (s *Service) getYouTube(ctx context.Context, id string) (*Result, error) {
 		return nil, err
 	}
 	return &Result{Provider: YouTube, ID: id, Kind: detect.KindVideo, Title: out.Title, OriginalTitle: out.AuthorName, Cover: out.ThumbnailURL, URL: watch, AirStatus: Ended}, nil
+}
+
+// ---- Open Library (books, no key needed) ----
+
+type olBook struct {
+	Key         string   `json:"key"`
+	Title       string   `json:"title"`
+	Subtitle    string   `json:"subtitle"`
+	Authors     []string `json:"author_name"`
+	Year        int      `json:"first_publish_year"`
+	CoverID     int      `json:"cover_i"`
+	Pages       int      `json:"number_of_pages_median"`
+	RatingsMean float64  `json:"ratings_average"`
+	Subjects    []string `json:"subject"`
+}
+
+var reWork = regexp.MustCompile(`^OL\d+W$`)
+
+func (s *Service) olResult(b olBook) Result {
+	id := strings.TrimPrefix(b.Key, "/works/")
+	r := Result{Provider: OpenLibrary, ID: id, Kind: detect.KindBook, Title: b.Title, OriginalTitle: strings.Join(b.Authors[:min(len(b.Authors), 3)], ", "),
+		Year: b.Year, Score: int(b.RatingsMean * 20), TotalEpisodes: b.Pages, AirStatus: Ended, URL: "https://openlibrary.org/works/" + id, IDs: map[string]string{"openlibrary": id}}
+	if b.CoverID > 0 {
+		r.Cover = s.cfg.coversURL() + "/b/id/" + strconv.Itoa(b.CoverID) + "-L.jpg"
+	}
+	for _, subject := range b.Subjects {
+		// Subjects hold everything from genres to library codes; only plain words are useful here.
+		same := func(g string) bool { return detect.NormTitle(g) == detect.NormTitle(subject) }
+		if len(r.Genres) < 5 && len(subject) <= 25 && !strings.HasPrefix(subject, "New York Times") && !slices.ContainsFunc(r.Genres, same) && !strings.ContainsAny(subject, ":=,()/_") {
+			r.Genres = append(r.Genres, subject)
+		}
+	}
+	return r
+}
+
+// coversURL is where the cover images live, which tests serve from the same address.
+func (c Config) coversURL() string {
+	if c.OpenLibraryURL == DefaultConfig().OpenLibraryURL {
+		return "https://covers.openlibrary.org"
+	}
+	return c.OpenLibraryURL
+}
+
+func (s *Service) searchOpenLibrary(ctx context.Context, q string) ([]Result, error) {
+	var out struct {
+		Docs []olBook `json:"docs"`
+	}
+	v := url.Values{"q": {q}, "limit": {"10"}, "fields": {"key,title,subtitle,author_name,first_publish_year,cover_i,number_of_pages_median,ratings_average,subject"}}
+	if err := s.call(ctx, OpenLibrary, http.MethodGet, s.cfg.OpenLibraryURL+"/search.json?"+v.Encode(), nil, &out, nil); err != nil {
+		return nil, err
+	}
+	res := []Result{}
+	for _, b := range out.Docs {
+		if r := s.olResult(b); reWork.MatchString(r.ID) && r.Title != "" {
+			res = append(res, r)
+		}
+	}
+	return res, nil
+}
+
+func (s *Service) getOpenLibrary(ctx context.Context, id string) (*Result, error) {
+	if !reWork.MatchString(id) {
+		return nil, ErrNotFound
+	}
+	return s.openLibraryFull(ctx, "key:/works/"+id)
+}
+
+var reISBN = regexp.MustCompile(`^(?:\d{9}[\dX]|\d{13})$`)
+
+func (s *Service) openLibraryByISBN(ctx context.Context, isbn string) (*Result, error) {
+	if !reISBN.MatchString(isbn) {
+		return nil, ErrNotFound
+	}
+	return s.openLibraryFull(ctx, "isbn:"+isbn)
+}
+
+// openLibraryFull takes the first hit and adds its description, which searches leave out.
+func (s *Service) openLibraryFull(ctx context.Context, q string) (*Result, error) {
+	hits, err := s.searchOpenLibrary(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if len(hits) == 0 {
+		return nil, ErrNotFound
+	}
+	r := hits[0]
+	var work struct {
+		Description json.RawMessage `json:"description"`
+	}
+	if err := s.call(ctx, OpenLibrary, http.MethodGet, s.cfg.OpenLibraryURL+"/works/"+r.ID+".json", nil, &work, nil); err != nil {
+		return nil, err
+	}
+	// The description is either a text or an object that holds one.
+	var text string
+	if json.Unmarshal(work.Description, &text) != nil {
+		var typed struct {
+			Value string `json:"value"`
+		}
+		if json.Unmarshal(work.Description, &typed) == nil {
+			text = typed.Value
+		}
+	}
+	r.Description = plainText(text)
+	return &r, nil
 }

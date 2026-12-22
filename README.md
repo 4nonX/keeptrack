@@ -1,6 +1,6 @@
 # KeepTrack
 
-One self-hosted library for everything you watch: anime, TV shows, films, YouTube videos and any other page you would otherwise keep open as a tab. It shows the original cover art, remembers where you stopped on each site, and stays in step on all your devices.
+One self-hosted library for everything you watch: anime, TV shows, films, books, YouTube videos and any other page you would otherwise keep open as a tab. It shows the original cover art, remembers where you stopped on each site, and stays in step on all your devices.
 
 ## How progress is picked up
 
@@ -51,6 +51,22 @@ On Android, Chrome can install KeepTrack as an app when it is served over HTTPS.
 
 Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
 
+## Bring in and connect other services
+
+**Files.** The Import page reads the export files of Goodreads, StoryGraph, Letterboxd, IMDb and MyAnimeList, and public AniList lists by name. Importing a file again adds nothing twice. For the other direction, Connected services offers files for the import pages of Letterboxd and Goodreads.
+
+**Connected services** are checked every half hour, and your own changes are sent within a minute or two.
+
+| Service | Direction | What it needs |
+| --- | --- | --- |
+| AniList, MyAnimeList (anime) | both ways | your own free API app there, once |
+| Trakt, Simkl (films, TV; Simkl also anime) | both ways | your own free API app there, once |
+| Moviebase | both ways, through Trakt | Trakt connected here and turned on in Moviebase |
+| Letterboxd (films) | reads your latest diary entries | a public profile |
+| Goodreads (books) | reads up to 100 books per shelf, without dates | a public profile |
+
+Letterboxd gives API access by request only, and Goodreads has closed its API and feeds, so nothing can be sent to those two except by file. If a title moved on in two places, the further progress wins. Nothing is ever deleted on the other side. The page explains each step, and sending can be turned off for each service. Access tokens are kept in your database and left out of backups.
+
 ## Where titles and covers come from
 
 | Type | Source | Key needed |
@@ -58,10 +74,11 @@ Settings, then Customize: light or dark, six palettes, your own accent color, fo
 | Anime | AniList | no |
 | TV shows | TVmaze (CC BY-SA) | no |
 | Films | Cinemeta, or TMDB when `TMDB_API_KEY` is set | no / free |
+| Books | Open Library | no |
 | Videos | YouTube | no |
 | Other pages | the page's own preview image | no |
 
-The server sends these services the titles it looks up, and nothing else. Covers are stored on your server. If a service is down, the item is saved anyway and looked up later.
+The server sends these services the titles it looks up, and nothing else. Services you connect also get the changes you make, unless you turn that off. Covers are stored on your server. If a service is down, the item is saved anyway and looked up later.
 
 ## Look after it
 
@@ -89,7 +106,8 @@ KEEPTRACK_TEST_DATABASE_URL=postgres://… make test
 make lint
 E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromium from Playwright
 # The Customize page: npm run test:look in e2e, see look.mjs
+# Connected services and file import, against stand-ins: npm run test:connect in e2e, see connect.mjs
 # The same for Firefox Developer Edition: npm run test:firefox in e2e, see firefox.mjs
 ```
 
-`internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `extension` is plain JavaScript with no build step, and `frontend` is the React app.
+`internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `internal/trackers` to the connected ones, `extension` is plain JavaScript with no build step, and `frontend` is the React app.

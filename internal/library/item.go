@@ -15,15 +15,16 @@ import (
 	"keeptrack/internal/detect"
 	"keeptrack/internal/fetch"
 	"keeptrack/internal/meta"
+	"keeptrack/internal/trackers"
 )
 
 // Item statuses.
 const (
-	Planned   = "planned"
-	Watching  = "watching"
-	Paused    = "paused"
-	Completed = "completed"
-	Dropped   = "dropped"
+	Planned   = trackers.Planned
+	Watching  = trackers.Watching
+	Paused    = trackers.Paused
+	Completed = trackers.Completed
+	Dropped   = trackers.Dropped
 )
 
 // ErrNotFound means that the item does not exist.
@@ -36,49 +37,51 @@ func (e InputError) Error() string { return string(e) }
 
 // Item is one title or bookmark, with the values worked out from its episodes and links.
 type Item struct {
-	ID              string     `json:"id" db:"id"`
-	Kind            string     `json:"kind" db:"kind"`
-	KindSure        bool       `json:"kind_sure" db:"kind_sure"`
-	Title           string     `json:"title" db:"title"`
-	TitleEdited     bool       `json:"title_edited" db:"title_edited"`
-	OriginalTitle   string     `json:"original_title" db:"original_title"`
-	Status          string     `json:"status" db:"status"`
-	Favorite        bool       `json:"favorite" db:"favorite"`
-	Rating          *int       `json:"rating" db:"rating"`
-	Notes           string     `json:"notes" db:"notes"`
-	Tags            []string   `json:"tags" db:"tags"`
-	Genres          []string   `json:"genres" db:"genres"`
-	Description     string     `json:"description" db:"description"`
-	Year            int        `json:"year" db:"year"`
-	Score           int        `json:"score" db:"score"`
-	Cover           string     `json:"cover" db:"cover"`
-	CoverSource     string     `json:"-" db:"cover_source"`
-	CoverEdited     bool       `json:"cover_edited" db:"cover_edited"`
-	Banner          string     `json:"banner" db:"banner"`
-	BannerSource    string     `json:"-" db:"banner_source"`
-	Provider        string     `json:"provider" db:"provider"`
-	ProviderID      string     `json:"provider_id" db:"provider_id"`
-	ProviderURL     string     `json:"provider_url" db:"provider_url"`
-	AirStatus       string     `json:"air_status" db:"air_status"`
-	RuntimeMinutes  int        `json:"runtime_minutes" db:"runtime_minutes"`
-	TotalEpisodes   int        `json:"total_episodes" db:"total_episodes"`
-	NextAirsAt      *time.Time `json:"next_airs_at" db:"next_airs_at"`
-	NextAirEpisode  int        `json:"next_air_episode" db:"next_air_episode"`
-	ProgressSeason  int        `json:"progress_season" db:"progress_season"`
-	ProgressEpisode int        `json:"progress_episode" db:"progress_episode"`
-	CurrentSeason   int        `json:"current_season" db:"current_season"`
-	CurrentEpisode  int        `json:"current_episode" db:"current_episode"`
-	PositionSeconds int        `json:"position_seconds" db:"position_seconds"`
-	DurationSeconds int        `json:"duration_seconds" db:"duration_seconds"`
-	SeasonHint      int        `json:"-" db:"season_hint"`
-	MetaState       string     `json:"meta_state" db:"meta_state"`
-	MetaError       string     `json:"meta_error" db:"meta_error"`
-	MetaAttempts    int        `json:"-" db:"meta_attempts"`
-	ArtAttempts     int        `json:"-" db:"art_attempts"`
-	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at" db:"updated_at"`
-	LastWatchedAt   *time.Time `json:"last_watched_at" db:"last_watched_at"`
-	CompletedAt     *time.Time `json:"completed_at" db:"completed_at"`
+	ID            string   `json:"id" db:"id"`
+	Kind          string   `json:"kind" db:"kind"`
+	KindSure      bool     `json:"kind_sure" db:"kind_sure"`
+	Title         string   `json:"title" db:"title"`
+	TitleEdited   bool     `json:"title_edited" db:"title_edited"`
+	OriginalTitle string   `json:"original_title" db:"original_title"`
+	Status        string   `json:"status" db:"status"`
+	Favorite      bool     `json:"favorite" db:"favorite"`
+	Rating        *int     `json:"rating" db:"rating"`
+	Notes         string   `json:"notes" db:"notes"`
+	Tags          []string `json:"tags" db:"tags"`
+	Genres        []string `json:"genres" db:"genres"`
+	Description   string   `json:"description" db:"description"`
+	Year          int      `json:"year" db:"year"`
+	Score         int      `json:"score" db:"score"`
+	Cover         string   `json:"cover" db:"cover"`
+	CoverSource   string   `json:"-" db:"cover_source"`
+	CoverEdited   bool     `json:"cover_edited" db:"cover_edited"`
+	Banner        string   `json:"banner" db:"banner"`
+	BannerSource  string   `json:"-" db:"banner_source"`
+	Provider      string   `json:"provider" db:"provider"`
+	ProviderID    string   `json:"provider_id" db:"provider_id"`
+	ProviderURL   string   `json:"provider_url" db:"provider_url"`
+	// IDs holds what other services call this title, keyed like meta.Result.IDs.
+	IDs             map[string]string `json:"-" db:"ids"`
+	AirStatus       string            `json:"air_status" db:"air_status"`
+	RuntimeMinutes  int               `json:"runtime_minutes" db:"runtime_minutes"`
+	TotalEpisodes   int               `json:"total_episodes" db:"total_episodes"`
+	NextAirsAt      *time.Time        `json:"next_airs_at" db:"next_airs_at"`
+	NextAirEpisode  int               `json:"next_air_episode" db:"next_air_episode"`
+	ProgressSeason  int               `json:"progress_season" db:"progress_season"`
+	ProgressEpisode int               `json:"progress_episode" db:"progress_episode"`
+	CurrentSeason   int               `json:"current_season" db:"current_season"`
+	CurrentEpisode  int               `json:"current_episode" db:"current_episode"`
+	PositionSeconds int               `json:"position_seconds" db:"position_seconds"`
+	DurationSeconds int               `json:"duration_seconds" db:"duration_seconds"`
+	SeasonHint      int               `json:"-" db:"season_hint"`
+	MetaState       string            `json:"meta_state" db:"meta_state"`
+	MetaError       string            `json:"meta_error" db:"meta_error"`
+	MetaAttempts    int               `json:"-" db:"meta_attempts"`
+	ArtAttempts     int               `json:"-" db:"art_attempts"`
+	CreatedAt       time.Time         `json:"created_at" db:"created_at"`
+	UpdatedAt       time.Time         `json:"updated_at" db:"updated_at"`
+	LastWatchedAt   *time.Time        `json:"last_watched_at" db:"last_watched_at"`
+	CompletedAt     *time.Time        `json:"completed_at" db:"completed_at"`
 
 	// Worked out when the item is read.
 	WatchedCount    int    `json:"watched_count" db:"watched_count"`
@@ -98,9 +101,12 @@ type Item struct {
 // Episodic reports whether the item is counted in episodes.
 func (i *Item) Episodic() bool { return i.Kind == detect.KindAnime || i.Kind == detect.KindTV }
 
+// Counted reports whether progress is a number: episodes, or the pages of a book.
+func (i *Item) Counted() bool { return i.Episodic() || i.Kind == detect.KindBook }
+
 const selectItem = `
 SELECT i.id::text, i.kind, i.kind_sure, i.title, i.title_edited, i.original_title, i.status, i.favorite, i.rating, i.notes, i.tags, i.genres,
-  i.description, i.year, i.score, i.cover, i.cover_source, i.cover_edited, i.banner, i.banner_source, i.provider, i.provider_id, i.provider_url,
+  i.description, i.year, i.score, i.cover, i.cover_source, i.cover_edited, i.banner, i.banner_source, i.provider, i.provider_id, i.provider_url, i.ids,
   i.air_status, i.runtime_minutes, i.total_episodes, i.next_airs_at, i.next_air_episode, i.progress_season, i.progress_episode,
   i.current_season, i.current_episode, i.position_seconds, i.duration_seconds, i.season_hint, i.meta_state, i.meta_error, i.meta_attempts,
   i.art_attempts, i.created_at, i.updated_at, i.last_watched_at, i.completed_at,
@@ -195,6 +201,10 @@ type Library struct {
 	meta   *meta.Service
 	web    *fetch.Client
 	covers *covers.Store
+	remote *trackers.Set
+	// syncing holds the connections that are being worked on right now.
+	syncMu  sync.Mutex
+	syncing map[string]bool
 	// notify tells connected devices that an item changed.
 	notify func(itemID string)
 	// addMu keeps two captures of a new title from creating it twice.
@@ -203,12 +213,13 @@ type Library struct {
 }
 
 // New returns a Library. notify may be called from any goroutine.
-func New(db *pgxpool.Pool, m *meta.Service, web *fetch.Client, c *covers.Store, notify func(string)) *Library {
-	l := &Library{db: db, meta: m, web: web, covers: c, notify: notify, wake: map[string]chan struct{}{}}
+func New(db *pgxpool.Pool, m *meta.Service, web *fetch.Client, c *covers.Store, t *trackers.Set, notify func(string)) *Library {
+	l := &Library{db: db, meta: m, web: web, covers: c, remote: t, syncing: map[string]bool{}, notify: notify, wake: map[string]chan struct{}{}}
 	for name := range workerKinds {
 		l.wake[name] = make(chan struct{}, 1)
 	}
 	l.wake[artWorker] = make(chan struct{}, 1)
+
 	return l
 }
 
@@ -351,7 +362,7 @@ func (l *Library) Update(ctx context.Context, id string, p Patch) (*Item, error)
 
 func validKind(k string) bool {
 	switch k {
-	case detect.KindAnime, detect.KindTV, detect.KindMovie, detect.KindVideo, detect.KindLink:
+	case detect.KindAnime, detect.KindTV, detect.KindMovie, detect.KindBook, detect.KindVideo, detect.KindLink:
 		return true
 	}
 	return false
@@ -411,6 +422,17 @@ func (l *Library) setProgress(ctx context.Context, tx pgx.Tx, it *Item, season, 
 	if !after(it.CurrentSeason, it.CurrentEpisode, season, episode) {
 		it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = 0, 0, 0, 0
 	}
+	if it.Kind == detect.KindBook {
+		// Pages are not watched one by one, so a book has no history of them.
+		if forward {
+			now := time.Now()
+			it.LastWatchedAt = &now
+			if it.Status != Completed {
+				it.Status = Watching
+			}
+		}
+		return l.settleCompletion(ctx, tx, it, !forward)
+	}
 	if forward {
 		now := time.Now()
 		it.LastWatchedAt = &now
@@ -447,6 +469,9 @@ func (l *Library) settleCompletion(ctx context.Context, tx pgx.Tx, it *Item, reo
 }
 
 func isDone(ctx context.Context, tx pgx.Tx, it *Item) (bool, error) {
+	if it.Kind == detect.KindBook {
+		return it.TotalEpisodes > 0 && it.ProgressEpisode >= it.TotalEpisodes, nil
+	}
 	if !it.Episodic() || it.TotalEpisodes == 0 || (it.AirStatus != meta.Ended && it.AirStatus != "") {
 		return false, nil
 	}
@@ -465,6 +490,9 @@ func isDone(ctx context.Context, tx pgx.Tx, it *Item) (bool, error) {
 func (l *Library) setStatus(ctx context.Context, tx pgx.Tx, it *Item, status string) error {
 	switch status {
 	case Planned, Watching, Paused, Dropped:
+		if it.Kind == detect.KindBook && it.Status == Completed {
+			it.ProgressEpisode = 0 // reading it again starts at the first page
+		}
 		it.CompletedAt = nil
 	case Completed:
 		now := time.Now()
@@ -472,6 +500,9 @@ func (l *Library) setStatus(ctx context.Context, tx pgx.Tx, it *Item, status str
 			it.CompletedAt = &now
 		}
 		it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = 0, 0, 0, 0
+		if it.Kind == detect.KindBook {
+			it.ProgressEpisode = max(it.ProgressEpisode, it.TotalEpisodes)
+		}
 		if it.Episodic() {
 			// Everything that has aired counts as seen.
 			var s, e int

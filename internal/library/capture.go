@@ -74,6 +74,20 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 		return id, err
 	}
 	named := d.Title != "" && detect.NormTitle(d.Title) != "" && d.Title != d.Site
+	if ids, _ := detect.TitlePage(rawURL); len(ids) > 0 {
+		for name, value := range ids {
+			id, err := find(`SELECT id::text FROM items WHERE ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY created_at LIMIT 1`, name, value, d.Kind)
+			if err != nil || id != "" {
+				return id, err
+			}
+		}
+	}
+	if named && d.Kind == detect.KindBook {
+		id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=0`, aliasKey(d.Kind, d.Title))
+		if err != nil || id != "" {
+			return id, err
+		}
+	}
 	if named && (d.Kind == detect.KindAnime || d.Kind == detect.KindTV || d.Kind == detect.KindMovie) {
 		key := detect.NormTitle(d.Title)
 		if d.Season > 1 {
@@ -154,7 +168,7 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 			if c.Mode == ModeAuto && (!c.Create || d.Title == "" || d.Title == d.Site) {
 				return ErrNotTracked
 			}
-			if id, err = create(ctx, tx, d); err != nil {
+			if id, err = create(ctx, tx, c.Page.URL, d); err != nil {
 				return err
 			}
 			created = true
@@ -190,15 +204,19 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	return it, created, nil
 }
 
-func create(ctx context.Context, tx pgx.Tx, d detect.Detection) (string, error) {
+func create(ctx context.Context, tx pgx.Tx, page string, d detect.Detection) (string, error) {
 	title := d.Title
 	if title == "" {
 		title = d.Site
 	}
+	ids, _ := detect.TitlePage(page)
+	if ids == nil {
+		ids = map[string]string{}
+	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title, description, cover_source, art_due_at, season_hint)
-		VALUES ($1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6) RETURNING id::text`,
-		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title, description, cover_source, art_due_at, season_hint, ids)
+		VALUES ($1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6, $7) RETURNING id::text`,
+		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season, ids).Scan(&id)
 	return id, err
 }
 
@@ -215,8 +233,17 @@ func teach(ctx context.Context, tx pgx.Tx, it *Item, names ...detect.Detection) 
 	return nil
 }
 
-func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int) error {
+// aliasKey is how a name is remembered. Books are kept apart from films and shows of the same name.
+func aliasKey(kind, title string) string {
 	key := detect.NormTitle(title)
+	if kind == detect.KindBook && key != "" {
+		return "book:" + key
+	}
+	return key
+}
+
+func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int) error {
+	key := aliasKey(it.Kind, title)
 	if key == "" {
 		return nil
 	}

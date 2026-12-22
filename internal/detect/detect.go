@@ -20,6 +20,7 @@ const (
 	KindAnime = "anime"
 	KindTV    = "tv"
 	KindMovie = "movie"
+	KindBook  = "book"
 	KindVideo = "video"
 	KindLink  = "link"
 )
@@ -112,6 +113,17 @@ func Detect(p Page) Detection {
 		return d
 	}
 
+	if isBookPage(p, u, d.Site, ld) {
+		d.Kind, d.KindSure = KindBook, true
+		if t := clean(p.PickedTitle); t != "" {
+			d.Title = t
+			return d
+		}
+		d.Title = BookTitle(firstNonEmpty(ld.name, stripSite(clean(p.OGTitle), d.Site, p.SiteName), clean(p.Heading),
+			reBookAuthor.ReplaceAllString(stripSite(clean(p.Title), d.Site, p.SiteName), ""), d.Site))
+		return d
+	}
+
 	// Episode and season: taught element, structured data, texts, URL, then hints.
 	var titleFromText string
 	texts := []string{p.OGTitle, p.Title, p.Heading}
@@ -197,6 +209,9 @@ func Detect(p Page) Detection {
 	}
 
 	d.Kind, d.KindSure = guessKind(p, u, d, ld)
+	if _, kind := TitlePage(p.URL); kind != "" {
+		d.Kind, d.KindSure = kind, true
+	}
 	if d.Kind == KindLink {
 		// A plain bookmark keeps the page's own wording.
 		d.Title = firstNonEmpty(clean(p.PickedTitle), stripSite(clean(p.OGTitle), d.Site, p.SiteName),
@@ -458,6 +473,10 @@ func parseJSONLD(blocks []json.RawMessage) ldInfo {
 				if info.kind == "" {
 					info.kind, info.name = KindMovie, ldName(x["name"])
 				}
+			case "Book":
+				if info.kind == "" {
+					info.kind, info.name = KindBook, ldName(x["name"])
+				}
 			}
 			if g, ok := x["@graph"]; ok {
 				walk(g, depth+1)
@@ -487,7 +506,7 @@ func ldType(m map[string]any) string {
 		for _, e := range t {
 			if s, ok := e.(string); ok {
 				switch k := known(s); k {
-				case "TVEpisode", "Episode", "TVSeries", "TVSeason", "Movie":
+				case "TVEpisode", "Episode", "TVSeries", "TVSeason", "Movie", "Book":
 					return k
 				}
 			}

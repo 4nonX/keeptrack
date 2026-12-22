@@ -47,7 +47,7 @@ export function AddPage() {
   }
   return (
     <section className="narrow">
-      <h1>Add something to watch</h1>
+      <h1>Add something to watch or read</h1>
       <form className="add-form" onSubmit={submit}>
         <label htmlFor="add-text">Title or web address</label>
         <div className="joined">
@@ -71,10 +71,10 @@ export function AddPage() {
             ) : (
               <span className="hit-actions">
                 <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
-                  Plan
+                  {hit.kind === 'book' ? 'Want to read' : 'Plan'}
                 </button>
                 <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'watching' })}>
-                  Watching
+                  {hit.kind === 'book' ? 'Reading' : 'Watching'}
                 </button>
               </span>
             )

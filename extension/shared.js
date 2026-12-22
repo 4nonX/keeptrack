@@ -125,7 +125,7 @@ export async function readPosition(tab) {
   return Promise.race([look, new Promise((resolve) => setTimeout(resolve, 3000, none))])
 }
 
-export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', video: 'Video', link: 'Bookmark' }
+export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Book', video: 'Video', link: 'Bookmark' }
 
 export function kindOptions(select, value) {
   select.replaceChildren(...Object.entries(kinds).map(([key, name]) => new Option(name, key, false, key === value)))

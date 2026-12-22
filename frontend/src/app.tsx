@@ -6,6 +6,7 @@ import { messageOf } from './api'
 import { LookProvider } from './components/look-provider'
 import { useLiveUpdates, useStatus } from './hooks'
 import { AddPage } from './pages/add-page'
+import { ConnectionsPage, ConnectReturnPage } from './pages/connections-page'
 import { CustomizePage } from './pages/customize-page'
 import { HomePage } from './pages/home-page'
 import { ImportPage } from './pages/import-page'
@@ -67,6 +68,8 @@ function SignedIn({ version }: { version: string }) {
           <Route path="/item/:id" element={<ItemPage />} />
           <Route path="/add" element={<AddPage />} />
           <Route path="/import" element={<ImportPage />} />
+          <Route path="/connections" element={<ConnectionsPage />} />
+          <Route path="/connect/myanimelist" element={<ConnectReturnPage />} />
           <Route path="/customize" element={<CustomizePage />} />
           <Route path="/settings" element={<SettingsPage version={version} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

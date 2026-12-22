@@ -21,6 +21,7 @@ export function useLiveUpdates() {
         void client.invalidateQueries({ queryKey: ['items'] })
         void client.invalidateQueries({ queryKey: ['item'] })
         void client.invalidateQueries({ queryKey: ['look'] })
+        void client.invalidateQueries({ queryKey: ['connections'] })
       }, 300)
     }
     const source = new EventSource('/api/v1/events')
@@ -51,6 +52,7 @@ export function useAction<V = void, R = unknown>({ run, onDone, done }: ActionOp
       onDone?.(result, input)
       void client.invalidateQueries({ queryKey: ['items'] })
       void client.invalidateQueries({ queryKey: ['item'] })
+      void client.invalidateQueries({ queryKey: ['connections'] })
     },
     onError: (error) => toast(messageOf(error), 'error'),
   })

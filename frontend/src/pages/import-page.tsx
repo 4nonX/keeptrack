@@ -42,7 +42,7 @@ export function ImportPage() {
     },
   })
   const finish = (summary: ImportSummary) => {
-    setResult(`Import finished: ${said(summary)}. Cover art arrives in the background.`)
+    setResult(`${summary.source ? `${summary.source} import` : 'Import'} finished: ${said(summary)}. Cover art arrives in the background.`)
     setRows([])
     setText('')
   }
@@ -62,13 +62,13 @@ export function ImportPage() {
     onDone: finish,
   })
   const anilist = useAction({ run: () => api<ImportSummary>('POST', '/import/anilist', { username: user }), onDone: finish })
-  const mal = useAction({ run: (file: File) => api<ImportSummary>('POST', '/import/myanimelist', file), onDone: finish })
+  const file = useAction({ run: (chosen: File) => api<ImportSummary>('POST', `/import/file?name=${encodeURIComponent(chosen.name)}`, chosen), onDone: finish })
 
   const change = (index: number, patch: Partial<Row>) => setRows((old) => old.map((r, i) => (i === index ? { ...r, ...patch } : r)))
   const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+    const chosen = event.target.files?.[0]
     event.target.value = ''
-    if (file) parse.mutate(await file.text())
+    if (chosen) parse.mutate(await chosen.text())
   }
 
   const kept = rows.filter((r) => r.keep).length
@@ -147,26 +147,48 @@ export function ImportPage() {
           </button>
           <label className="button file-button">
             Open a bookmarks file
-            <input type="file" accept=".html,.htm,.txt,.csv,.md" onChange={(e) => void readFile(e)} />
+            <input type="file" accept=".html,.htm,.txt,.md" onChange={(e) => void readFile(e)} />
           </label>
         </div>
       </section>
       <section>
-        <h2>MyAnimeList file</h2>
-        <p className="muted">Many anime sites with accounts can export your list in this format, as an .xml or .xml.gz file.</p>
-        <label className="button file-button">
-          {mal.isPending ? 'Importing…' : 'Choose file'}
-          <input
-            type="file"
-            accept=".xml,.gz"
-            disabled={mal.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) mal.mutate(file)
-            }}
-          />
-        </label>
+        <h2>List from another service</h2>
+        <p>Choose the file you exported there. KeepTrack recognises it by itself, and importing it again later adds nothing twice.</p>
+        <ul className="sources">
+          <li>
+            <strong>Goodreads</strong>: My Books, Import and export, Export Library
+          </li>
+          <li>
+            <strong>Letterboxd</strong>: Settings, Data, Export your data. Choose the whole .zip.
+          </li>
+          <li>
+            <strong>IMDb</strong>: Export on your ratings or watchlist page. Rated titles count as watched.
+          </li>
+          <li>
+            <strong>StoryGraph</strong>: Manage account, Export StoryGraph library
+          </li>
+          <li>
+            <strong>MyAnimeList</strong>: Profile, Export. Many anime sites offer the same format.
+          </li>
+        </ul>
+        <div className="row">
+          <label className="button file-button">
+            {file.isPending ? 'Importing…' : 'Choose file'}
+            <input
+              type="file"
+              accept=".csv,.zip,.xml,.gz"
+              disabled={file.isPending}
+              onChange={(e) => {
+                const chosen = e.target.files?.[0]
+                e.target.value = ''
+                if (chosen) file.mutate(chosen)
+              }}
+            />
+          </label>
+        </div>
+        <p className="muted">
+          Using more than one service side by side? <Link to="/connections">Connect them</Link> and they stay in step without files.
+        </p>
       </section>
       <section>
         <h2>AniList profile</h2>

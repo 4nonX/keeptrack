@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { api, messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { Entries } from '../components/poster'
-import { Ticks } from '../components/progress'
+import { progressText, Ticks } from '../components/progress'
 import { airs, caughtUp, clock, episodeLabel, isEpisodic, openTarget, unfinished } from '../format'
 import { useAction, useItems, useTitle } from '../hooks'
 import { sectionNames, useLook } from '../look'
@@ -129,6 +129,7 @@ function ResumeCard({ item }: { item: Item }) {
             {named && item.next_episode_name && <span className="muted"> {item.next_episode_name}</span>}
           </p>
         )}
+        {item.kind === 'book' && <p className="muted">{[item.original_title, progressText(item)].filter(Boolean).join(', ')}</p>}
         {(current !== null || !isEpisodic(item)) && item.duration_seconds > 0 && item.position_seconds > 0 && (
           <p className="muted nums">
             {clock(item.position_seconds)} of {clock(item.duration_seconds)}
@@ -146,7 +147,7 @@ function ResumeCard({ item }: { item: Item }) {
             </Link>
           )}
           <button type="button" className="button" disabled={advance.isPending} onClick={() => advance.mutate()}>
-            <Check aria-hidden /> {isEpisodic(item) ? `Watched ${item.next_episode || ''}`.trim() : 'Watched'}
+            <Check aria-hidden /> {isEpisodic(item) ? `Watched ${item.next_episode || ''}`.trim() : item.kind === 'book' ? 'Read' : 'Watched'}
           </button>
         </div>
       </div>
@@ -164,7 +165,10 @@ function Welcome() {
           <Link to="/settings#extension">Connect your browser</Link> with the extension. It saves all open tabs at once and follows your progress on any site you choose.
         </li>
         <li>
-          Or <Link to="/import">paste a list of links</Link>, a bookmarks file, or a list from AniList or MyAnimeList.
+          Or <Link to="/import">paste a list of links</Link>, a bookmarks file, or an export from Goodreads, Letterboxd, IMDb or MyAnimeList.
+        </li>
+        <li>
+          Or <Link to="/connections">connect the services you use</Link>, so that they stay in step.
         </li>
         <li>
           Or <Link to="/add">add one title</Link> by name or address.

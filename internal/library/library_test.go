@@ -14,6 +14,7 @@ import (
 	"keeptrack/internal/fetch"
 	"keeptrack/internal/meta"
 	"keeptrack/internal/store"
+	"keeptrack/internal/trackers"
 )
 
 // setup needs a PostgreSQL database that the test may empty.
@@ -29,7 +30,7 @@ func setup(t *testing.T) (*Library, *fakes.Services) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if _, err := db.Exec(ctx, `TRUNCATE items, site_rules, look CASCADE`); err != nil {
+	if _, err := db.Exec(ctx, `TRUNCATE items, site_rules, look, connections CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	art, err := covers.Open(t.TempDir())
@@ -38,7 +39,11 @@ func setup(t *testing.T) (*Library, *fakes.Services) {
 	}
 	f := fakes.New()
 	t.Cleanup(f.Close)
-	return New(db, meta.New(f.Config()), fetch.New(true), art, func(string) {}), f
+	m := meta.New(f.Config())
+	m.Hurry()
+	services := trackers.New(f.Trackers(), m)
+	services.Hurry()
+	return New(db, m, fetch.New(true), art, services, func(string) {}), f
 }
 
 // settle runs all due background work.
@@ -346,11 +351,11 @@ func TestImportFromTrackers(t *testing.T) {
 	}
 	xml := `<?xml version="1.0"?><myanimelist><myinfo/><anime><series_animedb_id>103</series_animedb_id><series_title><![CDATA[Mushishi]]></series_title><my_watched_episodes>12</my_watched_episodes><my_score>9</my_score><my_status>Watching</my_status><my_tags><![CDATA[calm, calm]]></my_tags></anime>
 <anime><series_animedb_id>999</series_animedb_id><series_title><![CDATA[Lost Show]]></series_title><series_episodes>12</series_episodes><my_watched_episodes>12</my_watched_episodes><my_status>Completed</my_status></anime></myanimelist>`
-	if sum, err = l.ImportMAL(ctx, strings.NewReader(xml)); err != nil || sum.Added != 1 || sum.Updated != 1 {
+	if sum, err = l.ImportFile(ctx, "animelist.xml", strings.NewReader(xml)); err != nil || sum.Added != 1 || sum.Updated != 1 {
 		t.Fatalf("%+v %v", sum, err)
 	}
 	f.Down.Store(true) // the list still arrives while the lookup service is away
-	if sum, err = l.ImportMAL(ctx, strings.NewReader(strings.ReplaceAll(strings.ReplaceAll(xml, "103", "777"), "Mushishi", "Other Show"))); err != nil || sum.Added != 1 {
+	if sum, err = l.ImportFile(ctx, "animelist.xml", strings.NewReader(strings.ReplaceAll(strings.ReplaceAll(xml, "103", "777"), "Mushishi", "Other Show"))); err != nil || sum.Added != 1 {
 		t.Fatalf("%+v %v", sum, err)
 	}
 	items, _ := l.List(ctx)

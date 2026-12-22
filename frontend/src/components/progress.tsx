@@ -5,6 +5,10 @@ const maxTicks = 26
 
 /** One tick per episode, filled as they are watched. Long shows get a plain bar. */
 export function Ticks({ item }: { item: Item }) {
+  if (item.kind === 'book') {
+    if (item.total_episodes === 0 || item.progress_episode === 0) return null
+    return <Bar value={item.progress_episode / item.total_episodes} label={`Page ${item.progress_episode} of ${item.total_episodes}`} />
+  }
   if (!isEpisodic(item)) {
     if (item.duration_seconds === 0) return null
     return <Bar value={item.position_seconds / item.duration_seconds} label={`${clock(item.position_seconds)} of ${clock(item.duration_seconds)}`} />
@@ -36,6 +40,10 @@ function Bar({ value, label }: { value: number; label: string }) {
 
 /** Progress in words. */
 export function progressText(item: Item): string {
+  if (item.kind === 'book') {
+    if (item.progress_episode === 0 || item.status === 'completed') return ''
+    return item.total_episodes > 0 ? `page ${item.progress_episode} of ${item.total_episodes}` : `page ${item.progress_episode}`
+  }
   if (isEpisodic(item)) {
     const total = item.total_episodes
     if (item.watched_count === 0 && total === 0) return ''

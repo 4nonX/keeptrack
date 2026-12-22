@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Palette } from 'lucide-react'
+import { Link2, Palette } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
@@ -26,6 +26,13 @@ export function SettingsPage({ version }: { version: string }) {
           <Palette aria-hidden /> Customize
         </Link>
       </section>
+      <section>
+        <h2>Connected services</h2>
+        <p>Keep AniList, MyAnimeList, Trakt, Simkl, Letterboxd and Goodreads in step with KeepTrack.</p>
+        <Link className="button" to="/connections">
+          <Link2 aria-hidden /> Connect services
+        </Link>
+      </section>
       <Extension />
       <SaveButton />
       <TaughtSites />
@@ -39,7 +46,7 @@ export function SettingsPage({ version }: { version: string }) {
       </section>
       <p className="muted credits">
         KeepTrack {version}. Anime details come from <a href="https://anilist.co">AniList</a>, TV details from <a href="https://www.tvmaze.com">TVmaze</a> under CC BY-SA, films from
-        Cinemeta or <a href="https://www.themoviedb.org">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+        Cinemeta or <a href="https://www.themoviedb.org">TMDB</a>, books from <a href="https://openlibrary.org">Open Library</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
       </p>
     </div>
   )
@@ -205,7 +212,7 @@ function Backup() {
   return (
     <section>
       <h2>Backup</h2>
-      <p className="muted">The file holds your whole library. Restoring adds what is missing and leaves existing items alone.</p>
+      <p className="muted">The file holds your whole library, but not the logins of connected services. Restoring adds what is missing and leaves existing items alone.</p>
       <div className="row">
         <a className="button" href="/api/v1/export" download>
           Download backup

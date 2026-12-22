@@ -11,7 +11,7 @@ interface Props {
   action: (hit: SearchHit) => ReactNode
 }
 
-/** Results from the anime, TV and movie databases. */
+/** Results from the anime, TV, movie and book databases. */
 export function TitleSearch({ query, kind, action }: Props) {
   const search = useQuery({
     queryKey: ['search', query, kind ?? ''],
@@ -37,7 +37,7 @@ export function TitleSearch({ query, kind, action }: Props) {
             <span className="hit-text">
               <strong>{hit.title}</strong>
               <span className="muted">
-                {[kindNames[hit.kind], hit.year || '', hit.total_episodes ? `${hit.total_episodes} episodes` : ''].filter(Boolean).join(', ')}
+                {[kindNames[hit.kind], hit.year || '', hit.total_episodes ? `${hit.total_episodes} ${hit.kind === 'book' ? 'pages' : 'episodes'}` : ''].filter(Boolean).join(', ')}
                 {hit.original_title && hit.original_title !== hit.title && <span className="hit-original">{hit.original_title}</span>}
               </span>
             </span>

@@ -22,6 +22,7 @@ import (
 	"keeptrack/internal/library"
 	"keeptrack/internal/meta"
 	"keeptrack/internal/store"
+	"keeptrack/internal/trackers"
 	"keeptrack/internal/webui"
 )
 
@@ -89,12 +90,18 @@ func serve(ctx context.Context) error {
 	for key, dst := range map[string]*string{
 		"KEEPTRACK_ANILIST_URL": &cfg.AniListURL, "KEEPTRACK_TVMAZE_URL": &cfg.TVmazeURL,
 		"KEEPTRACK_CINEMETA_URL": &cfg.CinemetaURL, "KEEPTRACK_TMDB_URL": &cfg.TMDBURL, "KEEPTRACK_YOUTUBE_URL": &cfg.YouTubeURL,
+		"KEEPTRACK_OPENLIBRARY_URL": &cfg.OpenLibraryURL,
 	} {
 		*dst = strings.TrimSuffix(env(key, *dst), "/")
 	}
 	provider := meta.New(cfg)
+	services := trackers.DefaultConfig()
+	services.Version = version
+	if base := os.Getenv("KEEPTRACK_TRACKERS_URL"); base != "" {
+		services = services.At(base) // one stand-in for all of them, for tests
+	}
 	broker := api.NewBroker()
-	lib := library.New(db, provider, fetch.New(allowPrivate), art, broker.Publish)
+	lib := library.New(db, provider, fetch.New(allowPrivate), art, trackers.New(services, provider), broker.Publish)
 	background := make(chan struct{})
 	go func() {
 		defer close(background)

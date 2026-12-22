@@ -340,6 +340,33 @@ button:disabled {
   gap: 0.5rem;
 }
 
+/* Connected services */
+.fields label.check {
+  display: flex;
+  font-weight: 400;
+}
+.user-code {
+  font-size: 1.4em;
+  letter-spacing: 0.06em;
+  user-select: all;
+  white-space: nowrap;
+}
+.narrow code {
+  overflow-wrap: anywhere;
+}
+.sources {
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.stepper .page-number {
+  width: 6rem;
+}
+.stepper label,
+.stepper .muted {
+  white-space: nowrap;
+}
+
 /* Frame */
 .nav {
   display: flex;

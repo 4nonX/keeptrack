@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node run.mjs",
     "test:look": "node look.mjs",
+    "test:connect": "node connect.mjs",
     "test:firefox": "node firefox.mjs"
   },
   "devDependencies": {

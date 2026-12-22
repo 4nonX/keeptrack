@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 
-import { kindNames, statusNames } from '../format'
+import { kindNames, statusName } from '../format'
 import { useLook } from '../look'
 import type { Item } from '../types'
 import { Cover } from './cover'
@@ -20,7 +20,7 @@ function Meta({ item }: { item: Item }) {
   const progress = progressText(item)
   return (
     <span className="poster-meta">
-      {item.status === 'planned' ? [kindNames[item.kind], item.year || ''].filter(Boolean).join(', ') : statusNames[item.status]}
+      {item.status === 'planned' ? [kindNames[item.kind], item.year || ''].filter(Boolean).join(', ') : statusName(item, item.status)}
       {progress && item.status !== 'planned' && <span className="nums"> {progress}</span>}
     </span>
   )
