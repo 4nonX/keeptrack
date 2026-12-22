@@ -6,4 +6,3 @@ node_modules/
 !/internal/webui/dist/.gitkeep
 /e2e/shots/
 /release/
-/result
