@@ -357,9 +357,6 @@ func TestFollowedProfiles(t *testing.T) {
 	if c := conn(t, l, "goodreads"); c.Account != "42" || c.LastError != "" {
 		t.Fatalf("%+v", c)
 	}
-	if err := l.SetPush(ctx, "goodreads", true); err == nil {
-		t.Fatal("Goodreads can't take changes")
-	}
 	// A profile that is private or gone is reported in words.
 	for service, profile := range map[string]string{"letterboxd": "nobody", "goodreads": "99"} {
 		if err := l.Connect(ctx, service, ConnectRequest{Profile: profile}); err != nil {

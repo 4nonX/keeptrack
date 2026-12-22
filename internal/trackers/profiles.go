@@ -135,6 +135,17 @@ func Stars(s string) int {
 
 // ---- Goodreads ----
 
+// ImportPage is where a site takes a file from a member who is signed in.
+func (s *Set) ImportPage(service string, watchlist bool) string {
+	switch {
+	case service == Goodreads:
+		return s.cfg.GoodreadsURL + "/review/import"
+	case watchlist:
+		return s.cfg.LetterboxdURL + "/watchlist/"
+	}
+	return s.cfg.LetterboxdURL + "/import/"
+}
+
 type goodreads struct{ *Set }
 
 // Goodreads closed its API and, in October 2026, its feeds. What is left is the

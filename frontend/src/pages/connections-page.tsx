@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router'
 import { api, messageOf } from '../api'
 import { ago } from '../format'
 import { useAction, useTitle } from '../hooks'
-import type { Connection } from '../types'
+import type { Connection, Handoff } from '../types'
 
 const redirect = `${location.origin}/connect/myanimelist`
 
@@ -113,7 +113,7 @@ function AccountSection({ service, connection }: { service: AccountService; conn
     return (
       <section aria-label={service.name}>
         <Head {...service} />
-        <Active connection={connection} canPush />
+        <Active connection={connection} pushText="Send my progress and ratings from here" />
         {service.note && <p className="muted">{service.note}</p>}
       </section>
     )
@@ -248,7 +248,7 @@ function Login({ service, connection }: { service: AccountService; connection: C
 
 const counted = (n: number, what: string) => `${n} ${n === 1 ? 'title' : 'titles'} ${what}`
 
-function Active({ connection, canPush }: { connection: Connection; canPush: boolean }) {
+function Active({ connection, pushText }: { connection: Connection; pushText: string }) {
   const path = `/connections/${connection.service}`
   const [leaving, setLeaving] = useState(false)
   const sync = useAction({ run: () => api('POST', `${path}/sync`) })
@@ -265,12 +265,10 @@ function Active({ connection, canPush }: { connection: Connection; canPush: bool
         Connected{connection.account && <> as <strong>{connection.account}</strong></>}<span className="muted">{connection.busy ? ', checking now…' : `, ${facts.join(', ')}.`}</span>
       </p>
       {connection.last_error && <p className="problem">{connection.last_error}</p>}
-      {canPush && (
-        <label className="check">
-          <input type="checkbox" checked={connection.push} disabled={push.isPending} onChange={(e) => push.mutate(e.target.checked)} />
-          <span>Send my progress and ratings from here</span>
-        </label>
-      )}
+      <label className="check">
+        <input type="checkbox" checked={connection.push} disabled={push.isPending} onChange={(e) => push.mutate(e.target.checked)} />
+        <span>{pushText}</span>
+      </label>
       <div className="row">
         <button type="button" className="button" disabled={connection.busy || sync.isPending} onClick={() => sync.mutate()}>
           <RefreshCw aria-hidden /> Check now
@@ -294,18 +292,57 @@ function Active({ connection, canPush }: { connection: Connection; canPush: bool
   )
 }
 
+const listNames: Record<Handoff['list'], [string, string]> = { films: ['film', 'films'], watchlist: ['planned film', 'planned films'], books: ['book', 'books'] }
+
+/** What waits for a site that only takes files, which the browser extension brings there. */
+function Waiting({ service, name }: { service: string; name: string }) {
+  const handoffs = useQuery({ queryKey: ['connections', 'handoffs'], queryFn: () => api<Handoff[]>('GET', '/handoffs') })
+  const again = useAction({ run: (list: string) => api('DELETE', `/handoffs/${service}/${list}`) })
+  if (handoffs.isError) return <p className="problem">{messageOf(handoffs.error)}</p>
+  const lists = (handoffs.data ?? []).filter((h) => h.service === service)
+  const count = (n: number, list: Handoff['list']) => `${n} ${listNames[list][n === 1 ? 0 : 1]}`
+  const waiting = lists.filter((h) => h.titles > 0)
+  return (
+    <>
+      <p>
+        {waiting.length > 0 ? (
+          <>
+            <strong>{waiting.map((h) => count(h.titles, h.list)).join(' and ')}</strong> can go to {name}. Click the KeepTrack button in your browser’s toolbar and choose “Send”. It opens {name} with everything filled in, and you confirm it there.
+          </>
+        ) : (
+          lists.length > 0 && `${name} has everything from here.`
+        )}
+      </p>
+      {lists.map(
+        (h) =>
+          h.last_at && (
+            <p className="muted" key={h.list}>
+              {count(h.last_sent, h.list)} filled in {ago(h.last_at)}. Not confirmed there?{' '}
+              <button type="button" className="link" disabled={again.isPending} onClick={() => again.mutate(h.list)}>
+                Offer again
+              </button>
+            </p>
+          ),
+      )}
+    </>
+  )
+}
+
 function ProfileSection({ service, connection }: { service: (typeof profiles)[number]; connection: Connection | undefined }) {
   const [profile, setProfile] = useState('')
-  const follow = useAction({ run: () => api('POST', `/connections/${service.id}`, { profile }) })
+  const follow = useAction({ run: () => api('POST', `/connections/${service.id}`, { profile, push: true }) })
   return (
     <section aria-label={service.name}>
       <Head {...service} />
       {connection ? (
-        <Active connection={connection} canPush={false} />
+        <>
+          <Active connection={connection} pushText={`Offer my changes for ${service.name} in the browser extension`} />
+          {connection.push && <Waiting service={service.id} name={service.name} />}
+        </>
       ) : (
         <>
           <p className="muted">
-            {service.gets}Your profile has to be public, and {service.name} takes no changes from other apps. For your full list, <Link to="/import">import its export file</Link> once.
+            {service.gets}Your profile has to be public. For your full list, <Link to="/import">import its export file</Link> once.
           </p>
           <form
             className="joined"
@@ -322,7 +359,7 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
         </>
       )}
       <p>
-        To take your list from here to {service.name}, download{' '}
+        Without the extension, or for your whole list: download{' '}
         {service.id === 'letterboxd' ? (
           <>
             <a href="/api/v1/export/letterboxd" download>

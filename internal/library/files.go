@@ -429,6 +429,11 @@ func (l *Library) ExportCSV(ctx context.Context, service string, planned bool) (
 	if len(items) == 0 {
 		return nil, InputError("There is nothing to export yet.")
 	}
+	return writeCSV(service, items)
+}
+
+func writeCSV(service string, items []*Item) ([]byte, error) {
+	var err error
 	var b bytes.Buffer
 	w := csv.NewWriter(&b)
 	write := func(cells ...string) error { return w.Write(cells) }
@@ -463,7 +468,9 @@ func (l *Library) ExportCSV(ctx context.Context, service string, planned bool) (
 			shelf := map[string]string{Completed: "read", Watching: "currently-reading"}[it.Status]
 			err = write(it.Title, it.OriginalTitle, it.IDs["isbn"], rating(it, 2), "", "", "", "", year(it.Year), finished(it, "2006/01/02"), it.CreatedAt.Format("2006/01/02"), or(shelf, "to-read"), "")
 		} else {
-			err = write(it.IDs["tmdb"], it.IDs["imdb"], it.Title, year(it.Year), rating(it, 1), finished(it, time.DateOnly), strings.Join(it.Tags, ", "))
+			// Letterboxd wants quotes inside a cell written in a way of its own, so there are none.
+			plain := strings.NewReplacer(`"`, "'").Replace
+			err = write(it.IDs["tmdb"], it.IDs["imdb"], plain(it.Title), year(it.Year), rating(it, 1), finished(it, time.DateOnly), plain(strings.Join(it.Tags, ", ")))
 		}
 	}
 	if err != nil {

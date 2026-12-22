@@ -3,32 +3,67 @@
 //   E2E_DATABASE_URL=postgres://… E2E_FIREFOX=/path/to/firefox npm run test:firefox
 //
 // The browser must accept unsigned extensions, as Developer Edition does. geckodriver has to be on the PATH.
+//
+//   E2E_DATABASE_URL=postgres://… E2E_LADYBIRD=/folder/it/is/installed/in npm run test:firefox
+//
+// Ladybird has no way to answer its permission prompts from here, so it gets a copy of the extension that
+// already has them. The .test names used below have to lead to this computer, for example through /etc/hosts.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { writeFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 
 import { Builder, By, until as when } from 'selenium-webdriver'
 import { Options, ServiceBuilder } from 'selenium-webdriver/firefox.js'
 
-import { at, cleanUp, server, step, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, root, server, step, until, work } from './stage.mjs'
 
 const uuid = '6b1d3c2e-55aa-4c0f-9f0e-2f1f5d0c7a11'
-const page = (name) => `moz-extension://${uuid}/${name}`
+let home // where the extension's own pages are
+const page = (name) => home + name
 const options = new Options()
   .addArguments('-headless')
-  .setPreference('xpinstall.signatures.required', false)
   .setPreference('extensions.webextensions.uuids', JSON.stringify({ 'keeptrack@self-hosted.invalid': uuid }))
   // Answers "Allow" to the extension's permission prompts, which run in full otherwise.
   .setPreference('extensions.webextOptionalPermissionPrompts', false)
   .setPreference('network.dns.localDomains', 'keeptrack.test,www.animesite.test,player.cdn.test,shows.test')
   .setPreference('media.autoplay.default', 0)
+// Floorp has this setting from the start; leaving it alone there proves that nobody has to change it.
+if (!process.env.E2E_FIREFOX?.includes('floorp')) options.setPreference('xpinstall.signatures.required', false)
 if (process.env.E2E_FIREFOX) options.setBinary(process.env.E2E_FIREFOX)
+
+/** Starts Ladybird's driver with a browser that loads the extension. */
+async function startLadybird() {
+  const extension = join(work, 'extension')
+  cpSync(join(root, 'extension'), extension, { recursive: true })
+  const file = join(extension, 'manifest.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  manifest.host_permissions = manifest.optional_host_permissions
+  manifest.permissions.push(...manifest.optional_permissions)
+  delete manifest.optional_host_permissions
+  delete manifest.optional_permissions
+  writeFileSync(file, JSON.stringify(manifest))
+  // The driver takes no arguments for the browser. It starts the "ladybird" beside itself, so both get a folder of their own.
+  const bin = join(work, 'ladybird', 'bin')
+  mkdirSync(bin, { recursive: true })
+  symlinkSync(join(process.env.E2E_LADYBIRD, 'lib'), join(work, 'ladybird', 'lib'))
+  cpSync(process.env.E2E_LADYBIRD_DRIVER ?? join(process.env.E2E_LADYBIRD, 'bin', 'ladybird-driver'), join(bin, 'ladybird-driver'))
+  writeFileSync(join(bin, 'ladybird'), `#!/bin/sh\nexec "${join(process.env.E2E_LADYBIRD, 'bin', 'ladybird')}" --load-extension="${extension}" "$@"\n`)
+  chmodSync(join(bin, 'ladybird'), 0o755)
+  ladybird = spawn(join(bin, 'ladybird-driver'), ['--port', '18099', '--force-cpu-painting'], { stdio: 'inherit' })
+  await until('the driver', () => fetch('http://127.0.0.1:18099/status').then((r) => r.ok, () => false))
+  return new Builder().usingServer('http://127.0.0.1:18099').forBrowser('ladybird').build()
+}
+
+let ladybird
 let driver
 try {
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(options).setFirefoxService(new ServiceBuilder(process.env.E2E_GECKODRIVER).addArguments('--allow-system-access')).build()
+  driver = process.env.E2E_LADYBIRD ? await startLadybird() : await new Builder().forBrowser('firefox').setFirefoxOptions(options).setFirefoxService(new ServiceBuilder(process.env.E2E_GECKODRIVER).addArguments('--allow-system-access')).build()
   const wait = (locator) => driver.wait(when.elementLocated(locator), 8000)
   const see = async (locator) => driver.wait(when.elementIsVisible(await wait(locator)), 8000)
-  const button = (text) => By.xpath(`//button[normalize-space()='${text}']`)
+  // Not XPath, because Ladybird's driver has none.
+  const button = (text) => By.js((wanted) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === wanted) ?? null, text)
+  const text = (part) => By.js((wanted) => [...document.querySelectorAll('body *')].findLast((e) => e.checkVisibility() && e.textContent.includes(wanted)) ?? null, part)
   const open = async (url) => {
     await driver.switchTo().newWindow('tab')
     await driver.get(url)
@@ -38,8 +73,9 @@ try {
   let own
   const openOwn = async (name) => {
     await driver.switchTo().window(own)
-    await driver.executeScript(`location.assign(arguments[0])`, page(name))
-    await driver.wait(async () => (await driver.getCurrentUrl()) === page(name), 8000)
+    await driver.executeScript(`globalThis.before = true; location.assign(arguments[0])`, page(name))
+    const there = () => driver.executeScript(`return !globalThis.before && document.readyState === 'complete' && location.href === arguments[0]`, page(name))
+    await until(name, () => there().catch(() => false))
   }
   let web
   const items = async () => {
@@ -51,14 +87,19 @@ try {
   }
 
   let code
-  await step('the packed extension installs for good, not only until the next start', async () => {
-    const file = join(work, 'keeptrack.xpi')
-    writeFileSync(file, Buffer.from(await (await fetch(server.replace('keeptrack.test', '127.0.0.1') + '/keeptrack-extension.xpi')).arrayBuffer()))
-    assert.equal(await driver.installAddon(file, false), 'keeptrack@self-hosted.invalid')
+  await step(ladybird ? 'the extension loads' : 'the packed extension installs for good, not only until the next start', async () => {
+    if (!ladybird) {
+      const file = join(work, 'keeptrack.xpi')
+      writeFileSync(file, Buffer.from(await (await fetch(server.replace('keeptrack.test', '127.0.0.1') + '/keeptrack-extension.xpi')).arrayBuffer()))
+      assert.equal(await driver.installAddon(file, false), 'keeptrack@self-hosted.invalid')
+    }
     own = await until('the welcome page', async () => {
       for (const handle of await driver.getAllWindowHandles()) {
         await driver.switchTo().window(handle)
-        if ((await driver.getCurrentUrl()) === page('options.html')) return handle
+        const address = await driver.getCurrentUrl()
+        if (!address.endsWith('/options.html')) continue
+        home = address.slice(0, -'options.html'.length)
+        return handle
       }
     })
   })
@@ -76,7 +117,7 @@ try {
     await openOwn('options.html')
     await (await see(By.id('code'))).sendKeys(code)
     await driver.findElement(By.css('#connect button')).click()
-    await see(By.xpath(`//*[contains(text(), 'Connected to ${server}')]`))
+    await see(text(`Connected to ${server}`))
   })
 
   let show
@@ -85,7 +126,7 @@ try {
     const address = await driver.getCurrentUrl()
     await openOwn('options.html')
     // A click on the toolbar button gives the popup one-time access to the page. In a tab it has to ask instead.
-    await (await see(By.id('all-sites'))).click()
+    if (!ladybird) await (await see(By.id('all-sites'))).click()
     await see(By.id('all-sites-done'))
     const tab = await until('the page', () =>
       driver.executeAsyncScript(`const [url, done] = arguments; browser.tabs.query({}).then((all) => done(all.find((t) => t.url === url)?.id))`, address),
@@ -145,8 +186,26 @@ try {
     await openOwn('tabs.html')
     await (await see(button('Read my open tabs'))).click()
     await (await see(button('Save and close tabs'))).click()
-    await see(By.xpath("//*[starts-with(text(), 'Saved: 1 new')]"))
+    await see(text("Saved: 1 new"))
     assert.ok((await items()).some((i) => i.title === 'Dark' && i.current_episode === 2))
+  })
+  await step('a book goes to Goodreads through its own import page', async () => {
+    await driver.switchTo().window(web)
+    const post = (path, body) =>
+      driver.executeAsyncScript(`const [path, body, done] = arguments; fetch('/api/v1' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json()).then(done)`, path, body)
+    await post('/connections/goodreads', { profile: '42', push: true })
+    await until('the shelves', async () => (await items()).some((i) => i.title === 'Dune Messiah'))
+    await post('/capture', { page: { url: 'https://books.test/1', title: 'x' }, mode: 'save', kind: 'book', title: 'A Book Of Mine', status: 'planned' })
+    await openOwn('popup.html')
+    const before = await driver.getAllWindowHandles()
+    await (await see(button('Send 1 book to Goodreads'))).click()
+    const opened = await until('the import page', async () => (await driver.getAllWindowHandles()).find((h) => !before.includes(h)))
+    await driver.switchTo().window(opened)
+    await see(text("KeepTrack put 1 title into this form"))
+    await see(text('keeptrack-books.csv'))
+    await driver.findElement(button('Import')).click()
+    await see(text("Imported."))
+    assert.match(await (await fetch(`${fakeUrl}/imported/books`)).text(), /A Book Of Mine/)
   })
   console.log('All steps passed.')
 } catch (error) {
@@ -154,6 +213,7 @@ try {
   process.exitCode = 1
 } finally {
   await driver?.quit().catch(() => undefined)
+  ladybird?.kill()
   cleanUp()
 }
 process.exit()

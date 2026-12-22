@@ -3,6 +3,7 @@ package fakes
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -335,6 +336,39 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 	}))
 
 	// Profiles that can only be read.
+	// Import pages, which take a file from a member. The watchlist shows its form after a click.
+	form := func(service, before string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			fmt.Fprintf(w, `<!doctype html><title>Import</title><input type="file" accept="image/*" name="avatar">%s
+<form method="post" enctype="multipart/form-data" action="/imported/%s"><input type="file" name="file" accept=".csv,text/csv" onchange="document.querySelector('output').textContent = this.files[0].name"><output></output><button>Import</button></form>`, before, service)
+		}
+	}
+	mux.HandleFunc("GET /letterboxd/import/{$}", form("films", ""))
+	mux.HandleFunc("GET /goodreads/review/import", form("books", ""))
+	mux.HandleFunc("GET /letterboxd/watchlist/{$}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, `<!doctype html><title>Watchlist</title><button onclick="this.outerHTML = '<form method=post enctype=multipart/form-data action=/imported/watchlist><input type=file name=file><button>Import</button></form>'">Import films</button>`)
+	})
+	var imported sync.Map
+	mux.HandleFunc("POST /imported/{list}", func(w http.ResponseWriter, r *http.Request) {
+		file, _, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		data, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		imported.Store(r.PathValue("list"), string(data))
+		fmt.Fprint(w, "Imported.")
+	})
+	mux.HandleFunc("GET /imported/{list}", func(w http.ResponseWriter, r *http.Request) {
+		data, _ := imported.Load(r.PathValue("list"))
+		fmt.Fprint(w, data)
+	})
 	mux.HandleFunc("GET /letterboxd/sam/rss/", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `<?xml version='1.0' encoding='utf-8'?><rss version="2.0" xmlns:letterboxd="https://letterboxd.com" xmlns:tmdb="https://themoviedb.org"><channel><title>Letterboxd - Sam</title>
 <item><title>The Matrix, 1999 - ★★★★½</title><link>https://letterboxd.com/sam/film/the-matrix/</link><letterboxd:watchedDate>2026-12-01</letterboxd:watchedDate><letterboxd:rewatch>No</letterboxd:rewatch><letterboxd:filmTitle>The Matrix</letterboxd:filmTitle><letterboxd:filmYear>1999</letterboxd:filmYear><letterboxd:memberRating>4.5</letterboxd:memberRating><tmdb:movieId>603</tmdb:movieId></item>

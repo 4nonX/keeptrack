@@ -122,6 +122,34 @@ $('connect').addEventListener('click', () => {
 $('all-tabs').addEventListener('click', () => void openPage(ext.runtime.getURL('tabs.html')))
 $('open').addEventListener('click', async () => void openPage((await connection()).server))
 
+const siteNames = { letterboxd: 'Letterboxd', goodreads: 'Goodreads' }
+const listNames = { films: ['film', 'films'], watchlist: ['planned film', 'planned films'], books: ['book', 'books'] }
+
+/** Offers what Letterboxd and Goodreads don't know yet. They take it only as a file on their own pages. */
+async function showWaiting() {
+  const waiting = (await api('GET', '/handoffs')).filter((h) => h.titles > 0)
+  $('send').hidden = waiting.length === 0
+  $('send').replaceChildren(
+    ...waiting.map(({ service, list, url, titles }) => {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = `Send ${titles} ${listNames[list][titles === 1 ? 0 : 1]} to ${siteNames[service]}`
+      button.addEventListener('click', async () => {
+        // The browser may close this window while it asks, so the background script finishes the job.
+        void ext.storage.session.set({ wantSend: { service, list, url } })
+        if (!(await ext.permissions.request({ origins: sitePatterns(url) }))) {
+          await ext.storage.session.remove('wantSend')
+          return
+        }
+        const answer = await ext.runtime.sendMessage({ type: 'hand-over' })
+        if (answer?.ok) window.close()
+        else say(answer?.error ?? 'That did not work. Try again.', true)
+      })
+      return button
+    }),
+  )
+}
+
 async function start() {
   kindOptions($('kind'), 'link')
   if (!(await connection())) {
@@ -130,6 +158,7 @@ async function start() {
     return
   }
   $('more').hidden = false
+  showWaiting().catch(() => undefined) // the rest of this window says what is wrong
   // The tests open this page in a tab and name the page to look at.
   const wanted = Number(new URLSearchParams(location.search).get('tab'))
   tab = wanted ? await ext.tabs.get(wanted) : (await ext.tabs.query({ active: true, currentWindow: true }))[0]

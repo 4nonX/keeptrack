@@ -146,6 +146,10 @@ ul {
   margin: 0;
   padding: 0;
 }
+#send:not([hidden]) {
+  display: grid;
+  gap: 0.5rem;
+}
 .tabs li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) 8rem 4.2rem 4.2rem;

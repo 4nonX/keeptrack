@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, refreshRules, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, ext, followed, refreshRules, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
@@ -187,7 +187,63 @@ async function onPicked({ field, selector }, sender) {
   await refreshRules()
 }
 
-const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+/** How long a page may take to show its import form, with signing in on the way. */
+const handOverFor = 15 * 60_000
+
+/** Opens the import page of a site, for a file that the person asked to send in the popup. */
+let lastHandOver = Promise.resolve()
+function startHandOver() {
+  const run = async () => {
+    const { wantSend } = await ext.storage.session.get('wantSend')
+    if (!wantSend || !(await ext.permissions.contains({ origins: sitePatterns(wantSend.url) }))) return
+    // The browser may report the permission a second time, but the page opens once.
+    await ext.storage.session.remove('wantSend')
+    const file = await api('GET', `/handoffs/${wantSend.service}/${wantSend.list}`)
+    const tab = await ext.tabs.create({ url: 'about:blank' })
+    await ext.storage.session.set({ handOver: { tabId: tab.id, until: Date.now() + handOverFor, file } })
+    await ext.tabs.update(tab.id, { url: file.url })
+  }
+  const work = lastHandOver.then(run)
+  lastHandOver = work.catch(() => undefined)
+  return work
+}
+
+/** The page may send the person to sign in first, so every page in that tab is tried. */
+async function continueHandOver(tabId) {
+  const { handOver } = await ext.storage.session.get('handOver')
+  if (handOver?.tabId !== tabId) return
+  if (Date.now() > handOver.until) {
+    await ext.storage.session.remove('handOver')
+    return
+  }
+  const { url, titles, name, csv } = handOver.file
+  const tab = await ext.tabs.get(tabId)
+  if (!tab.url || !belongsTo(siteKey(tab.url), siteKey(url))) return
+  await ext.scripting.executeScript({ target: { tabId }, files: ['hand-over.js'] })
+  await ext.scripting.executeScript({ target: { tabId }, func: (file) => globalThis.keeptrackHandOver(file), args: [{ url, titles, name, csv }] })
+}
+
+async function onHandedOver(_message, sender) {
+  const { handOver } = await ext.storage.session.get('handOver')
+  if (!handOver || handOver.tabId !== sender.tab?.id) return
+  await ext.storage.session.remove('handOver')
+  const { service, list, entries } = handOver.file
+  await api('POST', `/handoffs/${service}/${list}`, { entries })
+  await showWaiting()
+}
+
+/** Shows on the toolbar button how many changes wait for Letterboxd and Goodreads. */
+async function showWaiting() {
+  const waiting = (await connection()) ? (await api('GET', '/handoffs')).reduce((sum, h) => sum + h.titles, 0) : 0
+  await ext.action.setBadgeBackgroundColor({ color: '#0c5f63' })
+  await ext.action.setBadgeText({ text: waiting > 0 ? String(Math.min(waiting, 999)) : '' })
+}
+
+ext.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
+})
+
+const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
@@ -215,11 +271,16 @@ ext.runtime.onConnect.addListener((port) => {
   })
 })
 
-ext.permissions.onAdded.addListener(() => void finishFollowing())
+ext.permissions.onAdded.addListener(() => {
+  void finishFollowing()
+  startHandOver().catch((error) => console.warn('KeepTrack: the file was not handed over', error))
+})
 ext.permissions.onRemoved.addListener(() => void register())
 ext.alarms.onAlarm.addListener(() => {
   void flush()
-  refreshRules().catch(() => undefined) // tried again at the next alarm
+  // Both are tried again at the next alarm.
+  refreshRules().catch(() => undefined)
+  showWaiting().catch(() => undefined)
 })
 ext.runtime.onInstalled.addListener(async ({ reason }) => {
   await ext.alarms.create('sync', { periodInMinutes: 1 })

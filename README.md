@@ -39,8 +39,9 @@ Settings has the download, the steps and the connection code. Then:
 | Browser | Extension |
 | --- | --- |
 | Vivaldi, Helium, Chrome, Edge, Brave (Chromium 121 or later) | Load the unpacked .zip folder. It stays installed. |
-| Floorp and other Firefox relatives (128 or later) | Install the .xpi after setting `xpinstall.signatures.required` to `false`. Tested in Firefox Developer Edition. A browser that ignores this setting, like the regular Firefox, only keeps signed extensions: load it for the session in `about:debugging`, or sign it with your own Mozilla account (`web-ext sign --channel unlisted`). |
-| Ladybird | Its alpha can install .xpi files, but its support for extensions of this kind is incomplete, so this one may not run. |
+| Floorp | Install the .xpi in `about:addons`. It stays installed. Tested in Floorp 12.14.2, with no setting changed. |
+| Other Firefox relatives (128 or later) | Install the .xpi after setting `xpinstall.signatures.required` to `false`. Tested in Firefox Developer Edition. A browser that ignores this setting, like the regular Firefox, only keeps signed extensions: load it for the session in `about:debugging`, or sign it with your own Mozilla account (`web-ext sign --channel unlisted`). |
+| Ladybird 2026.51 or later (macOS, Linux) | In `about:settings#advanced` turn on "Allow unsigned extensions". Then in `about:extensions`, "Install from file…", pick the .xpi, tick "I trust this extension" and choose "Add". If the file is not listed, rename it to end in `.zip`. |
 | Anything else | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, but can't follow a video. |
 
 Every browser gets its own connection code, and all of them share one library.
@@ -66,10 +67,10 @@ Sites lists every website your titles come from. Each name opens the front page 
 | AniList, MyAnimeList (anime) | both ways | your own free API app there, once |
 | Trakt, Simkl (films, TV; Simkl also anime) | both ways | your own free API app there, once |
 | Moviebase | both ways, through Trakt | Trakt connected here and turned on in Moviebase |
-| Letterboxd (films) | reads your latest diary entries | a public profile |
-| Goodreads (books) | reads up to 100 books per shelf, without dates | a public profile |
+| Letterboxd (films) | reads your latest diary entries; sends through its import page | a public profile, and the extension for sending |
+| Goodreads (books) | reads up to 100 books per shelf, without dates; sends through its import page | a public profile, and the extension for sending |
 
-Letterboxd gives API access by request only, and Goodreads has closed its API and feeds, so nothing can be sent to those two except by file. If a title moved on in two places, the further progress wins. Nothing is ever deleted on the other side. The page explains each step, and sending can be turned off for each service. Access tokens are kept in your database and left out of backups.
+Letterboxd gives API access by request only, and Goodreads has closed its API and feeds, so both take changes only as a file on their import pages. The extension does that part: its toolbar button shows how many changes wait, “Send” opens the import page in your own browser with only the new titles filled in, and you confirm them there. If a title moved on in two places, the further progress wins. Nothing is ever deleted on the other side. The page explains each step, and sending can be turned off for each service. Access tokens are kept in your database and left out of backups.
 
 ## Where titles and covers come from
 

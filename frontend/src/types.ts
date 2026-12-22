@@ -141,6 +141,16 @@ export interface Site {
   visited_at: string
 }
 
+/** Changes that a site takes only as a file on its import page. */
+export interface Handoff {
+  service: string
+  list: 'films' | 'watchlist' | 'books'
+  url: string
+  titles: number
+  last_sent: number
+  last_at: string | null
+}
+
 export interface SiteRule {
   site: string
   title_selector: string

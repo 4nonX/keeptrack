@@ -555,6 +555,26 @@ func (s *Server) routes(route func(string, access, handler)) {
 		return done, s.lib.Disconnect(r.Context(), r.PathValue("service"))
 	})
 
+	// Files for the import pages of Letterboxd and Goodreads, which the extension fills in.
+	route("GET /handoffs", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.Handoffs(r.Context())
+	})
+	route("GET /handoffs/{service}/{list}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.HandoffFile(r.Context(), r.PathValue("service"), r.PathValue("list"))
+	})
+	route("POST /handoffs/{service}/{list}", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[struct {
+			Entries map[string]string `json:"entries"`
+		}](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return done, s.lib.HandedOver(r.Context(), r.PathValue("service"), r.PathValue("list"), in.Entries)
+	})
+	route("DELETE /handoffs/{service}/{list}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return done, s.lib.OfferAgain(r.Context(), r.PathValue("service"), r.PathValue("list"))
+	})
+
 	// Look of the web app.
 	route("GET /look", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.lib.Look(r.Context())

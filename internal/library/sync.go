@@ -136,8 +136,8 @@ func (l *Library) Connect(ctx context.Context, service string, in ConnectRequest
 		if err := l.forgetOther(ctx, service, profile); err != nil {
 			return err
 		}
-		if _, err := l.db.Exec(ctx, `INSERT INTO connections (service, state, account, next_pull_at) VALUES ($1,'active',$2,now())
-			ON CONFLICT (service) DO UPDATE SET state='active', account=$2, cursor='', next_pull_at=now(), failures=0, last_error=''`, service, profile); err != nil {
+		if _, err := l.db.Exec(ctx, `INSERT INTO connections (service, state, account, push, next_pull_at) VALUES ($1,'active',$2,$3,now())
+			ON CONFLICT (service) DO UPDATE SET state='active', account=$2, push=$3, cursor='', next_pull_at=now(), failures=0, last_error=''`, service, profile, in.Push); err != nil {
 			return err
 		}
 	case trackers.AniList, trackers.MyAnimeList, trackers.Trakt, trackers.Simkl:
@@ -177,6 +177,9 @@ func (l *Library) connectionsChanged() {
 
 // forgetOther drops what was agreed with a different account of the same service.
 func (l *Library) forgetOther(ctx context.Context, service, account string) error {
+	if _, err := l.db.Exec(ctx, `DELETE FROM handoffs WHERE service=$1 AND EXISTS (SELECT 1 FROM connections WHERE service=$1 AND account<>$2)`, service, account); err != nil {
+		return err
+	}
 	_, err := l.db.Exec(ctx, `DELETE FROM sync_state WHERE service=$1 AND EXISTS (SELECT 1 FROM connections WHERE service=$1 AND (account<>$2 OR account=''))`, service, account)
 	return err
 }
@@ -225,11 +228,9 @@ func (l *Library) account(c connection) *trackers.Account {
 	}}
 }
 
-// SetPush chooses whether changes made here are sent to the service.
+// SetPush chooses whether changes made here are sent to the service, or offered
+// to the browser extension where the service only takes files.
 func (l *Library) SetPush(ctx context.Context, service string, push bool) error {
-	if push && l.remote.Writer(service) == nil {
-		return InputError("This service does not accept changes from other apps.")
-	}
 	return l.touchConnection(ctx, `UPDATE connections SET push=$2, pushed_at=NULL WHERE service=$1`, service, push)
 }
 
@@ -313,7 +314,7 @@ func (l *Library) serveConnection(ctx context.Context, c connection) error {
 	}
 	pull := c.NextPullAt == nil || !c.NextPullAt.After(now)
 	push := false
-	if c.Push && c.Failures == 0 && (c.PushedAt == nil || now.Sub(*c.PushedAt) >= pushEvery) {
+	if c.Push && l.remote.Writer(c.Service) != nil && c.Failures == 0 && (c.PushedAt == nil || now.Sub(*c.PushedAt) >= pushEvery) {
 		if err := l.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE $1::timestamptz IS NULL OR updated_at > $1)`, c.PushedAt).Scan(&push); err != nil {
 			return err
 		}

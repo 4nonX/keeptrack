@@ -133,6 +133,9 @@ func TestAccountsAndAccess(t *testing.T) {
 	want(403, "GET", "/api/v1/tokens", nil)
 	want(403, "GET", "/api/v1/export", nil)
 	want(403, "GET", "/api/v1/connections", nil)
+	want(404, "GET", "/api/v1/handoffs/letterboxd/films", nil) // nobody follows a profile yet
+	want(404, "GET", "/api/v1/handoffs/letterboxd/passwords", nil)
+	want(403, "DELETE", "/api/v1/handoffs/letterboxd/films", nil)
 	want(403, "POST", "/api/v1/connections/letterboxd", map[string]string{"profile": "sam"})
 	want(403, "POST", "/api/v1/password", map[string]string{"current": "correct horse", "new": "another one"})
 	c.bearer = "wrong"

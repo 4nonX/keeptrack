@@ -92,7 +92,7 @@ function Extension() {
           Open <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick that folder.
         </li>
       </ol>
-      <h3>Floorp and other browsers based on Firefox</h3>
+      <h3>Floorp</h3>
       <ol className="steps">
         <li>
           <a href="/keeptrack-extension.xpi" download>
@@ -101,15 +101,28 @@ function Extension() {
           .
         </li>
         <li>
-          In <code>about:config</code>, set <code>xpinstall.signatures.required</code> to false.
-        </li>
-        <li>
-          In <code>about:addons</code>, open the gear menu, choose “Install Add-on From File” and pick the .xpi.
+          In <code>about:addons</code>, open the gear menu, choose “Install Add-on From File” and pick the .xpi. It stays installed.
         </li>
       </ol>
       <p className="muted">
-        If the browser still refuses it as unsigned, as the regular Firefox does, load the .xpi in <code>about:debugging#/runtime/this-firefox</code>. It then stays until the next restart.
+        Other browsers based on Firefox may first need <code>xpinstall.signatures.required</code> set to false in <code>about:config</code>. The regular Firefox ignores that and refuses unsigned extensions: load the .xpi in <code>about:debugging#/runtime/this-firefox</code>, where it stays until the next restart.
       </p>
+      <h3>Ladybird</h3>
+      <p className="muted">Needs version 2026.51 or later, which exists for macOS and Linux.</p>
+      <ol className="steps">
+        <li>
+          <a href="/keeptrack-extension.xpi" download>
+            Download the .xpi
+          </a>
+          .
+        </li>
+        <li>
+          Open <code>about:settings#advanced</code> and turn on “Allow unsigned extensions”.
+        </li>
+        <li>
+          In <code>about:extensions</code>, choose “Install from file…”, pick the .xpi, tick “I trust this extension” and choose “Add”. If the file is not listed, rename it to end in <code>.zip</code>.
+        </li>
+      </ol>
       <h3>Connection code</h3>
       <p>Each browser gets its own code. Paste it into the page that opens when the extension is installed.</p>
       <form

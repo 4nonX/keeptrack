@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, root, server, startServer, step, stopServer, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, root, server, startServer, step, stopServer, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 rmSync(shots, { recursive: true, force: true })
@@ -301,6 +301,51 @@ try {
     await web.locator('.poster', { hasText: 'Dark' }).waitFor()
     assert.equal(await web.locator('.poster').count(), 1)
     assert.equal(await web.getByLabel('Site').inputValue(), 'shows.test')
+  })
+
+  await step('new ratings go to Letterboxd through its own import page', async () => {
+    const imported = (list) => fetch(`${fakeUrl}/imported/${list}`).then((r) => r.text())
+    await web.goto(`${server}/connections`)
+    const films = web.getByRole('region', { name: 'Letterboxd', exact: true })
+    await films.getByLabel('User name or profile address').fill('sam')
+    await films.getByRole('button', { name: 'Follow' }).click()
+    await films.getByText('Letterboxd has everything from here.').waitFor()
+    const matrix = await find('The Matrix')
+    await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"rating":4}' }), matrix.id)
+    await web.evaluate(() =>
+      fetch('/api/v1/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: { url: 'https://films.test/later', title: 'x' }, mode: 'save', kind: 'movie', title: 'Some Later Film', status: 'planned' }) }),
+    )
+    await films.getByText('1 film and 1 planned film').waitFor()
+    await web.screenshot({ path: join(shots, 'send.png') })
+
+    const send = async (name) => {
+      const popup = await popupFor(web)
+      const button = popup.getByRole('button', { name })
+      await button.waitFor()
+      if (name.includes('1 film')) await popup.screenshot({ path: join(shots, 'send-popup.png') })
+      const opened = context.waitForEvent('page')
+      await button.evaluate((b) => b.click())
+      return opened
+    }
+    const site = await send('Send 1 film to Letterboxd')
+    await site.getByText('KeepTrack put 1 title into this form').waitFor()
+    await site.locator('output').getByText('keeptrack-films.csv').waitFor() // the page noticed the file
+    await site.getByRole('button', { name: 'Import' }).click()
+    await site.getByText('Imported.').waitFor()
+    assert.match(await imported('films'), /\n603,tt0133093,The Matrix,1999,4,2026-12-01,/)
+    await site.close()
+
+    const list = await send('Send 1 planned film to Letterboxd')
+    await list.getByText('KeepTrack has 1 title ready').waitFor()
+    await list.getByRole('button', { name: 'Import films' }).click()
+    await list.getByText('KeepTrack put 1 title into this form').waitFor()
+    await list.getByRole('button', { name: 'Import', exact: true }).click()
+    await list.getByText('Imported.').waitFor()
+    assert.match(await imported('watchlist'), /Some Later Film/)
+    await list.close()
+    await films.getByText('Letterboxd has everything from here.').waitFor()
+    await films.getByRole('button', { name: 'Offer again' }).first().click()
+    await films.getByText('1 film can go to Letterboxd').waitFor()
   })
 
   await step('every page renders in both themes and on a phone', async () => {
