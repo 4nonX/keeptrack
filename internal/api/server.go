@@ -427,6 +427,9 @@ func (s *Server) routes(route func(string, access, handler)) {
 		}
 		return m{"item": it, "created": created}, err
 	})
+	route("GET /sites", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.Sites(r.Context())
+	})
 	route("GET /site-rules", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return s.lib.SiteRules(r.Context())
 	})

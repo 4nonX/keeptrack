@@ -3,10 +3,11 @@ import { useEffect } from 'react'
 
 import { api, messageOf } from './api'
 import { useToast } from './components/toast'
-import type { Detail, Item, ServerStatus } from './types'
+import type { Detail, Item, ServerStatus, Site } from './types'
 
 export const useStatus = () => useQuery({ queryKey: ['status'], queryFn: () => api<ServerStatus>('GET', '/status') })
 export const useItems = () => useQuery({ queryKey: ['items'], queryFn: () => api<Item[]>('GET', '/items') })
+export const useSites = () => useQuery({ queryKey: ['sites'], queryFn: () => api<Site[]>('GET', '/sites') })
 export const useItem = (id: string) => useQuery({ queryKey: ['item', id], queryFn: () => api<Detail>('GET', `/items/${id}`) })
 
 /** Keeps this device in step with changes made on the others. */
@@ -20,6 +21,7 @@ export function useLiveUpdates() {
         timer = undefined
         void client.invalidateQueries({ queryKey: ['items'] })
         void client.invalidateQueries({ queryKey: ['item'] })
+        void client.invalidateQueries({ queryKey: ['sites'] })
         void client.invalidateQueries({ queryKey: ['look'] })
         void client.invalidateQueries({ queryKey: ['connections'] })
       }, 300)
@@ -52,6 +54,7 @@ export function useAction<V = void, R = unknown>({ run, onDone, done }: ActionOp
       onDone?.(result, input)
       void client.invalidateQueries({ queryKey: ['items'] })
       void client.invalidateQueries({ queryKey: ['item'] })
+      void client.invalidateQueries({ queryKey: ['sites'] })
       void client.invalidateQueries({ queryKey: ['connections'] })
     },
     onError: (error) => toast(messageOf(error), 'error'),

@@ -43,6 +43,8 @@ export interface Item {
   next_episode_name: string
   link_url: string
   link_site: string
+  /** Every site the title has a page on, latest first. */
+  sites: string[]
   link_season: number
   link_episode: number
   next_url: string
@@ -129,6 +131,14 @@ export interface Connection {
   received: number
   sent: number
   busy: boolean
+}
+
+/** A website with pages in the library. */
+export interface Site {
+  site: string
+  url: string
+  titles: number
+  visited_at: string
 }
 
 export interface SiteRule {

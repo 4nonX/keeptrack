@@ -16,6 +16,7 @@ export function LibraryPage() {
   const kind = params.get('kind') ?? ''
   const status = params.get('status') ?? ''
   const tag = params.get('tag') ?? ''
+  const site = params.get('site') ?? ''
   const query = params.get('q') ?? ''
   const { look, change } = useLook()
   const sort = params.get('sort') ?? look.sort
@@ -32,17 +33,19 @@ export function LibraryPage() {
 
   const all = useMemo(() => items.data ?? [], [items.data])
   const tags = useMemo(() => [...new Set(all.flatMap((i) => i.tags))].sort((a, b) => a.localeCompare(b)), [all])
+  const sites = useMemo(() => [...new Set(all.flatMap((i) => i.sites))].sort((a, b) => a.localeCompare(b)), [all])
   const shown = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const matches = all.filter((i) => {
       if (kind && i.kind !== kind) return false
       if (status === 'favorite' ? !i.favorite : status && i.status !== status) return false
       if (tag && !i.tags.includes(tag)) return false
-      const text = `${i.title} ${i.original_title} ${i.link_site} ${i.genres.join(' ')} ${i.tags.join(' ')} ${i.year}`.toLowerCase()
+      if (site && !i.sites.includes(site)) return false
+      const text = `${i.title} ${i.original_title} ${i.sites.join(' ')} ${i.genres.join(' ')} ${i.tags.join(' ')} ${i.year}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
     return matches.sort((sorts[sort] ?? sorts.recent!).compare)
-  }, [all, kind, status, tag, query, sort])
+  }, [all, kind, status, tag, site, query, sort])
 
   if (items.isPending) return null
   if (items.isError) return <p className="problem">{messageOf(items.error)}</p>
@@ -78,6 +81,14 @@ export function LibraryPage() {
             <option value="">Any tag</option>
             {tags.map((t) => (
               <option key={t}>{t}</option>
+            ))}
+          </select>
+        )}
+        {(sites.length > 1 || site) && (
+          <select aria-label="Site" value={site} onChange={(e) => set('site', e.target.value)}>
+            <option value="">Any site</option>
+            {sites.map((s) => (
+              <option key={s}>{s}</option>
             ))}
           </select>
         )}

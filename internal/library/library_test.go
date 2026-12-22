@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -114,6 +115,13 @@ func TestSameShowOnDifferentSites(t *testing.T) {
 	d, err := l.Detail(context.Background(), it.ID)
 	if err != nil || len(d.Links) != 2 || len(d.History) != 2 {
 		t.Fatalf("want two sites and two history entries: %+v %v", d, err)
+	}
+	if !slices.Equal(d.Sites, []string{"othersite-anime.example", "hianime.to"}) {
+		t.Fatalf("the sites of the item are %q", d.Sites)
+	}
+	sites, err := l.Sites(context.Background())
+	if err != nil || len(sites) != 2 || sites[0].Site != "othersite-anime.example" || sites[1].URL != "https://hianime.to/" || sites[1].Titles != 1 {
+		t.Fatalf("the list of sites is %+v %v", sites, err)
 	}
 	// Watching an old episode again does not lose progress.
 	it = capture(t, l, Capture{Mode: ModeAuto, Position: 1400, Duration: 1440,

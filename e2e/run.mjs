@@ -284,9 +284,28 @@ try {
     await until('all covers', async () => (await items()).filter((i) => i.kind !== 'link').every((i) => i.cover))
   })
 
+  await step('every site is listed with its front page and its titles', async () => {
+    await web.goto(`${server}/sites`)
+    const row = (name) => web.locator('.sites li', { has: web.getByRole('link', { name, exact: true }) })
+    assert.equal(await row('youtube.com').getByRole('link', { name: 'youtube.com' }).getAttribute('href'), 'https://www.youtube.com/')
+    const home = await row('shows.test').getByRole('link', { name: 'shows.test' }).getAttribute('href')
+    assert.equal(home, at('shows.test', '/'))
+    const names = () => web.locator('.site-home').allInnerTexts()
+    const all = await names()
+    assert.equal(new Set(all).size, all.length)
+    await web.getByLabel('Sort by').selectOption('name')
+    assert.deepEqual((await names()).map((n) => n.trim()), all.map((n) => n.trim()).sort((a, b) => a.localeCompare(b)))
+    await web.getByLabel('Filter').fill('shows')
+    assert.equal((await names()).length, 1)
+    await row('shows.test').getByRole('link', { name: '1 title', exact: true }).click()
+    await web.locator('.poster', { hasText: 'Dark' }).waitFor()
+    assert.equal(await web.locator('.poster').count(), 1)
+    assert.equal(await web.getByLabel('Site').inputValue(), 'shows.test')
+  })
+
   await step('every page renders in both themes and on a phone', async () => {
     const id = (await find('Dark')).id
-    for (const [name, path] of [['watch', '/'], ['library', '/library'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings'], ['customize-default', '/customize']]) {
+    for (const [name, path] of [['watch', '/'], ['library', '/library'], ['sites', '/sites'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings'], ['customize-default', '/customize']]) {
       await web.setViewportSize({ width: 1320, height: 860 })
       await web.emulateMedia({ colorScheme: 'dark' })
       await web.goto(server + path)

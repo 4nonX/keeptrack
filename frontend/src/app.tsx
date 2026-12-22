@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Import, LibraryBig, Play, Plus, Settings } from 'lucide-react'
+import { Globe, Import, LibraryBig, Play, Plus, Settings } from 'lucide-react'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
 
 import { messageOf } from './api'
@@ -14,6 +14,7 @@ import { ItemPage } from './pages/item-page'
 import { LibraryPage } from './pages/library-page'
 import { SettingsPage } from './pages/settings-page'
 import { SignInPage } from './pages/sign-in-page'
+import { SitesPage } from './pages/sites-page'
 
 export function App() {
   const status = useStatus()
@@ -51,6 +52,9 @@ function SignedIn({ version }: { version: string }) {
         <NavLink to="/library">
           <LibraryBig aria-hidden /> Library
         </NavLink>
+        <NavLink to="/sites">
+          <Globe aria-hidden /> Sites
+        </NavLink>
         <NavLink to="/import">
           <Import aria-hidden /> Import
         </NavLink>
@@ -65,6 +69,7 @@ function SignedIn({ version }: { version: string }) {
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/library" element={<LibraryPage />} />
+          <Route path="/sites" element={<SitesPage />} />
           <Route path="/item/:id" element={<ItemPage />} />
           <Route path="/add" element={<AddPage />} />
           <Route path="/import" element={<ImportPage />} />

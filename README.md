@@ -51,6 +51,10 @@ On Android, Chrome can install KeepTrack as an app when it is served over HTTPS.
 
 Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
 
+## Your sites
+
+Sites lists every website your titles come from. Each name opens the front page of that site, and the number next to it shows your titles there.
+
 ## Bring in and connect other services
 
 **Files.** The Import page reads the export files of Goodreads, StoryGraph, Letterboxd, IMDb and MyAnimeList, and public AniList lists by name. Importing a file again adds nothing twice. For the other direction, Connected services offers files for the import pages of Letterboxd and Goodreads.

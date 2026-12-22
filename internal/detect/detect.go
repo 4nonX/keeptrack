@@ -546,10 +546,27 @@ func Site(raw string) string {
 		return ""
 	}
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "youtu.be" {
+		return youTube
+	}
 	if s, err := publicsuffix.EffectiveTLDPlusOne(host); err == nil {
 		return s
 	}
 	return host
+}
+
+const youTube = "youtube.com"
+
+// HomeURL returns the front page of the site that a web address belongs to, or "".
+func HomeURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	if Site(raw) == youTube && u.Hostname() != "music.youtube.com" { // short and mobile links lead to the same place
+		return "https://www.youtube.com/"
+	}
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: "/"}).String()
 }
 
 var trackingParams = regexp.MustCompile(`(?i)^(utm_.*|fbclid|gclid|si|feature|pp|ref|ref_src|igshid|mc_cid|mc_eid|spm|t|start|time_continue)$`)

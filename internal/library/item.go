@@ -91,9 +91,11 @@ type Item struct {
 	NextEpisodeName string `json:"next_episode_name" db:"next_episode_name"`
 	LinkURL         string `json:"link_url" db:"link_url"`
 	LinkSite        string `json:"link_site" db:"link_site"`
-	LinkSeason      int    `json:"link_season" db:"link_season"`
-	LinkEpisode     int    `json:"link_episode" db:"link_episode"`
-	NextURL         string `json:"next_url" db:"-"`
+	// Sites are all the websites the item has a page on, latest first.
+	Sites       []string `json:"sites" db:"sites"`
+	LinkSeason  int      `json:"link_season" db:"link_season"`
+	LinkEpisode int      `json:"link_episode" db:"link_episode"`
+	NextURL     string   `json:"next_url" db:"-"`
 	// ResumeURL opens the unfinished video at PositionSeconds.
 	ResumeURL string `json:"resume_url" db:"resume_url"`
 }
@@ -116,7 +118,8 @@ SELECT i.id::text, i.kind, i.kind_sure, i.title, i.title_edited, i.original_titl
   coalesce(nx.number, CASE WHEN ep.total > 0 THEN 0 ELSE i.progress_episode + 1 END)::int AS next_episode,
   coalesce(nx.name, '') AS next_episode_name,
   coalesce(l.url, '') AS link_url, coalesce(l.site, '') AS link_site, coalesce(l.season, 0) AS link_season, coalesce(l.episode, 0) AS link_episode,
-  coalesce(h.url, '') AS resume_url
+  coalesce(h.url, '') AS resume_url,
+  ARRAY(SELECT site FROM links WHERE item_id = i.id AND site <> '' ORDER BY visited_at DESC) AS sites
 FROM items i
 CROSS JOIN LATERAL (
   SELECT count(*) AS total, count(*) FILTER (WHERE (e.season, e.number) <= (i.progress_season, i.progress_episode)) AS watched,
