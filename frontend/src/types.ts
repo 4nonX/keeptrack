@@ -35,6 +35,7 @@ export interface Item {
   meta_error: string
   created_at: string
   last_watched_at: string | null
+  completed_at: string | null
   watched_count: number
   aired_count: number
   next_season: number
@@ -125,4 +126,19 @@ export interface ServerStatus {
   setup_required: boolean
   signed_in: boolean
   version: string
+}
+
+export interface Look {
+  mode: string
+  palette: string
+  accent: string
+  corners: string
+  font: string
+  text: string
+  covers: string
+  captions: string
+  view: string
+  sort: string
+  home: string[]
+  css: string
 }

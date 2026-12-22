@@ -121,12 +121,21 @@ try {
     await driver.sleep(2500)
     await driver.switchTo().window(show)
     const left = await player('v.playbackRate = 1; return Math.floor(v.currentTime)')
+    const read = Date.now()
     await driver.close()
+    const latest = left + 1 + Math.ceil((Date.now() - read) / 1000) // it plays on until the tab is gone
     await driver.switchTo().window(web)
-    const item = await until(`second ${left}`, async () => {
+    let last
+    const item = await until(`second ${left} to ${latest}`, async () => {
       const i = await frieren()
-      return i.position_seconds >= left && i.position_seconds <= left + 1 ? i : null
-    }, 5000)
+      last = i.position_seconds
+      return last >= left && last <= latest ? i : null
+    }, 5000).catch((error) => {
+      throw new Error(`${error.message}, but second ${last} was saved`)
+    })
+    // The episode that this tab showed before must not come back.
+    await driver.sleep(2000)
+    assert.deepEqual([(await frieren()).current_episode, (await frieren()).position_seconds], [6, item.position_seconds])
     show = await open(item.resume_url)
     await until('the jump', async () => (await player('return Math.floor(v.currentTime)')) === item.position_seconds)
   })

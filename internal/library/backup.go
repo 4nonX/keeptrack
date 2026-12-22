@@ -28,6 +28,7 @@ type Backup struct {
 	ExportedAt time.Time                  `json:"exported_at"`
 	Tables     map[string]json.RawMessage `json:"tables"`
 	Covers     map[string]string          `json:"covers"`
+	Look       *Look                      `json:"look,omitempty"`
 }
 
 // Export writes the library to a Backup.
@@ -40,6 +41,10 @@ func (l *Library) Export(ctx context.Context) (*Backup, error) {
 				return err
 			}
 			b.Tables[t] = json.RawMessage(data)
+		}
+		var err error
+		if b.Look, err = readLook(ctx, tx); err != nil {
+			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT DISTINCT cover FROM items WHERE cover_edited AND cover<>''`)
 		if err != nil {
@@ -118,6 +123,17 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 			}
 			if _, err := tx.Exec(ctx, q+` ON CONFLICT DO NOTHING`, string(b.Tables[t])); err != nil {
 				return InputError("The " + t + " in that backup could not be read.")
+			}
+		}
+		if b.Look != nil {
+			// A look that was already chosen here stays.
+			b.Look.tidy()
+			data, err := json.Marshal(b.Look)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO look (data) VALUES ($1) ON CONFLICT DO NOTHING`, data); err != nil {
+				return err
 			}
 		}
 		_, err = tx.Exec(ctx, `UPDATE items SET art_attempts=0, art_due_at=now() WHERE id IN (SELECT id FROM restored) AND (cover_source<>'' OR banner_source<>'')`)

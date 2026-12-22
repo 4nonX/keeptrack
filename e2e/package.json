@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node run.mjs",
+    "test:look": "node look.mjs",
     "test:firefox": "node firefox.mjs"
   },
   "devDependencies": {

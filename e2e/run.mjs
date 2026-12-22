@@ -286,7 +286,7 @@ try {
 
   await step('every page renders in both themes and on a phone', async () => {
     const id = (await find('Dark')).id
-    for (const [name, path] of [['watch', '/'], ['library', '/library'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings']]) {
+    for (const [name, path] of [['watch', '/'], ['library', '/library'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings'], ['customize-default', '/customize']]) {
       await web.setViewportSize({ width: 1320, height: 860 })
       await web.emulateMedia({ colorScheme: 'dark' })
       await web.goto(server + path)

@@ -20,6 +20,7 @@ export function useLiveUpdates() {
         timer = undefined
         void client.invalidateQueries({ queryKey: ['items'] })
         void client.invalidateQueries({ queryKey: ['item'] })
+        void client.invalidateQueries({ queryKey: ['look'] })
       }, 300)
     }
     const source = new EventSource('/api/v1/events')

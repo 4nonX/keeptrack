@@ -1,5 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Palette } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { useToast } from '../components/toast'
@@ -17,6 +19,13 @@ export function SettingsPage({ version }: { version: string }) {
   return (
     <div className="narrow">
       <h1>Settings</h1>
+      <section>
+        <h2>Look and layout</h2>
+        <p>Colors, fonts, cover size, list view and what the Watch page shows.</p>
+        <Link className="button" to="/customize">
+          <Palette aria-hidden /> Customize
+        </Link>
+      </section>
       <Extension />
       <SaveButton />
       <TaughtSites />

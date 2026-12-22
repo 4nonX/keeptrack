@@ -37,7 +37,7 @@ if (!globalThis.keeptrackWatching) {
         line = ext.runtime.connect({ name: 'position' })
         line.onDisconnect.addListener(() => (line = null))
       }
-      line.postMessage({ id: current.id, position, duration: Math.floor(current.duration) })
+      line.postMessage({ id: current.id, at: Date.now(), position, duration: Math.floor(current.duration) })
     } catch {
       line = null // opened again at the next second
     }
@@ -48,7 +48,7 @@ if (!globalThis.keeptrackWatching) {
     if (!current || current.played < settleTime || current.position === current.reported) return
     current.reported = current.position
     current.sinceReport = 0
-    void send({ type: 'playing', id: current.id, leaving, position: Math.floor(current.position), duration: Math.floor(current.duration) })
+    void send({ type: 'playing', id: current.id, at: Date.now(), leaving, position: Math.floor(current.position), duration: Math.floor(current.duration) })
   }
 
   const keyOf = (video) => `${video.currentSrc}|${Math.round(video.duration)}|${location.pathname}${location.search}`
@@ -159,7 +159,12 @@ if (!globalThis.keeptrackWatching) {
     if (current && current.video.isConnected && current.key === keyOf(current.video)) current.position = current.video.currentTime
     report(true)
   }
-  addEventListener('pagehide', leave)
+  addEventListener('pagehide', () => {
+    leave()
+    // Browsers may keep this page for the back button. It must not report again when they drop it much later.
+    line?.disconnect()
+    line = null
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') leave()
   })

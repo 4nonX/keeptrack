@@ -1,20 +1,13 @@
+import { LayoutGrid, List } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { messageOf } from '../api'
-import { Poster } from '../components/poster'
+import { Entries } from '../components/poster'
 import { kindPlurals, kinds, statuses, statusNames } from '../format'
 import { useItems, useTitle } from '../hooks'
-import type { Item } from '../types'
-
-const sorts: Record<string, { name: string; compare: (a: Item, b: Item) => number }> = {
-  recent: { name: 'Last watched', compare: () => 0 }, // the server's order
-  added: { name: 'Newest first', compare: (a, b) => b.created_at.localeCompare(a.created_at) },
-  title: { name: 'Title', compare: (a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }) },
-  rating: { name: 'Your rating', compare: (a, b) => (b.rating ?? 0) - (a.rating ?? 0) },
-  score: { name: 'Public score', compare: (a, b) => b.score - a.score },
-  year: { name: 'Year', compare: (a, b) => b.year - a.year },
-}
+import { useLook } from '../look'
+import { sorts } from '../sorts'
 
 export function LibraryPage() {
   useTitle('Library')
@@ -24,7 +17,8 @@ export function LibraryPage() {
   const status = params.get('status') ?? ''
   const tag = params.get('tag') ?? ''
   const query = params.get('q') ?? ''
-  const sort = params.get('sort') ?? 'recent'
+  const { look, change } = useLook()
+  const sort = params.get('sort') ?? look.sort
   const set = (key: string, value: string) =>
     setParams(
       (old) => {
@@ -87,13 +81,21 @@ export function LibraryPage() {
             ))}
           </select>
         )}
-        <select aria-label="Sort by" value={sort} onChange={(e) => set('sort', e.target.value === 'recent' ? '' : e.target.value)}>
+        <select aria-label="Sort by" value={sort} onChange={(e) => set('sort', e.target.value === look.sort ? '' : e.target.value)}>
           {Object.entries(sorts).map(([key, s]) => (
             <option key={key} value={key}>
               {s.name}
             </option>
           ))}
         </select>
+        <div className="view-switch" role="group" aria-label="Show titles as">
+          <button type="button" className="icon-button" aria-label="Covers" aria-pressed={look.view === 'covers'} onClick={() => change({ view: 'covers' })}>
+            <LayoutGrid aria-hidden />
+          </button>
+          <button type="button" className="icon-button" aria-label="List" aria-pressed={look.view === 'list'} onClick={() => change({ view: 'list' })}>
+            <List aria-hidden />
+          </button>
+        </div>
       </div>
       {shown.length === 0 ? (
         <p className="muted">
@@ -106,11 +108,7 @@ export function LibraryPage() {
           )}
         </p>
       ) : (
-        <div className="grid">
-          {shown.map((item) => (
-            <Poster key={item.id} item={item} />
-          ))}
-        </div>
+        <Entries items={shown} />
       )}
     </>
   )

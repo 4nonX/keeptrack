@@ -34,7 +34,7 @@ execFileSync('psql', [database, '-qc', 'DROP SCHEMA public CASCADE; CREATE SCHEM
 execFileSync('go', ['build', '-o', work, './cmd/keeptrack', './e2e/fakes'], { cwd: root, stdio: 'inherit' })
 const fakes = run(join(work, 'fakes'))
 const fakeUrl = await new Promise((resolve) => fakes.stdout.once('data', (d) => resolve(String(d).trim())))
-export const port = 18080
+export const port = Number(process.env.E2E_PORT ?? 18080)
 export const server = `http://keeptrack.test:${port}`
 const serverEnv = {
   DATABASE_URL: database,

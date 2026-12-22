@@ -3,73 +3,108 @@ import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Cover } from '../components/cover'
-import { Poster } from '../components/poster'
+import { Entries } from '../components/poster'
 import { Ticks } from '../components/progress'
 import { airs, caughtUp, clock, episodeLabel, isEpisodic, openTarget, unfinished } from '../format'
 import { useAction, useItems, useTitle } from '../hooks'
+import { sectionNames, useLook } from '../look'
 import type { Item } from '../types'
 
 export function HomePage() {
   useTitle('')
   const items = useItems()
+  const { look } = useLook()
   if (items.isPending) return null
   if (items.isError) return <p className="problem">{messageOf(items.error)}</p>
   if (items.data.length === 0) return <Welcome />
 
-  const active = items.data.filter((i) => i.status === 'watching')
-  const ready = active.filter((i) => !caughtUp(i))
-  const waiting = active.filter(caughtUp).sort((a, b) => (a.next_airs_at ?? '9').localeCompare(b.next_airs_at ?? '9'))
-  const planned = items.data.filter((i) => i.status === 'planned').sort((a, b) => b.created_at.localeCompare(a.created_at))
   return (
-    <>
-      <section>
-        <h1>Continue watching</h1>
-        {ready.length === 0 ? (
-          <p className="muted">
-            Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.
-          </p>
-        ) : (
-          <ul className="resume-list">
-            {ready.map((item) => (
-              <ResumeCard key={item.id} item={item} />
-            ))}
-          </ul>
-        )}
-      </section>
-      {waiting.length > 0 && (
-        <section>
-          <h2>Waiting for new episodes</h2>
-          <ul className="waiting">
-            {waiting.map((item) => (
-              <li key={item.id}>
-                <Link to={`/item/${item.id}`}>
-                  <Cover item={item} />
-                  <span>
-                    <strong>{item.title}</strong>
-                    <span className="muted">
-                      {item.next_airs_at ? `Episode ${item.next_air_episode || item.next_episode} airs ${airs(item.next_airs_at)}` : 'No date announced yet'}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+    <div className="home">
+      <h1 className="visually-hidden">Watch</h1>
+      {look.home.map((section) => (
+        <Section key={section} name={section} items={items.data} />
+      ))}
+      {look.home.length === 0 && (
+        <p className="muted">
+          This page has no sections. Turn some on under <Link to="/customize">Customize</Link>.
+        </p>
       )}
-      {planned.length > 0 && (
-        <section>
-          <header className="section-head">
-            <h2>Saved for later</h2>
-            {planned.length > 12 && <Link to="/library?status=planned">All {planned.length}</Link>}
-          </header>
-          <div className="grid">
-            {planned.slice(0, 12).map((item) => (
-              <Poster key={item.id} item={item} />
-            ))}
-          </div>
-        </section>
+    </div>
+  )
+}
+
+const newest = (a: Item, b: Item) => b.created_at.localeCompare(a.created_at)
+const lastFinished = (a: Item, b: Item) => (b.completed_at ?? '').localeCompare(a.completed_at ?? '')
+
+/** The sections that show plain entries, and where the rest of them are. */
+const shelves: Record<string, { pick: (items: Item[]) => Item[]; all: string }> = {
+  planned: { pick: (items) => items.filter((i) => i.status === 'planned').sort(newest), all: '/library?status=planned' },
+  favorites: { pick: (items) => items.filter((i) => i.favorite), all: '/library?status=favorite' },
+  added: { pick: (items) => [...items].sort(newest), all: '/library?sort=added' },
+  paused: { pick: (items) => items.filter((i) => i.status === 'paused'), all: '/library?status=paused' },
+  completed: { pick: (items) => items.filter((i) => i.status === 'completed').sort(lastFinished), all: '/library?status=completed' },
+}
+const shelfLength = 12
+
+function Section({ name, items }: { name: string; items: Item[] }) {
+  if (name === 'continue') return <Continue items={items} />
+  if (name === 'waiting') return <Waiting items={items} />
+  const shelf = shelves[name]
+  const found = shelf?.pick(items) ?? []
+  if (!shelf || found.length === 0) return null
+  return (
+    <section>
+      <header className="section-head">
+        <h2>{sectionNames[name]}</h2>
+        {found.length > shelfLength && <Link to={shelf.all}>All {found.length}</Link>}
+      </header>
+      <Entries items={found.slice(0, shelfLength)} />
+    </section>
+  )
+}
+
+function Continue({ items }: { items: Item[] }) {
+  const ready = items.filter((i) => i.status === 'watching' && !caughtUp(i))
+  return (
+    <section>
+      <h2>{sectionNames.continue}</h2>
+      {ready.length === 0 ? (
+        <p className="muted">
+          Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.
+        </p>
+      ) : (
+        <ul className="resume-list">
+          {ready.map((item) => (
+            <ResumeCard key={item.id} item={item} />
+          ))}
+        </ul>
       )}
-    </>
+    </section>
+  )
+}
+
+function Waiting({ items }: { items: Item[] }) {
+  const waiting = items.filter((i) => i.status === 'watching' && caughtUp(i)).sort((a, b) => (a.next_airs_at ?? '9').localeCompare(b.next_airs_at ?? '9'))
+  if (waiting.length === 0) return null
+  return (
+    <section>
+      <h2>{sectionNames.waiting}</h2>
+      <ul className="waiting">
+        {waiting.map((item) => (
+          <li key={item.id}>
+            <Link to={`/item/${item.id}`}>
+              <Cover item={item} />
+              <span>
+                <strong>{item.title}</strong>
+                <span className="muted">
+                  {item.next_airs_at ? `Episode ${item.next_air_episode || item.next_episode} airs ${airs(item.next_airs_at)}` : 'No date announced yet'}
+                </span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

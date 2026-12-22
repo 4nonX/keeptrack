@@ -3,8 +3,10 @@ import { Import, LibraryBig, Play, Plus, Settings } from 'lucide-react'
 import { NavLink, Navigate, Route, Routes } from 'react-router'
 
 import { messageOf } from './api'
+import { LookProvider } from './components/look-provider'
 import { useLiveUpdates, useStatus } from './hooks'
 import { AddPage } from './pages/add-page'
+import { CustomizePage } from './pages/customize-page'
 import { HomePage } from './pages/home-page'
 import { ImportPage } from './pages/import-page'
 import { ItemPage } from './pages/item-page'
@@ -26,7 +28,11 @@ export function App() {
       </main>
     )
   if (!status.data.signed_in) return <SignInPage setup={status.data.setup_required} onDone={() => void client.resetQueries()} />
-  return <SignedIn version={status.data.version} />
+  return (
+    <LookProvider>
+      <SignedIn version={status.data.version} />
+    </LookProvider>
+  )
 }
 
 function SignedIn({ version }: { version: string }) {
@@ -61,6 +67,7 @@ function SignedIn({ version }: { version: string }) {
           <Route path="/item/:id" element={<ItemPage />} />
           <Route path="/add" element={<AddPage />} />
           <Route path="/import" element={<ImportPage />} />
+          <Route path="/customize" element={<CustomizePage />} />
           <Route path="/settings" element={<SettingsPage version={version} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

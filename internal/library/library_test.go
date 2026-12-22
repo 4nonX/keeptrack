@@ -29,7 +29,7 @@ func setup(t *testing.T) (*Library, *fakes.Services) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if _, err := db.Exec(ctx, `TRUNCATE items, site_rules CASCADE`); err != nil {
+	if _, err := db.Exec(ctx, `TRUNCATE items, site_rules, look CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	art, err := covers.Open(t.TempDir())

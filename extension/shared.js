@@ -22,6 +22,8 @@ export async function request(to, method, path, body) {
       credentials: 'omit',
       headers: { Authorization: `Bearer ${to.token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // A report that hangs is kept and sent again later, so newer ones don't have to wait for it.
+      signal: path === '/capture' ? AbortSignal.timeout(15_000) : undefined,
     })
   } catch {
     throw new ServerError(0, `Can’t reach ${to.server}. Check that the server is running and that this device can open it.`)

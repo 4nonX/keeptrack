@@ -47,6 +47,10 @@ Every browser gets its own connection code, and all of them share one library.
 
 On Android, Chrome can install KeepTrack as an app when it is served over HTTPS. It then appears in the share menu, so you can share a page or video to it.
 
+## Make it yours
+
+Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
+
 ## Where titles and covers come from
 
 | Type | Source | Key needed |
@@ -84,6 +88,7 @@ make build
 KEEPTRACK_TEST_DATABASE_URL=postgres://… make test
 make lint
 E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromium from Playwright
+# The Customize page: npm run test:look in e2e, see look.mjs
 # The same for Firefox Developer Edition: npm run test:firefox in e2e, see firefox.mjs
 ```
 

@@ -493,6 +493,18 @@ func (s *Server) routes(route func(string, access, handler)) {
 		return s.lib.Restore(r.Context(), &b)
 	})
 
+	// Look of the web app.
+	route("GET /look", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.lib.Look(r.Context())
+	})
+	route("PUT /look", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[library.Look](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.lib.SaveLook(r.Context(), in)
+	})
+
 	// Connected browsers.
 	type token struct {
 		ID         string     `json:"id" db:"id"`

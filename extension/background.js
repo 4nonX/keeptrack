@@ -141,12 +141,34 @@ async function onResumePoint(_message, sender) {
 
 const onResumed = (_message, sender) => ext.storage.session.remove(resumeKey(sender.tab))
 
-const sent = new Map() // the last position per video, to skip repeats
-async function onPlaying({ id, leaving, position, duration }, sender) {
+/** Per video: when its newest report was made, the one that waits, and the work in progress. */
+const reports = new Map()
+
+/** Saves one report per video at a time. The newest always wins, so a slow one can't move the position back. */
+function onPlaying(report, sender) {
+  const video = reports.get(report.id) ?? { newest: 0, next: null, work: null }
+  if (report.at <= video.newest) return video.work ?? Promise.resolve()
+  video.newest = report.at
+  video.next = { report, sender }
+  reports.set(report.id, video)
+  video.work ??= (async () => {
+    try {
+      while (video.next) {
+        const { report: now, sender: from } = video.next
+        video.next = null
+        await save(now, from)
+      }
+    } finally {
+      video.work = null
+    }
+  })()
+  return video.work
+}
+
+async function save({ id, leaving, position, duration }, sender) {
   const tab = sender.tab
   const read = (leaving && (await noted(id))) || (await readNow(tab)) || (await noted(id))
-  if (!read || (leaving && sent.get(id) === position)) return
-  sent.set(id, position)
+  if (!read) return
   const { site } = read
   if (!leaving) await note(id, read.page, site).catch(() => undefined)
   // The player may sit in a frame that the page reader can't look into.
@@ -179,12 +201,17 @@ ext.runtime.onMessage.addListener((message, sender, reply) => {
 
 ext.tabs.onRemoved.addListener((tabId) => void ext.storage.session.remove(resumeKey({ id: tabId })))
 // Messages that a page sends while it closes can get lost, but the end of a connection is always noticed.
+const freshFor = 5000
 ext.runtime.onConnect.addListener((port) => {
   if (port.name !== 'position') return
   let last = null
   port.onMessage.addListener((message) => (last = message))
   port.onDisconnect.addListener(() => {
-    if (last) void onPlaying({ ...last, leaving: true }, port.sender)
+    // A playing video reports every second. An older position was saved when the video paused,
+    // and sending it again could overwrite what was watched since.
+    if (last && Date.now() - last.at < freshFor) {
+      onPlaying({ ...last, leaving: true }, port.sender).catch((error) => console.warn('KeepTrack: the last position was not saved', error))
+    }
   })
 })
 
