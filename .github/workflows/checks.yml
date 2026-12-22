@@ -151,7 +151,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build for this machine
+      - name: Build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -169,32 +169,3 @@ jobs:
           curl --fail --silent --show-error http://localhost:8080/healthz
           curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="root"' || { echo "::error::The web app is missing."; exit 1; }
           docker compose down --volumes
-      - name: Build for amd64 and arm64
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          cache-from: type=gha
-
-  downloads:
-    needs: web
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: web
-          path: internal/webui/dist
-      - name: The files of a release can be built
-        run: |
-          version=$(sh scripts/check-version.sh)
-          sh scripts/build-release.sh "$version"
-          tar -xzf "release/keeptrack-$version-linux-amd64.tar.gz" -C "$RUNNER_TEMP"
-          test "$("$RUNNER_TEMP/keeptrack" version)" = "$version"
-          unzip -p "release/keeptrack-extension-$version.xpi" manifest.json | grep -F "\"version\": \"$version\""

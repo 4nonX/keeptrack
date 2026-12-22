@@ -124,7 +124,7 @@ E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromi
 
 ## Checks and releases
 
-GitHub Actions runs `.github/workflows/checks.yml` on every push: the web app build and lint, the Go tests with PostgreSQL, the browser tests in Chromium and Firefox Developer Edition, the Docker image started with Compose, and the files of a release.
+GitHub Actions runs `.github/workflows/checks.yml` on every push: the web app build and lint, the Go tests with PostgreSQL, the browser tests in Chromium and Firefox Developer Edition, and the Docker image started with Compose.
 
 To release a version, write it into `frontend/package.json`, `frontend/package-lock.json`, `extension/manifest.json`, `Dockerfile` and `docker-compose.yml`, check them with `sh scripts/check-version.sh`, and push a tag:
 
@@ -133,4 +133,4 @@ git tag v1.8.0
 git push origin v1.8.0
 ```
 
-When all checks pass again for the tag, `release.yml` publishes the image for amd64 and arm64 to `ghcr.io/4nonx/keeptrack` and a GitHub release with the Linux programs and the browser extension (`scripts/build-release.sh`).
+When all checks pass again for the tag, `release.yml` publishes the image to `ghcr.io/4nonx/keeptrack` and a GitHub release with the list of changes.
