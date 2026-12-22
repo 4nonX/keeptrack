@@ -1,6 +1,65 @@
+<img src="frontend/public/icon.svg" width="72" alt="KeepTrack logo">
+
 # KeepTrack
 
-One self-hosted library for everything you watch: anime, TV shows, films, books, YouTube videos and any other page you would otherwise keep open as a tab. It shows the original cover art, remembers where you stopped on each site, and stays in step on all your devices.
+**See how far you are in everything you watch and read, across all your sites, instead of keeping a pile of open tabs.** KeepTrack is a self-hosted library for anime, TV shows, films, books, YouTube videos and any other page. It shows cover art, the episode or page you are on, and the exact second where you stopped.
+
+[![License](https://img.shields.io/badge/license-AGPLv3-blue?style=flat-square)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?style=flat-square&logo=go&logoColor=white)](go.mod)
+[![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=white)](frontend/package.json)
+[![CI](https://github.com/4nonX/keeptrack/actions/workflows/ci.yml/badge.svg)](https://github.com/4nonX/keeptrack/actions/workflows/ci.yml)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-dark.jpg">
+  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: four shows in progress, each with a button that resumes at the second where it stopped, and titles saved for later">
+</picture>
+
+## What it does
+
+- **Picks up where you stopped.** The browser extension saves the position when you pause, leave the page or close the tab. “Resume at 12:34” opens the page and jumps there.
+- **Works across sites.** The same show on two sites is one item with a link to each. KeepTrack never needs your accounts on those sites.
+- **Empties your tab bar.** The extension reads all your open tabs, recognises shows, films and videos, and saves and closes them in one go.
+- **Looks titles up.** Cover art, descriptions, episode lists and air dates come from AniList, TVmaze, Cinemeta or TMDB, Open Library and YouTube.
+- **Talks to other services.** AniList, MyAnimeList, Trakt and Simkl sync both ways. Letterboxd, Goodreads, StoryGraph and IMDb files can be imported. [More about services](docs/services.md)
+- **Stays in step.** Every device shows changes at once, and Chrome on Android can install KeepTrack as an app.
+- **Stays yours.** One small container and a PostgreSQL database on your own server, with a backup of the whole library as one file.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/library-dark.jpg">
+  <img src="docs/screenshots/library-light.jpg" alt="The library: covers with progress bars, filters for status, tag and site, and tabs for each kind of title">
+</picture>
+
+<p>
+  <img src="docs/screenshots/extension-tabs.jpg" alt="The extension lists the open tabs with the title and episode it found in each" width="67%">
+  <img src="docs/screenshots/extension-popup.jpg" alt="The extension's window on an episode page, with title, type and episode filled in" width="32%">
+</p>
+
+<p>
+  <img src="docs/screenshots/item.jpg" alt="The page of one show, with progress, description, links, rating, notes and tags" width="58%">
+  <img src="docs/screenshots/phone-watch.jpg" alt="The Watch page on a phone" width="20%">
+  <img src="docs/screenshots/phone-library.jpg" alt="The library on a phone" width="20%">
+</p>
+
+The screenshots show the running app with real titles. Their covers were swapped for [artwork that may be shown here](docs/screenshots/credits.md); your library shows the original ones.
+
+## Install
+
+You need Docker with Compose.
+
+```sh
+git clone https://github.com/4nonX/keeptrack.git
+cd keeptrack
+cp .env.example .env      # then set POSTGRES_PASSWORD in .env
+docker compose up -d --build
+```
+
+Open `http://<server>:8080` and create your account straight away, because the first visitor gets to do that. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
+
+[Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`. While the image is private, sign in first with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope.
+
+To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
+
+**Then connect your browser.** Settings has the extension, the steps and the connection code. It works in Chromium and Firefox based browsers and in Ladybird, and a bookmark covers the rest. [Browsers and phones](docs/browsers.md) says what each one needs.
 
 ## How progress is picked up
 
@@ -13,68 +72,11 @@ Your sites each have their own account, and most offer no way to read it from ou
 - The same show on two sites is one item, with a link to each site.
 - Each anime season is its own item, as on AniList. A TV show keeps all its seasons in one item.
 
-## Install
-
-You need Docker with Compose.
-
-```sh
-cp .env.example .env      # then set POSTGRES_PASSWORD in .env
-docker compose up -d --build
-```
-
-Open `http://<server>:8080` and create your account straight away, because the first visitor gets to do that. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
-
-To use a published image instead of building one, set `KEEPTRACK_IMAGE` in `.env` to one from the [releases](https://github.com/4nonX/keeptrack/releases), then run `docker compose pull` and `docker compose up -d --no-build`. While the repository is private, sign in first with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope.
-
-To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
-
-## Connect a browser
-
-Settings has the download, the steps and the connection code. The quickest way to connect: create the code in the browser you want to connect, leave that page open, open KeepTrack from the toolbar or the browser’s menu and choose “Connect”. Then:
-
-- **Save your open tabs:** click the KeepTrack button, then “Save open tabs…”. Check the list and choose “Save and close tabs”.
-- **Follow a site:** open an episode there, click the button and turn on “Follow my progress”. The browser asks for access to that site.
-- **Correct a site that is read wrong:** in the same window, choose title, season or episode and click it on the page. KeepTrack remembers the spot for that site.
-
-### Which browsers
-
-| Browser | Extension |
-| --- | --- |
-| Vivaldi, Helium, Chrome, Edge, Brave (Chromium 121 or later) | Load the unpacked .zip folder. It stays installed. |
-| Floorp | Install the .xpi in `about:addons`. It stays installed. Tested in Floorp 12.14.2, with no setting changed. |
-| Other Firefox relatives (128 or later) | Install the .xpi after setting `xpinstall.signatures.required` to `false`. Tested in Firefox Developer Edition. A browser that ignores this setting needs the signed file, as the regular Firefox does. |
-| Firefox, and Firefox for Android (142 or later) | Only keeps extensions signed by Mozilla. Upload the .xpi at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) with your own free account, choose “On your own”, and install the signed file you get back. Settings has the steps. |
-| Titanium on Android | Choose the .zip under “Install from file” in the options of its built-in extension. No signing needed. Not tested on a phone yet. |
-| Ladybird 2026.51 or later (macOS, Linux) | In `about:settings#advanced` turn on "Allow unsigned extensions". Then in `about:extensions`, "Install from file…", pick the .xpi, tick "I trust this extension" and choose "Add". If the file is not listed, rename it to end in `.zip`. |
-| Anything else, such as Chrome or Vanadium on Android | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, but can't follow a video. |
-
-Every browser gets its own connection code, and all of them share one library.
-
-On Android, Chrome can install KeepTrack as an app when it is served over HTTPS. It then appears in the share menu, so you can share a page or video to it. On GrapheneOS that is reported not to work; there, use Titanium with the extension.
-
 ## Make it yours
 
 Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
 
-## Your sites
-
-Sites lists every website your titles come from. Each name opens the front page of that site, and the number next to it shows your titles there.
-
-## Bring in and connect other services
-
-**Files.** The Import page reads the export files of Goodreads, StoryGraph, Letterboxd, IMDb and MyAnimeList, and public AniList lists by name. Importing a file again adds nothing twice. For the other direction, Connected services offers files for the import pages of Letterboxd and Goodreads.
-
-**Connected services** are checked every half hour, and your own changes are sent within a minute or two.
-
-| Service | Direction | What it needs |
-| --- | --- | --- |
-| AniList, MyAnimeList (anime) | both ways | your own free API app there, once |
-| Trakt, Simkl (films, TV; Simkl also anime) | both ways | your own free API app there, once |
-| Moviebase | both ways, through Trakt | Trakt connected here and turned on in Moviebase |
-| Letterboxd (films) | reads your latest diary entries; sends through its import page | a public profile, and the extension for sending |
-| Goodreads (books) | reads up to 100 books per shelf, without dates; sends through its import page | a public profile, and the extension for sending |
-
-Letterboxd gives API access by request only, and Goodreads has closed its API and feeds, so both take changes only as a file on their import pages. The extension does that part: its toolbar button shows how many changes wait, “Send” opens the import page in your own browser with only the new titles filled in, and you confirm them there. If a title moved on in two places, the further progress wins. Nothing is ever deleted on the other side. The page explains each step, and sending can be turned off for each service. Access tokens are kept in your database and left out of backups.
+The Sites page lists every website your titles come from. Each name opens the front page of that site, and the number next to it shows your titles there.
 
 ## Where titles and covers come from
 
@@ -106,31 +108,18 @@ The server sends these services the titles it looks up, and nothing else. Servic
 | `TMDB_API_KEY` | empty | Uses TMDB for films |
 | `KEEPTRACK_ALLOW_PRIVATE_ADDRESSES` | `false` | Lets the server read pages on your own network |
 
-## Develop
+## Good to know
 
-Go 1.27, Node 24 and PostgreSQL, or `nix develop`.
+- KeepTrack is made for one person: there is one account per server.
+- Following a video needs the extension. The bookmark saves the page and the episode, but no position while you watch.
+- The extension reads what a page shows. A site with an unusual layout may need to be taught once where its title and episode are.
 
-```sh
-make build
-KEEPTRACK_TEST_DATABASE_URL=postgres://… make test
-make lint
-E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromium from Playwright
-# The Customize page: npm run test:look in e2e, see look.mjs
-# Connected services and file import, against stand-ins: npm run test:connect in e2e, see connect.mjs
-# The same for Firefox Developer Edition: npm run test:firefox in e2e, see firefox.mjs
-```
+## Contributing
 
-`internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `internal/trackers` to the connected ones, `extension` is plain JavaScript with no build step, and `frontend` is the React app.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to build, test and release KeepTrack. What changed in each version is in the [changelog](CHANGELOG.md). Please report security problems [privately](SECURITY.md).
 
-## Checks and releases
+## License
 
-GitHub Actions runs `.github/workflows/checks.yml` on every push: the web app build and lint, the Go tests with PostgreSQL, the browser tests in Chromium and Firefox Developer Edition, and the Docker image started with Compose.
+Copyright (C) 2026 4nonX. KeepTrack is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, self-host and change it freely. If you let others use a changed version over a network, you have to offer them its source code.
 
-To release a version, write it into `frontend/package.json`, `frontend/package-lock.json`, `extension/manifest.json`, `Dockerfile` and `docker-compose.yml`, check them with `sh scripts/check-version.sh`, and push a tag:
-
-```sh
-git tag v1.8.0
-git push origin v1.8.0
-```
-
-When all checks pass again for the tag, `release.yml` publishes the image to `ghcr.io/4nonx/keeptrack` and a GitHub release with the list of changes.
+KeepTrack is not affiliated with any of the services named here. Title details and covers belong to their owners and come from the services listed above.

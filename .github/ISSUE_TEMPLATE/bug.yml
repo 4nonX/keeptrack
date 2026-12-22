@@ -1,0 +1,34 @@
+name: Something does not work
+description: A bug in the server, the web app or the browser extension, or a site that is read wrong.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did, what you expected, and what happened instead
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: KeepTrack's version
+      description: The end of the Settings page shows it.
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and system
+      placeholder: Vivaldi on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: page
+    attributes:
+      label: The page, if it is about one
+      description: The tab title and what the address looks like. Leave out anything private.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log, if it says anything
+      description: "docker compose logs app"
+      render: text

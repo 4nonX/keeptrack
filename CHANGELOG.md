@@ -1,0 +1,73 @@
+# Changelog
+
+What changed in each version of KeepTrack. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- Automatic checks for every change, and a release pipeline that publishes the image.
+- `KEEPTRACK_IMAGE` runs a published image instead of building one.
+- Documentation for browsers, connected services, contributing and security.
+
+## [1.7.0] - 2026-12-22
+
+### Added
+
+- The extension works in browsers on Android phones that can install extensions.
+- A browser connects with one tap from the page that shows its connection code.
+
+## [1.6.0] - 2026-12-22
+
+### Added
+
+- New ratings, finished titles and plans go to Letterboxd and Goodreads through their own import pages.
+- The extension works in Floorp and Ladybird.
+
+## [1.5.0] - 2026-12-22
+
+### Added
+
+- The Sites page lists every site with a link to its front page, and the library can be filtered by site.
+
+### Fixed
+
+- Short YouTube links count as YouTube.
+
+## [1.4.0] - 2026-12-22
+
+### Added
+
+- AniList, MyAnimeList, Trakt and Simkl sync both ways. Letterboxd and Goodreads profiles are followed.
+- Files from Goodreads, StoryGraph, Letterboxd, IMDb and MyAnimeList can be imported.
+- Books.
+
+## [1.3.0] - 2026-12-22
+
+### Added
+
+- The Customize page: brightness, palettes, accent color, fonts, text size, corners, cover size, list view, Watch page sections and your own CSS, shared by all devices or kept on one.
+
+### Fixed
+
+- In Firefox, the extension could send an old position after a newer one and bring back an earlier episode.
+
+## [1.2.0] - 2026-12-21
+
+### Added
+
+- The exact second is saved when a video is paused, left or its tab is closed, with links that continue there.
+
+## [1.1.0] - 2026-12-21
+
+### Added
+
+- The extension for Firefox based browsers, and a bookmark for all others.
+
+### Fixed
+
+- In Firefox, the extension changed server addresses to HTTPS and could not read pages.
+
+## [1.0.0] - 2026-12-21
+
+The first version: server, web app, browser extension and Docker setup.
