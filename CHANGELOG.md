@@ -13,6 +13,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 ### Fixed
 
 - Books are read, not watched: the library's status filter, the Watch page and the extension's window now say so.
+- Sending films or books to Letterboxd and Goodreads could open a tab that stayed blank.
 
 ## [1.7.0] - 2026-12-22
 

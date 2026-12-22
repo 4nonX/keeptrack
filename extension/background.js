@@ -207,9 +207,11 @@ function startHandOver() {
     // The browser may report the permission a second time, but the page opens once.
     await ext.storage.session.remove('wantSend')
     const file = await api('GET', `/handoffs/${wantSend.service}/${wantSend.list}`)
-    const tab = await ext.tabs.create({ url: 'about:blank' })
+    // Opened with its address at once: a blank tab that is sent on right away sometimes never loads.
+    const tab = await ext.tabs.create({ url: file.url })
     await ext.storage.session.set({ handOver: { tabId: tab.id, until: Date.now() + handOverFor, file } })
-    await ext.tabs.update(tab.id, { url: file.url })
+    // The page may have loaded before the file was stored.
+    if ((await ext.tabs.get(tab.id)).status === 'complete') await continueHandOver(tab.id)
   }
   const work = lastHandOver.then(run)
   lastHandOver = work.catch(() => undefined)

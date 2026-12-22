@@ -39,7 +39,8 @@ globalThis.keeptrackHandOver = (file) => {
       }
       return
     }
-    stop()
+    // The page is not marked as done with, so that it gets the file only once.
+    clearInterval(timer)
     const data = new DataTransfer()
     data.items.add(new File([file.csv], file.name, { type: 'text/csv' }))
     field.files = data.files
