@@ -10,6 +10,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 - `KEEPTRACK_IMAGE` runs a published image instead of building one.
 - Documentation for browsers, connected services, contributing and security.
 
+### Fixed
+
+- Books are read, not watched: the library's status filter, the Watch page and the extension's window now say so.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added

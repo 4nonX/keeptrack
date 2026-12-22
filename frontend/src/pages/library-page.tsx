@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { messageOf } from '../api'
 import { Entries } from '../components/poster'
-import { kindPlurals, kinds, statuses, statusNames } from '../format'
+import { kindPlurals, kinds, listStatusName, statuses } from '../format'
 import { useItems, useTitle } from '../hooks'
 import { useLook } from '../look'
 import { sorts } from '../sorts'
@@ -49,6 +49,7 @@ export function LibraryPage() {
 
   if (items.isPending) return null
   if (items.isError) return <p className="problem">{messageOf(items.error)}</p>
+  const ofKind = kind ? all.filter((i) => i.kind === kind) : all
   const count = (k: string) => all.filter((i) => i.kind === k).length
   return (
     <>
@@ -71,7 +72,7 @@ export function LibraryPage() {
           <option value="">Any status</option>
           {statuses.map((s) => (
             <option key={s} value={s}>
-              {statusNames[s]}
+              {listStatusName(ofKind, s)}
             </option>
           ))}
           <option value="favorite">Favorites</option>

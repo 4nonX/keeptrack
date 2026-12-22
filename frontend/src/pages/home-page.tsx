@@ -65,9 +65,11 @@ function Section({ name, items }: { name: string; items: Item[] }) {
 
 function Continue({ items }: { items: Item[] }) {
   const ready = items.filter((i) => i.status === 'watching' && !caughtUp(i))
+  const books = ready.some((i) => i.kind === 'book')
+  const others = ready.some((i) => i.kind !== 'book')
   return (
     <section>
-      <h2>{sectionNames.continue}</h2>
+      <h2>{!books ? sectionNames.continue : others ? 'Continue watching and reading' : 'Continue reading'}</h2>
       {ready.length === 0 ? (
         <p className="muted">
           Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.

@@ -11,7 +11,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-dark.jpg">
-  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: four shows in progress, each with a button that resumes at the second where it stopped, and titles saved for later">
+  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: three shows that resume at the second where they stopped, a book on page 88, and titles saved for later">
 </picture>
 
 ## What it does
@@ -35,12 +35,12 @@
 </p>
 
 <p>
-  <img src="docs/screenshots/item.jpg" alt="The page of one show, with progress, description, links, rating, notes and tags" width="58%">
+  <img src="docs/screenshots/item.jpg" alt="The page of a book, with the page number, description, links, rating and notes" width="58%">
   <img src="docs/screenshots/phone-watch.jpg" alt="The Watch page on a phone" width="20%">
   <img src="docs/screenshots/phone-library.jpg" alt="The library on a phone" width="20%">
 </p>
 
-The screenshots show the running app with real titles. Their covers were swapped for [artwork that may be shown here](docs/screenshots/credits.md); your library shows the original ones.
+The screenshots show the running app with real titles. Most covers were swapped for [artwork that may be shown here](docs/screenshots/credits.md); your library shows the original ones.
 
 ## Install
 

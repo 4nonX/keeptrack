@@ -23,6 +23,14 @@ const bookStatusNames: Record<Status, string> = {
 /** A status in the words that fit the type: books are read, not watched. */
 export const statusName = (item: { kind: Kind }, status: Status) => (item.kind === 'book' ? bookStatusNames : statusNames)[status]
 
+/** A status for a list of titles, which may hold books, other types or both. */
+export function listStatusName(items: { kind: Kind }[], status: Status): string {
+  const books = items.some((i) => i.kind === 'book')
+  const others = items.some((i) => i.kind !== 'book')
+  if (books && others && status === 'watching') return 'Watching or reading'
+  return (books && !others ? bookStatusNames : statusNames)[status]
+}
+
 export const isEpisodic = (item: { kind: Kind }) => item.kind === 'anime' || item.kind === 'tv'
 
 export function clock(seconds: number): string {

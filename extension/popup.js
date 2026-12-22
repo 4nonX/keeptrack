@@ -20,12 +20,16 @@ const showNumbers = () => {
   const episodic = $('kind').value === 'anime' || $('kind').value === 'tv'
   $('season-field').hidden = !episodic
   $('episode-field').hidden = !episodic
+  $('done').textContent = $('kind').value === 'book' ? 'Read' : 'Watched'
 }
 
 function showKnown(item) {
   $('known').hidden = !item
   if (!item) return
-  const seen = item.watched_count > 0 ? `, ${item.watched_count}${item.total_episodes ? ` of ${item.total_episodes}` : ''} watched` : ''
+  const count = `${item.watched_count}${item.total_episodes ? ` of ${item.total_episodes}` : ''}`
+  let seen = ''
+  if (item.kind === 'book') seen = item.status === 'completed' ? ', read' : item.watched_count > 0 ? `, page ${count}` : ''
+  else if (item.watched_count > 0) seen = `, ${count} watched`
   $('known').textContent = `In your library: ${item.title}${seen}`
 }
 

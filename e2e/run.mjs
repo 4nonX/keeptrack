@@ -334,6 +334,37 @@ try {
     await films.getByText('1 film can go to Letterboxd').waitFor()
   })
 
+  await step('books are read, not watched', async () => {
+    const words = () => web.getByLabel('Status', { exact: true }).locator('option').allTextContents()
+    await web.goto(`${server}/library`)
+    await web.locator('.poster').first().waitFor()
+    assert.ok((await words()).includes('Watching'))
+    const page = at('books.test', '/p?t=' + encodeURIComponent('Some Quiet Book'))
+    await web.evaluate(
+      (url) => fetch('/api/v1/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: { url, title: 'Some Quiet Book' }, mode: 'save', kind: 'book', title: 'Some Quiet Book', status: 'watching' }) }),
+      page,
+    )
+    const book = await until('the book', () => find('Some Quiet Book'))
+    await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"progress_episode":12}' }), book.id)
+    await web.reload()
+    await web.getByRole('button', { name: /^Books/ }).waitFor()
+    assert.ok((await words()).includes('Watching or reading'))
+    await web.getByRole('button', { name: /^Books/ }).click()
+    await until('the book words', async () => (await words()).join() === 'Any status,Reading,Want to read,Paused,Read,Did not finish,Favorites', 3000)
+    await web.getByRole('button', { name: /^TV shows/ }).click()
+    await until('the usual words', async () => (await words()).includes('Watching'), 3000)
+    await web.goto(server)
+    await web.getByRole('heading', { name: 'Continue watching and reading' }).waitFor()
+    const tab = await context.newPage()
+    await tab.goto(page)
+    const popup = await popupFor(tab)
+    await popup.getByText('In your library: Some Quiet Book, page 12').waitFor()
+    await popup.getByLabel('Type').selectOption('book')
+    await popup.getByRole('button', { name: 'Read', exact: true }).waitFor()
+    await popup.close()
+    await tab.close()
+  })
+
   await step('every page renders in both themes and on a phone', async () => {
     const id = (await find('Dark')).id
     for (const [name, path] of [['watch', '/'], ['library', '/library'], ['sites', '/sites'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings'], ['customize-default', '/customize']]) {
