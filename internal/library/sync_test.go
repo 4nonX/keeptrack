@@ -241,6 +241,10 @@ func TestTraktAndSimkl(t *testing.T) {
 			if c.LastError != "" || dark == nil || dark.ProgressEpisode != 2 || dark.Provider != "tvmaze" || matrix == nil || matrix.Status != fakes.Completed {
 				t.Fatalf("%+v dark %+v matrix %+v", c, dark, matrix)
 			}
+			page := map[string]string{"simkl": "https://simkl.com/tv/1"}[service]
+			if d, err := l.Detail(ctx, dark.ID); err != nil || d.SimklURL != page {
+				t.Fatalf("%v: %q, want %q", err, d.SimklURL, page)
+			}
 
 			// Two more episodes, over the end of a season, and a rating.
 			one, two, seven := 1, 2, 7
@@ -321,6 +325,8 @@ func TestSimklAnime(t *testing.T) {
 	got := byTitle(t, l)
 	if m := got["Mushishi"]; m == nil || m.Kind != detect.KindAnime || m.ProgressEpisode != 2 || m.Status != Paused || m.ProviderID != "3" {
 		t.Fatalf("%+v", m)
+	} else if d, err := l.Detail(context.Background(), m.ID); err != nil || d.SimklURL != "https://simkl.com/anime/5" {
+		t.Fatalf("%v: %+v", err, d)
 	}
 	var sent *fakes.Listed
 	for id, e := range a.Simkl {

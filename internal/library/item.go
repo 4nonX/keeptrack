@@ -4,6 +4,7 @@ package library
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -196,6 +197,7 @@ type Detail struct {
 	Links    []Link         `json:"links"`
 	History  []Watch        `json:"history"`
 	Episodes []meta.Episode `json:"episodes"`
+	SimklURL string         `json:"simkl_url"`
 }
 
 // Library is the application's core. Its methods are safe for concurrent use.
@@ -276,7 +278,29 @@ func (l *Library) Detail(ctx context.Context, id string) (*Detail, error) {
 		err = r.Scan(&e.Season, &e.Number, &e.Name, &e.AirsAt)
 		return e, err
 	})
+	if err != nil {
+		return nil, err
+	}
+	d.SimklURL, err = l.simklURL(ctx, id)
 	return d, err
+}
+
+// simklURL is the page of an item on Simkl, which asks for this link wherever its data is shown.
+// It is empty for items that are not in step with Simkl.
+func (l *Library) simklURL(ctx context.Context, id string) (string, error) {
+	var key, kind string
+	err := l.db.QueryRow(ctx, `SELECT remote_key, coalesce(ids->>'kind', '') FROM sync_state WHERE service = $1 AND item_id = $2`, trackers.Simkl, id).Scan(&key, &kind)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && strings.HasPrefix(key, ownKey) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	path := map[string]string{detect.KindMovie: "movies", detect.KindTV: "tv", detect.KindAnime: "anime"}[kind]
+	if path == "" {
+		return "", nil
+	}
+	return "https://simkl.com/" + path + "/" + url.PathEscape(key), nil
 }
 
 // Patch lists the fields a person can edit. Nil fields stay as they are.

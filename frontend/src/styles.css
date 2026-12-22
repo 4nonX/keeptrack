@@ -1193,6 +1193,10 @@ button:disabled {
   margin-top: 3rem;
   font-size: 0.875rem;
 }
+.credits img {
+  display: block;
+  margin-bottom: 0.75rem;
+}
 
 @media (max-width: 900px) {
   .item-columns {

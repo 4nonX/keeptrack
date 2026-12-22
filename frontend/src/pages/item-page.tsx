@@ -130,14 +130,21 @@ function ItemView({ item }: { item: Detail }) {
               <Ticks item={item} />
             </section>
           )}
-          {item.description && (
+          {(item.description || item.simkl_url) && (
             <section>
               <h2>About</h2>
-              <p className="description">{item.description}</p>
-              {item.provider_url && item.provider !== 'youtube' && (
+              {item.description && <p className="description">{item.description}</p>}
+              {item.description && item.provider_url && item.provider !== 'youtube' && (
                 <p>
                   <a href={item.provider_url} target="_blank" rel="noreferrer">
                     More on {{ anilist: 'AniList', tvmaze: 'TVmaze', cinemeta: 'IMDb', tmdb: 'TMDB', openlibrary: 'Open Library' }[item.provider] ?? item.provider}
+                  </a>
+                </p>
+              )}
+              {item.simkl_url && (
+                <p>
+                  <a href={item.simkl_url} target="_blank" rel="noreferrer">
+                    More on Simkl
                   </a>
                 </p>
               )}

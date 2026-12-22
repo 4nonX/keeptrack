@@ -122,4 +122,4 @@ The server sends these services the titles it looks up, and nothing else. Servic
 
 Copyright (C) 2026 4nonX. KeepTrack is free software under the [GNU Affero General Public License v3.0](LICENSE). You can use, self-host and change it freely. If you let others use a changed version over a network, you have to offer them its source code.
 
-KeepTrack is not affiliated with any of the services named here. Title details and covers belong to their owners and come from the services listed above.
+KeepTrack is not affiliated with any of the services named here. It uses the TMDB API and Trakt but is not endorsed or certified by TMDB or Trakt. The TMDB logo in `frontend/public/tmdb.svg` belongs to TMDB and is not covered by this license. Title details and covers belong to their owners and come from the services listed above.

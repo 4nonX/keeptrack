@@ -9,6 +9,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 - Automatic checks for every change, and a release pipeline that publishes the image.
 - `KEEPTRACK_IMAGE` runs a published image instead of building one.
 - Documentation for browsers, connected services, contributing and security.
+- The settings page shows the TMDB logo and the notice Trakt asks for, and titles in step with Simkl link to their page there.
 - The settings page links to the source code and to the licenses of the software KeepTrack contains. The image carries them too.
 
 ### Fixed

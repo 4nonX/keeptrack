@@ -83,6 +83,8 @@ export interface Detail extends Item {
   links: Link[] | null
   history: Watch[] | null
   episodes: Episode[] | null
+  /** Its page on Simkl, when it is in step with Simkl. */
+  simkl_url: string
 }
 
 export interface SearchHit {
