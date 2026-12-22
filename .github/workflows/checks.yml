@@ -1,0 +1,194 @@
+name: checks
+
+# Everything that has to pass, for ci.yml and before a release in release.yml.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The version is the same everywhere
+        run: sh scripts/check-version.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: internal/webui/dist
+          retention-days: 1
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: &postgres
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: keeptrack
+          POSTGRES_PASSWORD: keeptrack
+          POSTGRES_DB: keeptrack
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U keeptrack -d keeptrack"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      KEEPTRACK_TEST_DATABASE_URL: postgres://keeptrack:keeptrack@localhost:5432/keeptrack?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l cmd internal extension e2e)
+          test -z "$unformatted" || { echo "$unformatted"; exit 1; }
+      - run: go mod verify
+      - run: go vet ./cmd/... ./internal/... ./extension/... ./e2e/...
+      - name: go test, with no test skipped
+        shell: bash
+        run: |
+          go test -race -v ./cmd/... ./internal/... ./extension/... | tee test.log
+          if grep -e '--- SKIP' test.log; then echo "::error::These tests were skipped."; exit 1; fi
+
+  browser:
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    services:
+      postgres: *postgres
+    env:
+      E2E_DATABASE_URL: postgres://keeptrack:keeptrack@localhost:5432/keeptrack?sslmode=disable
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: internal/webui/dist
+      - run: npm ci --no-audit --no-fund
+
+      - name: Install Chromium
+        id: chromium
+        if: matrix.browser == 'chromium'
+        run: npx playwright install --with-deps chromium
+      - name: Server, web app and extension
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm test
+      - name: Phone
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm run test:phone
+      - name: Customize page
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm run test:look
+      - name: Connected services and import
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm run test:connect
+
+      # The regular Firefox refuses the unsigned extension.
+      - name: Install Firefox Developer Edition
+        id: firefox
+        if: matrix.browser == 'firefox'
+        uses: browser-actions/setup-firefox@0bc507ddf224827e3b1af68e014d5e42ab93e795 # v1.7.2
+        with:
+          firefox-version: latest-devedition
+      - name: Extension in Firefox
+        if: matrix.browser == 'firefox'
+        env:
+          E2E_FIREFOX: ${{ steps.firefox.outputs.firefox-path }}
+        run: E2E_GECKODRIVER="$GECKOWEBDRIVER/geckodriver" npm run test:firefox
+
+      - name: Keep the screenshots of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshots-${{ matrix.browser }}
+          path: e2e/shots
+          if-no-files-found: ignore
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build for this machine
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: keeptrack:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Start it with Docker Compose
+        env:
+          KEEPTRACK_IMAGE: keeptrack:ci
+          POSTGRES_PASSWORD: keeptrack
+        run: |
+          test "$(docker run --rm keeptrack:ci version)" = "$(sh scripts/check-version.sh)"
+          docker compose up -d --no-build --wait --wait-timeout 120 || { docker compose logs; exit 1; }
+          curl --fail --silent --show-error http://localhost:8080/healthz
+          curl --fail --silent --show-error http://localhost:8080/ | grep -q '<div id="root"' || { echo "::error::The web app is missing."; exit 1; }
+          docker compose down --volumes
+      - name: Build for amd64 and arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          cache-from: type=gha
+
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - name: The lock file is up to date
+        run: nix flake lock && cat flake.lock && git diff --exit-code && test -z "$(git status --porcelain flake.lock)"
+      - run: nix flake check --all-systems
+      - name: Build in the development shell
+        run: nix develop --command make build
+      - run: ./keeptrack version
+      - name: The files of a release can be built
+        run: nix develop --command sh scripts/build-release.sh "$(sh scripts/check-version.sh)"

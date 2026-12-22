@@ -24,6 +24,8 @@ docker compose up -d --build
 
 Open `http://<server>:8080` and create your account straight away, because the first visitor gets to do that. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
 
+To use a published image instead of building one, set `KEEPTRACK_IMAGE` in `.env` to one from the [releases](https://github.com/4nonX/keeptrack/releases), then run `docker compose pull` and `docker compose up -d --no-build`. While the repository is private, sign in first with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope.
+
 To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
 
 ## Connect a browser
@@ -100,6 +102,7 @@ The server sends these services the titles it looks up, and nothing else. Servic
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | none | Database password, letters and digits |
 | `KEEPTRACK_PORT` | `8080` | Port on the host |
+| `KEEPTRACK_IMAGE` | `keeptrack:<version>`, built here | Uses a published image |
 | `TMDB_API_KEY` | empty | Uses TMDB for films |
 | `KEEPTRACK_ALLOW_PRIVATE_ADDRESSES` | `false` | Lets the server read pages on your own network |
 
@@ -118,3 +121,16 @@ E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromi
 ```
 
 `internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `internal/trackers` to the connected ones, `extension` is plain JavaScript with no build step, and `frontend` is the React app.
+
+## Checks and releases
+
+GitHub Actions runs `.github/workflows/checks.yml` on every push: the web app build and lint, the Go tests with PostgreSQL, the browser tests in Chromium and Firefox Developer Edition, the Docker image started with Compose, and the Nix shell.
+
+To release a version, write it into `frontend/package.json`, `frontend/package-lock.json`, `extension/manifest.json`, `Dockerfile` and `docker-compose.yml`, check them with `sh scripts/check-version.sh`, and push a tag:
+
+```sh
+git tag v1.8.0
+git push origin v1.8.0
+```
+
+When all checks pass again for the tag, `release.yml` publishes the image for amd64 and arm64 to `ghcr.io/4nonx/keeptrack` and a GitHub release with the Linux programs and the browser extension (`scripts/build-release.sh`).
