@@ -47,6 +47,7 @@ export function SettingsPage({ version }: { version: string }) {
       <p className="muted credits">
         KeepTrack {version}. Anime details come from <a href="https://anilist.co">AniList</a>, TV details from <a href="https://www.tvmaze.com">TVmaze</a> under CC BY-SA, films from
         Cinemeta or <a href="https://www.themoviedb.org">TMDB</a>, books from <a href="https://openlibrary.org">Open Library</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
+        KeepTrack is free software under the AGPL-3.0: <a href="https://github.com/4nonX/keeptrack">source code</a>, <a href="/licenses.txt">licenses of the software it contains</a>.
       </p>
     </div>
   )

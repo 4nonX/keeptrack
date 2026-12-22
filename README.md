@@ -40,7 +40,7 @@
   <img src="docs/screenshots/phone-library.jpg" alt="The library on a phone" width="20%">
 </p>
 
-The screenshots show the running app with real titles. Most covers were swapped for [artwork that may be shown here](docs/screenshots/credits.md); your library shows the original ones.
+The screenshots show the running app with real titles. The covers were swapped for [artwork that may be shown here](docs/screenshots/credits.md); your library shows the original ones.
 
 ## Install
 

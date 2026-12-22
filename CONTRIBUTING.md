@@ -22,6 +22,8 @@ E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromi
 
 Before you open a pull request, run `make build`, `make test` and `make lint`. Add a test for what you change, and a line under “Unreleased” in [CHANGELOG.md](CHANGELOG.md) if people using KeepTrack will notice it.
 
+If you add or update a dependency that ends up in the web app or the server, update its license text in `frontend/public/licenses.txt`.
+
 By contributing, you agree that your work is published under the project's [license](LICENSE).
 
 ## Checks and releases

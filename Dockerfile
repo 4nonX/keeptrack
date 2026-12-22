@@ -19,6 +19,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 FROM scratch
 COPY --from=server /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=server /out/keeptrack /keeptrack
+COPY LICENSE frontend/public/licenses.txt /licenses/
 COPY --from=server --chown=10001:10001 /out/data /data
 USER 10001:10001
 ENV KEEPTRACK_COVERS_DIR=/data/covers
