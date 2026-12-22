@@ -14,6 +14,9 @@ import { at, cleanUp, server, step, testExtension, until, work } from './stage.m
 const shots = join(import.meta.dirname, 'shots')
 mkdirSync(shots, { recursive: true })
 
+// A mouse on the computer that runs this would make the pages use their desktop sizes: coarse pointer, no hover.
+const touchOnly = '--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1'
+
 let context
 const problems = []
 try {
@@ -25,7 +28,7 @@ try {
     isMobile: true,
     hasTouch: true,
     colorScheme: 'dark',
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1', '--autoplay-policy=no-user-gesture-required'],
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1', '--autoplay-policy=no-user-gesture-required', touchOnly],
     ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
   })
   context.setDefaultTimeout(8000)
@@ -43,6 +46,7 @@ try {
     return popup
   }
   const fits = async (page, name) => {
+    assert.ok(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), `${name} does not see a touch screen`)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${name} scrolls sideways`)
     const small = await page.evaluate(() => [...document.querySelectorAll('button:not(.link), select, input:not([type=checkbox])')].filter((e) => e.checkVisibility() && e.offsetHeight < 44).map((e) => e.id || e.textContent))
     assert.deepEqual(small, [], `${name} has small buttons`)
