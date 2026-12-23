@@ -683,8 +683,8 @@ func (l *Library) AddLink(ctx context.Context, id, raw string) error {
 	if d.Episode > 0 && d.Season == 0 && !d.Special {
 		d.Season = 1
 	}
-	_, err = l.db.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, season, episode) VALUES ($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, season=excluded.season, episode=excluded.episode, page_title='', visited_at=now()`,
+	_, err = l.db.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, season, episode, said) VALUES ($1,$2,$3,$4,$5,$6,true)
+		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, season=excluded.season, episode=excluded.episode, page_title='', visited_at=now(), said=true`,
 		id, d.Site, u.String(), detect.URLKey(u.String()), d.Season, d.Episode)
 	if err == nil {
 		l.notify(id)

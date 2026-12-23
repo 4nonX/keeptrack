@@ -453,10 +453,10 @@ func (l *Library) merge(ctx context.Context, tx pgx.Tx, from *Item, intoID strin
 		return err
 	}
 	for _, q := range []string{
-		`INSERT INTO links (item_id, site, url, url_key, page_title, season, episode, visited_at)
-			SELECT $2, site, url, url_key, page_title, season, episode, visited_at FROM links WHERE item_id=$1
+		`INSERT INTO links (item_id, site, url, url_key, page_title, season, episode, visited_at, said)
+			SELECT $2, site, url, url_key, page_title, season, episode, visited_at, said FROM links WHERE item_id=$1
 			ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title, season=excluded.season,
-				episode=excluded.episode, visited_at=excluded.visited_at WHERE (excluded.season, excluded.episode) >= (links.season, links.episode)`,
+				episode=excluded.episode, visited_at=excluded.visited_at, said=excluded.said WHERE (excluded.season, excluded.episode) >= (links.season, links.episode)`,
 		// An episode that was only ticked off here is not another viewing of one that is known there.
 		`DELETE FROM history h WHERE item_id=$1 AND finished AND site='' AND EXISTS (SELECT 1 FROM history o WHERE o.item_id=$2 AND o.season=h.season AND o.episode=h.episode AND o.finished)`,
 		`UPDATE history SET item_id=$2 WHERE item_id=$1`,

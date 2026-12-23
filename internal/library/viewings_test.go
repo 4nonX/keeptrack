@@ -360,6 +360,18 @@ func TestVersionsOfAFilm(t *testing.T) {
 	if it := capture(t, l, Capture{Mode: ModeSave, Kind: detect.KindMovie, Page: plain}); it.ID != cut.ID {
 		t.Fatalf("%+v", it)
 	}
+	// The page was saved for the usual film before it named the cut. It is the cut's page all the same.
+	named := detect.Page{URL: "https://films.example/matrix", Title: "The Matrix (Director's Cut)", OGType: "video.movie"}
+	if it := capture(t, l, Capture{Mode: ModeSave, Page: named}); it.ID != cut.ID {
+		t.Fatalf("%+v", it)
+	}
+	// Unless the person says otherwise.
+	if it := capture(t, l, Capture{Mode: ModeSave, Version: "Theatrical", Page: named}); it.ID != usual.ID {
+		t.Fatalf("%+v", it)
+	}
+	if it := capture(t, l, Capture{Mode: ModeAuto, Position: 10, Duration: 8000, Page: named}); it.ID != usual.ID {
+		t.Fatalf("%+v", it)
+	}
 	// By hand, and a page that doesn't say which cut it is.
 	long, err := l.AddVersion(ctx, usual.ID, "extended edition")
 	if err != nil || long.Version != "Extended" || long.Status != Planned || long.Title != usual.Title || long.Cover != usual.Cover {
@@ -398,6 +410,14 @@ func TestVersionsOfAFilm(t *testing.T) {
 	it := capture(t, l, Capture{Mode: ModeAuto, Position: 300, Duration: 8000, Page: detect.Page{URL: "https://films.example/new", Title: "The Matrix - Director's Cut", OGType: "video.movie"}})
 	if it.ID != usual.ID {
 		t.Fatalf("%+v", it)
+	}
+	// That must not teach the usual film the name of the cut.
+	it = capture(t, l, Capture{Mode: ModeSave, Page: detect.Page{URL: "https://films.example/new", Title: "The Matrix - Director's Cut", OGType: "video.movie"}})
+	if it.ID == usual.ID || it.Version != "Director's Cut" {
+		t.Fatalf("%+v", it)
+	}
+	if err := l.Delete(ctx, it.ID); err != nil {
+		t.Fatal(err)
 	}
 	// Services know one film, so only the usual one is sent.
 	items, _ := l.List(ctx)

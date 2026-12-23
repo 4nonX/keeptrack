@@ -93,17 +93,20 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 		return id, err
 	}
 	named := d.Title != "" && detect.NormTitle(d.Title) != "" && d.Title != d.Site
+	version := "" // the cut that has to be found, if the page names one
 	if d.Kind == detect.KindMovie {
-		// The page of a cut may not say which one it is.
-		id, err := find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 AND i.kind='movie' AND ($3<>'' OR i.version<>'')
-			ORDER BY lower(i.version)<>lower($3), l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL), d.Version)
+		version = d.Version
+		// The page of a cut may not say which one it is, and what the person said about a page wins.
+		id, err := find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 AND i.kind='movie' AND (l.said OR lower(i.version)=lower($3) OR $3='')
+			ORDER BY NOT l.said, i.version='', lower(i.version)<>lower($3), l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL), d.Version)
 		if err != nil || id != "" {
 			return id, err
 		}
 	}
 	if ids, _ := detect.TitlePage(rawURL); len(ids) > 0 {
 		for name, value := range ids {
-			id, err := find(`SELECT id::text FROM items WHERE person_id=$4 AND ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY version<>'', created_at LIMIT 1`, name, value, d.Kind, l.person)
+			id, err := find(`SELECT id::text FROM items WHERE person_id=$4 AND ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) AND ($5='' OR lower(version)=lower($5))
+				ORDER BY version<>'', created_at LIMIT 1`, name, value, d.Kind, l.person, version)
 			if err != nil || id != "" {
 				return id, err
 			}
@@ -137,7 +140,7 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 			return "", nil
 		}
 	}
-	return find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 ORDER BY l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL))
+	return find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 AND ($3='' OR i.kind<>'movie') ORDER BY l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL), version)
 }
 
 // ErrNotTracked means that an automatic report matched nothing and may not create an item.
@@ -338,6 +341,10 @@ func teach(ctx context.Context, tx pgx.Tx, it *Item, names ...detect.Detection) 
 		if d.Title == "" || d.Title == d.Site || d.Kind == detect.KindVideo || d.Kind == detect.KindLink {
 			continue
 		}
+		if it.Kind == detect.KindMovie && !strings.EqualFold(d.Version, it.Version) {
+			// The name belongs to another cut, which may not be in the library yet.
+			continue
+		}
 		if err := addAlias(ctx, tx, it, d.Title, d.Season, d.Version); err != nil {
 			return err
 		}
@@ -387,11 +394,12 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 
 	// Saving an old tab must not pull a later episode back.
 	stale := c.Mode == ModeSave && it.CurrentEpisode > 0 && after(it.CurrentSeason, it.CurrentEpisode, season, episode)
-	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode) VALUES ($1,$2,$3,$4,$5,$6,$7)
+	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode, said) VALUES ($1,$2,$3,$4,$5,$6,$7,$10)
 		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title,
-			season=excluded.season, episode=excluded.episode, visited_at=now()
+			season=excluded.season, episode=excluded.episode, visited_at=now(),
+			said=excluded.said OR (links.said AND links.url_key=excluded.url_key)
 		WHERE NOT $9 AND (NOT $8 OR (excluded.season, excluded.episode) >= (links.season, links.episode))`,
-		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave, aside); err != nil {
+		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave, aside, c.Version != "" || c.ItemID != ""); err != nil {
 		return err
 	}
 	ended := false

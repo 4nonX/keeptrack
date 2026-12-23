@@ -22,6 +22,7 @@ const backupVersion = 2
 var backupDefaults = map[string]string{
 	"items":   `{"ids": {}, "version": "", "rewatches": 0, "rewatching": false}`,
 	"aliases": `{"version": ""}`,
+	"links":   `{"said": false}`,
 }
 
 // Tables in an order that satisfies their references.

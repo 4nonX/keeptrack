@@ -26,6 +26,9 @@ ALTER TABLE aliases ADD COLUMN version text NOT NULL DEFAULT '';
 ALTER TABLE aliases DROP CONSTRAINT aliases_pkey;
 ALTER TABLE aliases ADD PRIMARY KEY (person_id, title_key, season, version);
 
+-- True where the person said which version a page shows, whatever its title reads like.
+ALTER TABLE links ADD COLUMN said boolean NOT NULL DEFAULT false;
+
 -- The anime entry that follows this one on AniList. NULL means that nobody asked yet, and '' that there is none.
 ALTER TABLE items ADD COLUMN sequel_id text;
 
