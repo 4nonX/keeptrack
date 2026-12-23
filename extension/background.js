@@ -1,4 +1,4 @@
-import { api, belongsTo, connection, connectTo, ext, originPattern, followed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, connectTo, ext, originPattern, followed, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
@@ -23,12 +23,20 @@ async function finishFollowing() {
     sites[site] ??= { add: pending.add }
     await ext.storage.local.set({ sites })
     await ext.storage.local.remove('pending')
-    await register()
-    // The open page starts now, without a reload.
-    await ext.scripting.executeScript({ target: { tabId: pending.tabId, allFrames: true }, files: ['page.js', 'content.js'] }).catch(() => undefined)
-    return
   }
   await register()
+  await watchOpenTabs()
+}
+
+/** Open pages of followed sites, and players that may be read since now, start without a reload. */
+async function watchOpenTabs() {
+  await Promise.all(
+    (await ext.tabs.query({})).map(async (tab) => {
+      if (tab.discarded || !tab.url || !(await followed(tab.url))) return
+      await badge(tab.id, '', '#0c5f63', 'KeepTrack')
+      await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['page.js', 'content.js'] }).catch(() => undefined)
+    }),
+  )
 }
 
 /** Finishes "Connect" from the popup once the browser has granted access to the server. */
@@ -197,6 +205,15 @@ async function save({ id, leaving, position, duration }, sender) {
   }
 }
 
+/** Without access to the player, nothing is saved. The toolbar button says so, and its window has the button to allow it. */
+async function onPlayers({ players }, { tab }) {
+  if (!tab?.url || !(await followed(tab.url))) return
+  const missing = await notAllowed(players)
+  if (missing.length === 0) return
+  const names = missing.map((origin) => new URL(origin).hostname).join(', ')
+  await badge(tab.id, '!', '#a92c22', `KeepTrack can’t see the player from ${names}, so your place is not saved. Open KeepTrack here and choose “Allow it”.`)
+}
+
 async function onPicked({ field, selector }, sender) {
   const rule = (await ruleFor(sender.tab.url)) ?? { title_selector: '', season_selector: '', episode_selector: '' }
   await api('PUT', '/site-rules', { ...rule, site: `${sender.tab.url}`, [`${field}_selector`]: selector })
@@ -261,7 +278,7 @@ ext.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 
-const handlers = { started: onStarted, playing: onPlaying, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]

@@ -1,4 +1,4 @@
-import { api, connection, ext, kindOptions, readPosition, siteKey } from './shared.js'
+import { api, connection, ext, everywhere, kindOptions, readPosition, siteKey } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -43,11 +43,40 @@ function makeRow(entry, tabIds) {
     const episodic = kind.value === 'anime' || kind.value === 'tv'
     season.style.visibility = episode.style.visibility = episodic ? '' : 'hidden'
   }
+  const time = document.createElement('span')
+  time.className = 'muted'
+  text.append(time)
   kind.addEventListener('change', showNumbers)
   showNumbers()
   line.append(keep, text, kind, season, episode)
-  return { entry, tabIds, line, keep, title, kind, season, episode }
+  return { entry, tabIds, line, keep, title, kind, season, episode, time }
 }
+
+const clock = (seconds) => {
+  const [hours, minutes, rest] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+  return [...(hours ? [hours, String(minutes).padStart(2, '0')] : [minutes]), String(rest).padStart(2, '0')].join(':')
+}
+
+/** Where the video of a row is, in whichever of its tabs is furthest. */
+async function positionOf({ tabIds }) {
+  const all = await Promise.all(tabIds.map((id) => ext.tabs.get(id).then(readPosition, () => ({ position: 0, duration: 0 }))))
+  return all.sort((a, b) => b.position - a.position)[0]
+}
+
+/** Shows the times that would be saved, and offers the access they need. */
+async function showTimes() {
+  $('access').hidden = await ext.permissions.contains(everywhere)
+  await Promise.all(
+    rows.map(async (row) => {
+      const { position } = await positionOf(row)
+      row.time.textContent = position > 0 ? `Stopped at ${clock(position)}` : ''
+    }),
+  )
+}
+
+$('all-sites').addEventListener('click', async () => {
+  if (await ext.permissions.request(everywhere)) await showTimes()
+})
 
 $('start').addEventListener('click', async () => {
   if (!(await ext.permissions.request({ permissions: ['tabs'] }))) {
@@ -79,6 +108,7 @@ $('start').addEventListener('click', async () => {
     $('tabs').replaceChildren(...rows.map((row) => row.line))
     $('review').hidden = false
     $('start').hidden = true
+    void showTimes()
     say(`${rows.length} ${rows.length === 1 ? 'page is' : 'pages are'} open.`)
   } catch (error) {
     say(error.message, true)
@@ -97,12 +127,7 @@ async function save(close) {
   }
   $('save').disabled = $('save-close').disabled = true
   try {
-    const positions = await Promise.all(
-      chosen.map(async ({ tabIds }) => {
-        const all = await Promise.all(tabIds.map((id) => ext.tabs.get(id).then(readPosition, () => ({ position: 0, duration: 0 }))))
-        return all.sort((a, b) => b.position - a.position)[0]
-      }),
-    )
+    const positions = await Promise.all(chosen.map(positionOf))
     const result = await api('POST', '/import/links', {
       entries: chosen.map(({ entry, title, kind, season, episode }, index) => ({
         ...positions[index],

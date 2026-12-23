@@ -145,6 +145,96 @@ try {
     await until(`second ${left} or the next`, async () => (await saved(left)) || (await saved(left + 1)), 4000)
   })
 
+  /** Plays a few seconds of a video inside web components, and returns the second it was paused at. */
+  const playHidden = async (page, from) => {
+    const frame = await until('the player', () => page.frames().find((f) => f.url().includes('/component')))
+    return frame.evaluate(async (start) => {
+      const v = document.querySelector('x-video').shadowRoot.querySelector('video')
+      if (v.readyState < 1) await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }))
+      v.currentTime = start
+      await v.play()
+      await new Promise((r) => setTimeout(r, 3500))
+      v.pause()
+      return Math.floor(v.currentTime)
+    }, from)
+  }
+
+  await step('a pause soon after the start counts, also inside web components', async () => {
+    const page = await context.newPage()
+    await page.goto(at('www.miruro.test', '/hidden/abc/mushishi?ep=7&audio=sub'))
+    const popup = await popupFor(page)
+    await popup.locator('#save').waitFor()
+    assert.deepEqual([await popup.locator('#title').inputValue(), await popup.locator('#episode').inputValue()], ['Mushishi', '7'])
+    await popup.getByLabel('Follow my progress on miruro.test').check()
+    await popup.locator('#add-field').waitFor()
+    await popup.close()
+    await page.bringToFront()
+    const stopped = await playHidden(page, 700)
+    assert.ok(stopped < 710)
+    const item = await until(`second ${stopped}`, async () => {
+      const i = await find('Mushishi')
+      return i?.position_seconds === stopped ? i : null
+    }, 4000)
+    assert.equal(item.current_episode, 7)
+    await page.close()
+    await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'DELETE' }), item.id) // a later step adds it again
+  })
+
+  await step('a player that KeepTrack may not see is pointed out, and is followed once it is allowed', async () => {
+    const few = testExtension()
+    const other = await chromium.launchPersistentContext(join(work, 'few-profile'), {
+      channel: 'chromium',
+      args: [`--disable-extensions-except=${few}`, `--load-extension=${few}`, '--host-resolver-rules=MAP *.test 127.0.0.1', '--autoplay-policy=no-user-gesture-required'],
+      ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
+    })
+    try {
+      other.setDefaultTimeout(8000)
+      const background = other.serviceWorkers()[0] ?? (await other.waitForEvent('serviceworker'))
+      const home = new URL('/', background.url()).href
+      // The browser's own page for extensions can take away and give access, as a person could there.
+      const settings = await other.newPage()
+      await settings.goto('chrome://extensions')
+      const access = (name, value) =>
+        settings.evaluate(([id, call, what]) => (call === 'limit' ? chrome.developerPrivate.updateExtensionConfiguration({ extensionId: id, hostAccess: 'ON_SPECIFIC_SITES' }) : chrome.developerPrivate.addHostPermission(id, what)), [new URL(home).hostname, name, value])
+      await access('limit')
+      await access('allow', 'http://keeptrack.test/*')
+      await access('allow', 'http://*.miruro.test/*')
+      const token = await web.evaluate(() => fetch('/api/v1/tokens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name":"few"}' }).then((r) => r.json()))
+      const own = await other.newPage()
+      await own.goto(`${home}options.html`)
+      await own.getByLabel('Connection code').fill(`${server}/#keeptrack=${token.token}`)
+      await own.getByRole('button', { name: 'Connect' }).click()
+      await own.getByText(`Connected to ${server}`).waitFor()
+      const page = await other.newPage()
+      await page.goto(at('www.miruro.test', '/hidden/abc/mushishi?ep=7'))
+      const tab = await own.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => t.url === url).id, page.url())
+      await own.goto(`${home}popup.html?tab=${tab}`)
+      await own.locator('#player-name', { hasText: 'player.cdn.test' }).waitFor()
+      await own.evaluate(async () => {
+        await chrome.storage.local.set({ sites: { 'miruro.test': { add: true } } })
+        await chrome.runtime.sendMessage({ type: 'finish-following' })
+      })
+      await until('the sign on the button', () => own.evaluate((id) => chrome.action.getBadgeText({ tabId: id }).then((t) => t === '!'), tab))
+      assert.match(await own.evaluate((id) => chrome.action.getTitle({ tabId: id }), tab), /player\.cdn\.test/)
+      await own.goto(`${home}tabs.html`)
+      await own.getByRole('button', { name: 'Read my open tabs' }).click()
+      await own.getByRole('button', { name: 'Allow all sites' }).waitFor()
+      assert.equal(await own.getByLabel('Episode').inputValue(), '7')
+      await own.screenshot({ path: join(shots, 'extension-tabs-access.png') })
+
+      // Once it is allowed, the page that is already open is followed.
+      await access('allow', 'http://player.cdn.test/*')
+      await until('the sign to go away', () => own.evaluate((id) => chrome.action.getBadgeText({ tabId: id }).then((t) => t === ''), tab))
+      await page.bringToFront()
+      const stopped = await playHidden(page, 300)
+      await until(`second ${stopped}`, async () => (await find('Mushishi'))?.position_seconds === stopped, 4000)
+      const item = await find('Mushishi')
+      await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'DELETE' }), item.id)
+    } finally {
+      await other.close()
+    }
+  })
+
   await step('reaching the end marks the episode as watched', async () => {
     const frame = await play(show, 1150)
     await until('episode 5', async () => (await find('Frieren')).progress_episode === 5, 20_000)
@@ -204,6 +294,8 @@ try {
     await tabs.goto(`${extensionUrl}tabs.html`)
     await tabs.getByRole('button', { name: 'Read my open tabs' }).click()
     await tabs.getByText('4 pages are open').waitFor()
+    await tabs.getByText('Stopped at 10:00').waitFor()
+    assert.equal(await tabs.locator('#access').isVisible(), false)
     assert.equal(await tabs.getByLabel('Save A page to read').isChecked(), false)
     await tabs.getByLabel('Select all').check()
     await tabs.screenshot({ path: join(shots, 'extension-tabs.png') })

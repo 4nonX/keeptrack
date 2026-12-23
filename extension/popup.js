@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, kindOptions, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
+import { api, connection, ext, followed, kindOptions, missingPlayers, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -9,6 +9,7 @@ const say = (text, problem = false) => {
 
 let tab
 let read
+let players = [] // addresses of players that KeepTrack may not read yet
 let detected
 
 const openPage = async (url) => {
@@ -40,18 +41,13 @@ async function showSite() {
   $('follow-text').textContent = `Follow my progress on ${site?.site ?? siteKey(tab.url)}`
   $('add-field').hidden = site === null
   $('add').checked = site?.add ?? false
-  const missing = []
-  if (site) {
-    for (const origin of read.players) {
-      if (!(await ext.permissions.contains({ origins: [originPattern(origin)] }))) missing.push(origin)
-    }
-  }
-  $('player').hidden = missing.length === 0
-  $('player-name').textContent = missing.map((origin) => new URL(origin).hostname).join(', ')
+  players = await missingPlayers(tab)
+  $('player').hidden = players.length === 0
+  $('player-name').textContent = players.map((origin) => new URL(origin).hostname).join(', ')
   $('allow-player').onclick = async () => {
-    void ext.storage.local.set({ pending: { url: tab.url, tabId: tab.id, add: site?.add ?? true } })
-    if (await ext.permissions.request({ origins: missing.map(originPattern) })) {
-      await ext.runtime.sendMessage({ type: 'finish-following' })
+    if (site) void ext.storage.local.set({ pending: { url: tab.url, tabId: tab.id, add: site.add } })
+    if (await ext.permissions.request({ origins: players.map(originPattern) })) {
+      if (site) await ext.runtime.sendMessage({ type: 'finish-following' })
       await showSite()
     }
   }
@@ -68,7 +64,7 @@ $('follow').addEventListener('change', async () => {
   const add = detected?.kind !== 'video'
   // The browser may close this window while it asks, so the background script finishes the job.
   void ext.storage.local.set({ pending: { url: tab.url, tabId: tab.id, add } })
-  const granted = await ext.permissions.request({ origins: [...sitePatterns(tab.url), ...read.players.map(originPattern)] })
+  const granted = await ext.permissions.request({ origins: [...sitePatterns(tab.url), ...players.map(originPattern)] })
   if (granted) await ext.runtime.sendMessage({ type: 'finish-following' })
   else await ext.storage.local.remove('pending')
   await showSite()

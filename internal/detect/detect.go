@@ -92,9 +92,11 @@ var (
 	reSlugID    = regexp.MustCompile(`(?i)[-_](?:\d+|[a-z]*\d+[a-z0-9]*)$`)
 
 	reAnimeHost = regexp.MustCompile(`(?i)(anime|aniwatch|aniwave|aniworld|anikai|aniplay|anilist|anix|anicrush|hianime|crunchyroll|hidive|wakanim|kaido|kickass|miruro|gogo|zoro|myanimelist|animationdigitalnetwork|9ani)`)
-	reVideoHost = regexp.MustCompile(`(?i)^(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|twitch\.tv|nebula\.tv|bilibili\.com|odysee\.com|rumble\.com|peertube\..+)$`)
-	reMoviePath = regexp.MustCompile(`(?i)/(?:movies?|films?|filme?|pelicula|pelicule)(?:[-/]|$)`)
-	reTVPath    = regexp.MustCompile(`(?i)/(?:tv|tv-shows?|shows?|series?|serien?|serie)(?:[-/]|$)`)
+	// Miruro moves between domains, such as miruro.tv and miruro.to, and names the episode nowhere else in its metadata.
+	reEpisodeInEP = regexp.MustCompile(`^miruro\.`)
+	reVideoHost   = regexp.MustCompile(`(?i)^(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|twitch\.tv|nebula\.tv|bilibili\.com|odysee\.com|rumble\.com|peertube\..+)$`)
+	reMoviePath   = regexp.MustCompile(`(?i)/(?:movies?|films?|filme?|pelicula|pelicule)(?:[-/]|$)`)
+	reTVPath      = regexp.MustCompile(`(?i)/(?:tv|tv-shows?|shows?|series?|serien?|serie)(?:[-/]|$)`)
 )
 
 // Detect parses a page.
@@ -314,10 +316,13 @@ func episodeFromPath(u *url.URL) (season, episode int) {
 	if m := reURLEpisode.FindStringSubmatch(path); m != nil {
 		return 0, atoi(m[1])
 	}
-	// "ep" is left out on purpose: several sites put an internal id there.
+	// "ep" only counts on sites known to put the episode there: several others use it for an internal id.
 	q := u.Query()
 	if n := atoi(q.Get("episode")); n > 0 && n < 5000 {
 		return atoi(q.Get("season")), n
+	}
+	if n := atoi(q.Get("ep")); n > 0 && n < 5000 && reEpisodeInEP.MatchString(Site(u.String())) {
+		return 0, n
 	}
 	return 0, 0
 }

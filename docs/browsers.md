@@ -3,7 +3,7 @@
 Settings has the download, the steps and the connection code. The quickest way to connect: create the code in the browser you want to connect, leave that page open, open KeepTrack from the toolbar or the browser’s menu and choose “Connect”. Then:
 
 - **Save your open tabs:** click the KeepTrack button, then “Save open tabs…”. Check the list and choose “Save and close tabs”.
-- **Follow a site:** open an episode there, click the button and turn on “Follow my progress”. The browser asks for access to that site.
+- **Follow a site:** open an episode there, click the button and turn on “Follow my progress”. The browser asks for access to that site and its player. From then on, KeepTrack saves your place whenever you pause or leave. If the toolbar button shows “!”, the player moved to an address KeepTrack may not see: choose “Allow it” there, or “Allow all sites” once in the extension’s options.
 - **Correct a site that is read wrong:** in the same window, choose title, season or episode and click it on the page. KeepTrack remembers the spot for that site.
 
 ## Which browsers

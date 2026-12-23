@@ -1,4 +1,19 @@
-// Reads what a page says about itself. Runs in the page's top frame.
+// Reads what a page says about itself, and finds its video players.
+
+/** Like querySelectorAll, but also looks inside web components, where some sites put their player. */
+globalThis.keeptrackFind = (selector, root = document) => [
+  ...root.querySelectorAll(selector),
+  ...[...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot ? globalThis.keeptrackFind(selector, element.shadowRoot) : [])),
+]
+
+/** Players often come from another address, which needs its own permission. Returns those addresses for this frame. */
+globalThis.keeptrackPlayers = () => {
+  const origins = globalThis
+    .keeptrackFind('iframe')
+    .filter((frame) => frame.clientWidth >= 300 && frame.clientHeight >= 160 && /^https?:/.test(frame.src))
+    .map((frame) => new URL(frame.src).origin)
+  return [...new Set(origins)].filter((origin) => origin !== location.origin)
+}
 
 globalThis.keeptrackReadPage = (rule) => {
   const meta = (...names) => {
@@ -65,7 +80,6 @@ globalThis.keeptrackReadPage = (rule) => {
     if (text && text.length <= 80) hints.push(text)
   }
 
-  const big = [...document.querySelectorAll('iframe')].filter((frame) => frame.clientWidth >= 300 && frame.clientHeight >= 160)
   return {
     page: {
       url: location.href,
@@ -81,12 +95,8 @@ globalThis.keeptrackReadPage = (rule) => {
       picked_title: picked(rule?.title_selector),
       picked_season: picked(rule?.season_selector),
       picked_episode: picked(rule?.episode_selector),
-      has_video: [...document.querySelectorAll('video')].some((video) => Number.isFinite(video.duration) && video.duration >= 1200),
+      has_video: globalThis.keeptrackFind('video').some((video) => Number.isFinite(video.duration) && video.duration >= 1200),
     },
-    // Players often come from another address, which needs its own permission.
-    players: [...new Set(big.map((frame) => absolute(frame.src)).filter((address) => /^https?:/.test(address)).map((address) => new URL(address).origin))].filter(
-      (origin) => origin !== location.origin,
-    ),
   }
 }
 

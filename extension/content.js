@@ -6,18 +6,11 @@ if (!globalThis.keeptrackWatching) {
   const checkEvery = 5
   const reportEvery = 10
   const settleTime = 30 // seconds of real playback before anything is reported
+  const earliest = 30 // a video paused before this second has nothing to resume
   const shortest = 120 // shorter videos are adverts and trailers
   const mark = /[#?&]keeptrack-t=(\d+)$/ // what the server adds to links that continue a video
 
   let current = null
-
-  const videos = () => {
-    const found = [...document.querySelectorAll('video')]
-    if (found.length > 0) return found
-    // Some players hide their video inside web components.
-    const roots = [...document.querySelectorAll('*')].map((element) => element.shadowRoot).filter(Boolean)
-    return roots.flatMap((root) => [...root.querySelectorAll('video')])
-  }
 
   const send = (message) =>
     ext.runtime.sendMessage(message).catch(() => {
@@ -43,9 +36,13 @@ if (!globalThis.keeptrackWatching) {
     }
   }
 
-  /** Sends the position. `leaving` means that the page may already show something else. */
-  const report = (leaving = false) => {
-    if (!current || current.played < settleTime || current.position === current.reported) return
+  /**
+   * Sends the position. `leaving` means that the page may already show something else.
+   * `paused` means that the person stopped a video that was playing, which counts from the start.
+   */
+  const report = (leaving = false, paused = false) => {
+    const enough = paused ? current?.played > 0 && current.position >= earliest : current?.played >= settleTime
+    if (!enough || current.position === current.reported) return
     current.reported = current.position
     current.sinceReport = 0
     void send({ type: 'playing', id: current.id, at: Date.now(), leaving, position: Math.floor(current.position), duration: Math.floor(current.duration) })
@@ -80,6 +77,13 @@ if (!globalThis.keeptrackWatching) {
       noted: false,
       resume: null,
     }
+    // Media events inside a web component don't reach the window.
+    if (video.getRootNode() !== document) {
+      video.addEventListener('timeupdate', onTime)
+      video.addEventListener('pause', onPause)
+      video.addEventListener('loadedmetadata', onLoad)
+      video.addEventListener('playing', onLoad)
+    }
     const started = current
     void send({ type: 'resume-point' }).then((answer) => {
       if (current !== started || !(answer?.at > 0) || answer.at >= video.duration) return
@@ -88,8 +92,19 @@ if (!globalThis.keeptrackWatching) {
     })
   }
 
+  let shown = ''
+  /** Tells the background script which other addresses players come from, in case it may not see them. */
+  const showPlayers = () => {
+    const players = globalThis.keeptrackPlayers()
+    if (players.join() === shown) return
+    shown = players.join()
+    if (players.length > 0) void send({ type: 'players', players })
+  }
+
   const check = () => {
-    const video = videos()
+    showPlayers()
+    const video = globalThis
+      .keeptrackFind('video')
       .filter((v) => Number.isFinite(v.duration) && v.duration >= shortest && v.readyState > 0)
       .sort((a, b) => Number(a.paused) - Number(b.paused) || b.duration - a.duration)[0]
     if (!video) return
@@ -111,7 +126,7 @@ if (!globalThis.keeptrackWatching) {
       }
       if (current.sinceReport >= reportEvery || video.ended) report()
     } else if (video.paused || video.ended) {
-      report()
+      report(false, true)
     }
   }
 
@@ -140,7 +155,14 @@ if (!globalThis.keeptrackWatching) {
     if (current?.video !== event.target || current.resume) return
     if (current.key === keyOf(event.target)) current.position = event.target.currentTime
     // A player that is being taken away pauses too.
-    report(!event.target.isConnected || current.key !== keyOf(event.target))
+    const leaving = !event.target.isConnected || current.key !== keyOf(event.target)
+    if (!leaving) {
+      // The checks may not have seen the last seconds yet.
+      const step = current.position - current.checked
+      if (step > 0 && step <= checkEvery * Math.max(1, event.target.playbackRate) * 2.5) current.played += step
+      current.checked = current.position
+    }
+    report(leaving, !leaving)
   }
   const onLoad = (event) => {
     if (!(event.target instanceof HTMLVideoElement)) return

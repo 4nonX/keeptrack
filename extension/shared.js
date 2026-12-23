@@ -121,23 +121,42 @@ export async function readPage(tab) {
   return result.result
 }
 
+/** Runs a function in every frame of a tab that KeepTrack may read, and returns the answers. None from a tab that is asleep, closed or stuck. */
+async function inFrames(tab, func) {
+  if (tab.discarded) return [] // asking would load the page again
+  const target = { tabId: tab.id, allFrames: true }
+  const look = ext.scripting
+    .executeScript({ target, files: ['page.js'] })
+    .then(() => ext.scripting.executeScript({ target, func }))
+    .then((frames) => frames.flatMap((frame) => frame.result ?? []))
+    .catch(() => [])
+  // A tab that hangs must not hold up the others.
+  return Promise.race([look, new Promise((resolve) => setTimeout(resolve, 3000, []))])
+}
+
+/** The addresses among these that KeepTrack may not read yet. */
+export async function notAllowed(origins) {
+  const unique = [...new Set(origins)]
+  const allowed = await Promise.all(unique.map((origin) => ext.permissions.contains({ origins: [originPattern(origin)] })))
+  return unique.filter((_, index) => !allowed[index])
+}
+
+/** Addresses of players in a tab that KeepTrack may not read yet. A player can sit in a frame within a frame. */
+export const missingPlayers = async (tab) => notAllowed(await inFrames(tab, () => globalThis.keeptrackPlayers()))
+
 /** Where the video in a tab is: { position, duration }. Zero when there is none, or when the browser gives no access. */
 export async function readPosition(tab) {
-  const none = { position: 0, duration: 0 }
-  if (tab.discarded) return none // asking would load the page again
-  const look = ext.scripting
-    .executeScript({
-      target: { tabId: tab.id, allFrames: true },
-      func: () =>
-        [...document.querySelectorAll('video')]
-          .filter((v) => Number.isFinite(v.duration) && v.duration >= 120 && v.currentTime >= 30)
-          .map((v) => ({ position: Math.floor(v.currentTime), duration: Math.floor(v.duration) })),
-    })
-    .then((frames) => frames.flatMap((frame) => frame.result ?? []).sort((a, b) => b.duration - a.duration)[0] ?? none)
-    .catch(() => none)
-  // A tab that hangs must not hold up the others.
-  return Promise.race([look, new Promise((resolve) => setTimeout(resolve, 3000, none))])
+  const found = await inFrames(tab, () =>
+    globalThis
+      .keeptrackFind('video')
+      .filter((v) => Number.isFinite(v.duration) && v.duration >= 120 && v.currentTime >= 30)
+      .map((v) => ({ position: Math.floor(v.currentTime), duration: Math.floor(v.duration) })),
+  )
+  return found.sort((a, b) => b.duration - a.duration)[0] ?? { position: 0, duration: 0 }
 }
+
+/** Access to every site, which people may choose so that they aren't asked for each player. */
+export const everywhere = { origins: ['*://*/*'] }
 
 export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Book', video: 'Video', link: 'Bookmark' }
 

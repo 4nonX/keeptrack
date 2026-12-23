@@ -1,7 +1,6 @@
-import { connection, connectTo, ext, originPattern, parseCode } from './shared.js'
+import { connection, connectTo, everywhere, ext, originPattern, parseCode } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
-const everywhere = { origins: ['*://*/*'] }
 
 async function show() {
   const to = await connection()

@@ -4,6 +4,18 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Added
+
+- When KeepTrack may not see the player on a followed site, its toolbar button shows “!” and says what to allow. Before, it saved no time and gave no sign.
+- “Save open tabs” shows the time it found for each tab, and asks for the access it needs to find it.
+
+### Fixed
+
+- Miruro: the episode is read from the address, on all of its domains.
+- Players inside web components, as on Miruro, are found, so the browser can be asked for access to them.
+- Pausing saves the exact second right away. Before, a video had to play for 30 seconds first.
+- After you allow a player or all sites, open pages of followed sites start saving without a reload.
+
 ## [1.8.0] - 2026-12-23
 
 **Before you update from 1.7.0 or older, use “Download backup” in Settings.** The first start of 1.8.0 changes the database, and older versions can't read it afterwards.

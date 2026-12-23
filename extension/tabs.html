@@ -14,7 +14,15 @@
     <div id="review" hidden>
       <p class="muted">Shows, films and videos are ticked. Tick any other page you want to keep as a bookmark. Several tabs of one show become one item at the latest episode.</p>
       <label class="check"><input type="checkbox" id="every" /> Select all</label>
+      <div id="access" class="part" hidden>
+        <p>
+          KeepTrack can’t see the videos in these tabs yet, so it would save them without the time you stopped at. Players often come from other addresses, so this needs access to all sites. KeepTrack reads
+          only pages you save and sites you follow.
+        </p>
+        <button type="button" id="all-sites">Allow all sites</button>
+      </div>
       <ul id="tabs" class="tabs"></ul>
+      <p class="muted">This saves where you are now. To save your place every time you pause, open an episode, choose KeepTrack in the toolbar or menu and turn on “Follow my progress”, once per site.</p>
       <div class="actions">
         <button type="button" id="save">Save</button>
         <button type="button" id="save-close" class="main">Save and close tabs</button>

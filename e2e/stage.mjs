@@ -84,7 +84,16 @@ const site = createServer((req, res) => {
     const n = url.searchParams.get('n') ?? '5'
     res.end(`<title>Watch Sousou no Frieren Episode ${n} English Subbed - AnimeSite</title><h1>Sousou no Frieren</h1>
       <iframe src="http://player.cdn.test:${site.address().port}/player" width="800" height="450" allowfullscreen allow="autoplay"></iframe>`)
-  } else if (url.pathname === '/odd')
+  } else if (url.pathname.startsWith('/hidden/')) {
+    // Like Miruro: the episode is only in the address, and the frame with the player sits in a web component.
+    res.end(`<title>Watch Mushishi · Miruro</title><h1>Mushishi</h1><x-player></x-player><script>
+      document.querySelector('x-player').attachShadow({ mode: 'open' }).innerHTML = '<iframe src="http://player.cdn.test:${site.address().port}/component" width="800" height="450" allow="autoplay"></iframe>'
+    </script>`)
+  } else if (url.pathname === '/component')
+    res.end(`<body style="margin:0"><x-video></x-video><script>
+      document.querySelector('x-video').attachShadow({ mode: 'open' }).innerHTML = '<video src="/video.webm" muted controls style="width:100%"></video>'
+    </script>`)
+  else if (url.pathname === '/odd')
     res.end('<title>Player</title><meta name="viewport" content="width=device-width"><div class="crumbs"><b class="show-name">Mushishi</b></div><ul class="list"><li>1</li><li class="on">14</li></ul>')
   else res.end(`<title>${url.searchParams.get('t') ?? 'Page'}</title>`)
 })
