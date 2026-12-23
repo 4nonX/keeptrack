@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-23
+
+Update the server, then load the new extension from Settings in each browser and reload the pages you have open.
+
 ### Added
 
 - When KeepTrack may not see the player on a followed site, its toolbar button shows “!” and says what to allow. Before, it saved no time and gave no sign.
