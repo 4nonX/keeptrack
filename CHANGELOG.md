@@ -29,12 +29,18 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 - The extension works in browsers on Android phones that can install extensions.
 - A browser connects with one tap from the page that shows its connection code.
+- Settings has steps for Titanium on Android, and for getting the extension signed so that Firefox keeps it.
+
+### Changed
+
+- Showing the extension where a site has its title or episode works by touch, with a button to stop.
 
 ## [1.6.0] - 2026-12-22
 
 ### Added
 
 - New ratings, finished titles and plans go to Letterboxd and Goodreads through their own import pages.
+- The extension's button shows how many changes wait to be sent there.
 - The extension works in Floorp and Ladybird.
 
 ## [1.5.0] - 2026-12-22
@@ -52,8 +58,9 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 ### Added
 
 - AniList, MyAnimeList, Trakt and Simkl sync both ways. Letterboxd and Goodreads profiles are followed.
-- Files from Goodreads, StoryGraph, Letterboxd, IMDb and MyAnimeList can be imported.
-- Books.
+- Moviebase stays in step through Trakt.
+- Files from Goodreads, StoryGraph, Letterboxd and IMDb can be imported, and files for the import pages of Letterboxd and Goodreads can be downloaded.
+- Books, with the page you are on. Titles and covers come from Open Library.
 
 ## [1.3.0] - 2026-12-22
 
@@ -69,7 +76,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ### Added
 
-- The exact second is saved when a video is paused, left or its tab is closed, with links that continue there.
+- The exact second is saved when a video is paused, left or its tab is closed, with links that continue there. YouTube, Twitch, Vimeo and Netflix links work on any device; on other sites the extension moves the player.
 
 ## [1.1.0] - 2026-12-21
 
@@ -83,4 +90,15 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [1.0.0] - 2026-12-21
 
-The first version: server, web app, browser extension and Docker setup.
+The first version.
+
+### Added
+
+- A library for anime, TV shows, films, YouTube videos and any other page, with status, rating, notes and tags.
+- Cover art, descriptions and episodes from AniList, TVmaze, Cinemeta or TMDB, and YouTube.
+- A browser extension that saves the open page, saves and closes all open tabs, and follows your progress on the sites you choose. If it reads a site wrong, you can show it where the title, season and episode are.
+- The same title on several sites is one item with a link to each.
+- Import from a list of links, a bookmarks file, an AniList profile or a MyAnimeList file.
+- Every open device shows changes at once. Chrome on Android can install KeepTrack as an app and share pages to it.
+- Backup of the whole library as one file, and restoring it.
+- Setup with Docker Compose and PostgreSQL.
