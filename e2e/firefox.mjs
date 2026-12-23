@@ -16,7 +16,7 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync 
 import { Builder, By, until as when } from 'selenium-webdriver'
 import { Options, ServiceBuilder } from 'selenium-webdriver/firefox.js'
 
-import { at, cleanUp, fakeUrl, root, server, step, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, root, server, setupCode, step, until, work } from './stage.mjs'
 
 const uuid = '6b1d3c2e-55aa-4c0f-9f0e-2f1f5d0c7a11'
 let home // where the extension's own pages are
@@ -106,7 +106,8 @@ try {
 
   await step('it connects with a code', async () => {
     web = await open(server)
-    await (await see(By.name('username'))).sendKeys('sam')
+    await (await see(By.name('code'))).sendKeys(await setupCode())
+    await driver.findElement(By.name('username')).sendKeys('sam')
     await driver.findElement(By.name('password')).sendKeys('correct horse')
     await driver.findElement(By.name('repeat')).sendKeys('correct horse')
     await driver.findElement(button('Create account')).click()

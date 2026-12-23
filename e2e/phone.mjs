@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, server, step, testExtension, until, work } from './stage.mjs'
+import { at, cleanUp, server, setupCode, step, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 mkdirSync(shots, { recursive: true })
@@ -69,6 +69,7 @@ try {
 
   await step('the popup connects with the code on the open settings page', async () => {
     await web.goto(server)
+    await web.getByLabel('Setup code').fill(await setupCode())
     await web.getByLabel('User name').fill('sam')
     await web.getByLabel('Password', { exact: true }).fill('correct horse')
     await web.getByLabel('Repeat password').fill('correct horse')

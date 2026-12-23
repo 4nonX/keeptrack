@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { cleanUp, fakeUrl, server, step, until } from './stage.mjs'
+import { cleanUp, fakeUrl, server, setupCode, step, until } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots', 'connect')
 rmSync(shots, { recursive: true, force: true })
@@ -35,6 +35,7 @@ try {
   const section = (name) => web.getByRole('region', { name, exact: true })
 
   await web.goto(server)
+  await web.getByLabel('Setup code').fill(await setupCode())
   await web.getByLabel('User name').fill('sam')
   await web.getByLabel('Password', { exact: true }).fill('correct horse')
   await web.getByLabel('Repeat password').fill('correct horse')

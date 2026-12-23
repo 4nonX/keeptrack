@@ -53,10 +53,13 @@ cp .env.example .env      # then set POSTGRES_PASSWORD in .env
 docker compose up -d --build
 ```
 
-Open `http://<server>:8080` and create your account straight away. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
+If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`. Then open `http://<server>:8080` and create your account. That needs a one-time setup code, so that nobody else who finds the page can do it first. The server writes the code to its log:
 
-> [!IMPORTANT]
-> Until the account exists, anyone who can reach the port can create it, and Compose opens the port on all of the server's network addresses. If others can reach the server, set `KEEPTRACK_PORT=127.0.0.1:8080` before the first start. Only the server itself can then open KeepTrack. From your own computer, run `ssh -L 8080:localhost:8080 <server>` and create the account at `http://localhost:8080`. Afterwards, keep that setting if your reverse proxy runs directly on the server, or change it back and run `docker compose up -d`.
+```sh
+docker compose logs app
+```
+
+Look for `code=` near the end. Every start makes a new code, so use the newest one. Once the account exists, no code works any more.
 
 [Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`.
 

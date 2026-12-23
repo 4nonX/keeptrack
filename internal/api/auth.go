@@ -57,6 +57,35 @@ func checkPassword(hash, pw string) bool {
 	return subtle.ConstantTimeCompare(argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))), want) == 1
 }
 
+const errHasOwner = library.InputError("An account already exists. Sign in instead.")
+
+// newSetupCode returns 60 random bits in a form that is easy to copy by hand.
+func newSetupCode() string {
+	t := rand.Text()
+	return t[:4] + "-" + t[4:8] + "-" + t[8:12]
+}
+
+// sameSetupCode compares in constant time and forgives small letters, spaces and missing dashes.
+func sameSetupCode(got, want string) bool {
+	plain := strings.NewReplacer("-", "", " ", "")
+	return subtle.ConstantTimeCompare(tokenHash(strings.ToUpper(plain.Replace(got))), tokenHash(plain.Replace(want))) == 1
+}
+
+func (s *Server) hasOwner(ctx context.Context) (exists bool, err error) {
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM owner)`).Scan(&exists)
+	return exists, err
+}
+
+// SetupCode returns the code that creating the account needs, or nothing when
+// the account exists. Every start of the server makes a new one.
+func (s *Server) SetupCode(ctx context.Context) (string, error) {
+	exists, err := s.hasOwner(ctx)
+	if exists || err != nil {
+		return "", err
+	}
+	return s.setupCode, nil
+}
+
 func newToken() (string, []byte) {
 	t := rand.Text() + rand.Text()
 	return t, tokenHash(t)

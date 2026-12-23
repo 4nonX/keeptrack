@@ -102,6 +102,11 @@ func serve(ctx context.Context) error {
 	}
 	broker := api.NewBroker()
 	lib := library.New(db, provider, fetch.New(allowPrivate), art, trackers.New(services, provider), broker.Publish)
+	handler := api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: unpacked, Install: packed}, version)
+	code, err := handler.SetupCode(ctx)
+	if err != nil {
+		return err
+	}
 	background := make(chan struct{})
 	go func() {
 		defer close(background)
@@ -110,13 +115,16 @@ func serve(ctx context.Context) error {
 
 	srv := &http.Server{
 		Addr:              env("KEEPTRACK_LISTEN", ":8080"),
-		Handler:           api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: unpacked, Install: packed}, version).Handler(),
+		Handler:           handler.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()
 	slog.Info("KeepTrack is running", "address", srv.Addr, "version", version)
+	if code != "" {
+		slog.Info("There is no account yet. Open KeepTrack in a browser and create it with this one-time setup code", "code", code)
+	}
 	select {
 	case err := <-failed:
 		return err

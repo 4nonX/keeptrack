@@ -79,6 +79,8 @@ type Server struct {
 	extension Downloads
 	version   string
 	logins    throttle
+	setupCode string // what the first account asks for
+	setups    throttle
 }
 
 // Downloads holds the browser extension in the two shapes that browsers want.
@@ -89,7 +91,8 @@ type Downloads struct {
 
 // New returns a Server. web holds the built web app.
 func New(db *pgxpool.Pool, lib *library.Library, m *meta.Service, c *covers.Store, b *Broker, web fs.FS, extension Downloads, version string) *Server {
-	return &Server{db: db, lib: lib, meta: m, covers: c, broker: b, web: web, extension: extension, version: version, logins: throttle{tries: map[string][]time.Time{}}}
+	return &Server{db: db, lib: lib, meta: m, covers: c, broker: b, web: web, extension: extension, version: version,
+		logins: throttle{tries: map[string][]time.Time{}}, setupCode: newSetupCode(), setups: throttle{tries: map[string][]time.Time{}}}
 }
 
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
@@ -181,19 +184,22 @@ func (s *Server) routes(route func(string, access, handler)) {
 	done := m{"ok": true}
 
 	route("GET /status", open, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		var setup bool
-		if err := s.db.QueryRow(r.Context(), `SELECT NOT EXISTS (SELECT 1 FROM owner)`).Scan(&setup); err != nil {
+		exists, err := s.hasOwner(r.Context())
+		if err != nil {
 			return nil, err
 		}
 		in, err := s.signedIn(r)
-		return m{"setup_required": setup, "signed_in": in, "version": s.version}, err
+		return m{"setup_required": !exists, "signed_in": in, "version": s.version}, err
 	})
 	type credentials struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
 	route("POST /setup", open, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		c, err := body[credentials](w, r)
+		c, err := body[struct {
+			credentials
+			Code string `json:"code"`
+		}](w, r)
 		if err != nil {
 			return nil, err
 		}
@@ -204,12 +210,27 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if len(c.Password) < minPassword {
 			return nil, library.InputError(fmt.Sprintf("Use a password with at least %d characters.", minPassword))
 		}
+		exists, err := s.hasOwner(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			return nil, errHasOwner
+		}
+		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if !s.setups.allow(ip) {
+			writeError(w, http.StatusTooManyRequests, "Too many attempts. Wait five minutes and try again.")
+			return nil, nil
+		}
+		if !sameSetupCode(c.Code, s.setupCode) {
+			return nil, library.InputError("This setup code is wrong. Use the newest one in the server's log.")
+		}
 		tag, err := s.db.Exec(r.Context(), `INSERT INTO owner (username, password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING`, c.Username, HashPassword(c.Password))
 		if err != nil {
 			return nil, err
 		}
 		if tag.RowsAffected() == 0 {
-			return nil, library.InputError("An account already exists. Sign in instead.")
+			return nil, errHasOwner
 		}
 		return done, s.startSession(w, r)
 	})

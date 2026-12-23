@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -29,6 +30,7 @@ type client struct {
 	http   *http.Client
 	bearer string
 	origin string
+	server *Server
 }
 
 func (c *client) do(method, path string, in any) (int, map[string]any) {
@@ -92,10 +94,11 @@ func setup(t *testing.T) *client {
 	b := NewBroker()
 	lib := library.New(db, m, fetch.New(true), art, trackers.New(f.Trackers(), m), b.Publish)
 	web := fstest.MapFS{"index.html": {Data: []byte("<title>app</title>")}, "assets/a.js": {Data: []byte("1")}}
-	srv := httptest.NewServer(New(db, lib, m, art, b, web, Downloads{Unpack: []byte("zip"), Install: []byte("xpi")}, "test").Handler())
+	server := New(db, lib, m, art, b, web, Downloads{Unpack: []byte("zip"), Install: []byte("xpi")}, "test")
+	srv := httptest.NewServer(server.Handler())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar, Timeout: 20 * time.Second}}
+	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, server: server}
 }
 
 func TestAccountsAndAccess(t *testing.T) {
@@ -110,8 +113,23 @@ func TestAccountsAndAccess(t *testing.T) {
 	}
 	want(401, "GET", "/api/v1/items", nil)
 	want(400, "POST", "/api/v1/setup", map[string]string{"username": "sam", "password": "short"})
-	want(200, "POST", "/api/v1/setup", map[string]string{"username": "sam", "password": "correct horse"})
+	code, err := c.server.SetupCode(t.Context())
+	if err != nil || !regexp.MustCompile(`^([A-Z2-7]{4}-){2}[A-Z2-7]{4}$`).MatchString(code) {
+		t.Fatalf("setup code %q, %v", code, err)
+	}
 	want(400, "POST", "/api/v1/setup", map[string]string{"username": "eve", "password": "correct horse"})
+	want(400, "POST", "/api/v1/setup", map[string]string{"username": "eve", "password": "correct horse", "code": "AAAA-AAAA-AAAA"})
+	if out := want(200, "GET", "/api/v1/status", nil); out["setup_required"] != true || out["signed_in"] != false {
+		t.Fatalf("a wrong code changed something: %v", out)
+	}
+	want(200, "POST", "/api/v1/setup", map[string]string{"username": "sam", "password": "correct horse", "code": " " + strings.ToLower(strings.ReplaceAll(code, "-", " "))})
+	want(400, "POST", "/api/v1/setup", map[string]string{"username": "eve", "password": "correct horse", "code": code})
+	if out := want(200, "GET", "/api/v1/status", nil); out["setup_required"] != false || out["signed_in"] != true {
+		t.Fatalf("the account was not created: %v", out)
+	}
+	if again, err := c.server.SetupCode(t.Context()); again != "" || err != nil {
+		t.Fatalf("a server with an account offers the code %q, %v", again, err)
+	}
 	out := want(200, "POST", "/api/v1/capture", map[string]any{"mode": "save", "page": map[string]string{"url": "https://shows.example/dark", "title": "Dark S01E02"}})
 	id := out["item"].(map[string]any)["id"].(string)
 	want(200, "GET", "/api/v1/items/"+id, nil)
@@ -153,6 +171,33 @@ func TestAccountsAndAccess(t *testing.T) {
 		want(401, "POST", "/api/v1/login", map[string]string{"username": "sam", "password": "wrong"})
 	}
 	want(429, "POST", "/api/v1/login", map[string]string{"username": "sam", "password": "correct horse"})
+}
+
+func TestSetupCodeCannotBeGuessed(t *testing.T) {
+	c := setup(t)
+	code, err := c.server.SetupCode(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if other := newSetupCode(); other == code {
+		t.Fatal("two servers share a code")
+	}
+	try := func(code string) int {
+		got, _ := c.do("POST", "/api/v1/setup", map[string]string{"username": "eve", "password": "correct horse", "code": code})
+		return got
+	}
+	for range 10 {
+		if got := try("AAAA-AAAA-AAAA"); got != 400 {
+			t.Fatalf("a wrong code: got %d, want 400", got)
+		}
+	}
+	if got := try(code); got != 429 {
+		t.Fatalf("the eleventh try: got %d, want 429", got)
+	}
+	c.server.setups.reset("127.0.0.1")
+	if got := try(code); got != 200 {
+		t.Fatalf("the right code after the wait: got %d, want 200", got)
+	}
 }
 
 func TestPages(t *testing.T) {

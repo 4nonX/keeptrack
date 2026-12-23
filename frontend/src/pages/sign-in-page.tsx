@@ -17,7 +17,11 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
     setBusy(true)
     setProblem('')
     try {
-      await api('POST', setup ? '/setup' : '/login', { username: form.get('username'), password: form.get('password') })
+      await api('POST', setup ? '/setup' : '/login', {
+        username: form.get('username'),
+        password: form.get('password'),
+        ...(setup ? { code: form.get('code') } : {}),
+      })
       onDone()
     } catch (error) {
       setProblem(messageOf(error))
@@ -28,11 +32,21 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
     <main className="sign-in">
       <img src="/icon.svg" alt="" width="64" height="64" />
       <h1>{setup ? 'Create your account' : 'Sign in to KeepTrack'}</h1>
-      {setup && <p className="muted">This account owns the library on this server. There is only one.</p>}
+      {setup && (
+        <p className="muted">
+          This account owns the library on this server. There is only one. To show that the server is yours, enter the setup code from its log: <code>docker compose logs app</code>
+        </p>
+      )}
       <form onSubmit={(event) => void submit(event)}>
+        {setup && (
+          <label>
+            Setup code
+            <input name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX" required autoFocus />
+          </label>
+        )}
         <label>
           User name
-          <input name="username" autoComplete="username" required autoFocus />
+          <input name="username" autoComplete="username" required autoFocus={!setup} />
         </label>
         <label>
           Password

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, fakeUrl, root, server, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, root, server, setupCode, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 rmSync(shots, { recursive: true, force: true })
@@ -45,6 +45,7 @@ try {
 
   await step('first visit creates the account', async () => {
     await web.goto(server)
+    await web.getByLabel('Setup code').fill(await setupCode())
     await web.getByLabel('User name').fill('sam')
     await web.getByLabel('Password', { exact: true }).fill('correct horse')
     await web.getByLabel('Repeat password').fill('correct horse')

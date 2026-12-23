@@ -6,9 +6,10 @@ Fixes go into the newest version, so please update to that one first.
 
 ## What counts
 
+- Creating the first account without the setup code from the server's log
 - Reading or changing a library without being signed in, or with a connection code that was removed
 - Making the server read addresses on its own network while `KEEPTRACK_ALLOW_PRIVATE_ADDRESSES` is `false`
 - A web page that gets more out of the extension than it should, such as the connection code or other tabs
 - Leaking the access tokens of connected services
 
-A server that is reachable from the internet without HTTPS, or whose account was not created straight after the installation, is not a problem in KeepTrack itself. The [installation](README.md#install) explains both.
+A server that is reachable from the internet without HTTPS is not a problem in KeepTrack itself. The [installation](README.md#install) explains how to add it.

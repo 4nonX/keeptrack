@@ -6,6 +6,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ### Added
 
+- Creating the account needs a one-time setup code from the server's log, so that nobody else can do it first. Servers that already have an account don't change.
 - Automatic checks for every change, and a release pipeline that publishes the image.
 - `KEEPTRACK_IMAGE` runs a published image instead of building one.
 - Documentation for browsers, connected services, contributing and security.

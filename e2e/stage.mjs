@@ -13,7 +13,8 @@ if (!database) throw new Error('Set E2E_DATABASE_URL to a database that may be e
 
 const children = []
 const run = (file, env = {}) => {
-  const child = spawn(file, [], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'inherit'] })
+  const child = spawn(file, [], { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  child.stderr.pipe(process.stderr, { end: false })
   children.push(child)
   return child
 }
@@ -50,10 +51,14 @@ const serverEnv = {
   KEEPTRACK_TRACKERS_URL: fakeUrl,
 }
 let app
+let log = ''
 export async function startServer() {
   app = run(join(work, 'keeptrack'), serverEnv)
+  app.stderr.on('data', (data) => (log += data))
   await until('the server', () => fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false))
 }
+/** The code that the first account asks for. */
+export const setupCode = () => until('the setup code', () => / code=(\S+)\s/.exec(log)?.[1])
 export async function stopServer() {
   const gone = new Promise((resolve) => app.once('exit', resolve))
   app.kill()
