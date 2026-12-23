@@ -46,7 +46,11 @@ type Connection struct {
 	Busy       bool       `json:"busy"`
 }
 
+// connectionKey tells the connections of all people apart.
+type connectionKey struct{ person, service string }
+
 type connection struct {
+	Person     string           `db:"person_id"`
 	Service    string           `db:"service"`
 	State      string           `db:"state"`
 	Account    string           `db:"account"`
@@ -64,9 +68,11 @@ type connection struct {
 	Sent       int              `db:"sent"`
 }
 
+const selectConnection = `SELECT person_id::text, service, state, account, push, app, tokens, pending, cursor, next_pull_at, pushed_at, failures, last_sync_at, last_error, received, sent
+	FROM connections `
+
 func (l *Library) loadConnections(ctx context.Context) ([]connection, error) {
-	rows, err := l.db.Query(ctx, `SELECT service, state, account, push, app, tokens, pending, cursor, next_pull_at, pushed_at, failures, last_sync_at, last_error, received, sent
-		FROM connections ORDER BY created_at`)
+	rows, err := l.db.Query(ctx, selectConnection+`WHERE person_id=$1 ORDER BY created_at`, l.person)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +105,7 @@ func (l *Library) Connections(ctx context.Context) ([]Connection, error) {
 			v.OpenURL, v.UserCode = c.Pending.OpenURL, c.Pending.UserCode
 		}
 		l.syncMu.Lock()
-		v.Busy = l.syncing[c.Service]
+		v.Busy = l.syncing[connectionKey{l.person, c.Service}]
 		l.syncMu.Unlock()
 		out = append(out, v)
 	}
@@ -136,8 +142,8 @@ func (l *Library) Connect(ctx context.Context, service string, in ConnectRequest
 		if err := l.forgetOther(ctx, service, profile); err != nil {
 			return err
 		}
-		if _, err := l.db.Exec(ctx, `INSERT INTO connections (service, state, account, push, next_pull_at) VALUES ($1,'active',$2,$3,now())
-			ON CONFLICT (service) DO UPDATE SET state='active', account=$2, push=$3, cursor='', next_pull_at=now(), failures=0, last_error=''`, service, profile, in.Push); err != nil {
+		if _, err := l.db.Exec(ctx, `INSERT INTO connections (person_id, service, state, account, push, next_pull_at) VALUES ($4,$1,'active',$2,$3,now())
+			ON CONFLICT (person_id, service) DO UPDATE SET state='active', account=$2, push=$3, cursor='', next_pull_at=now(), failures=0, last_error=''`, service, profile, in.Push, l.person); err != nil {
 			return err
 		}
 	case trackers.AniList, trackers.MyAnimeList, trackers.Trakt, trackers.Simkl:
@@ -159,8 +165,8 @@ func (l *Library) Connect(ctx context.Context, service string, in ConnectRequest
 		if err != nil {
 			return inputError(err)
 		}
-		if _, err := l.db.Exec(ctx, `INSERT INTO connections (service, state, push, app, pending) VALUES ($1,'pending',$2,$3,$4)
-			ON CONFLICT (service) DO UPDATE SET state='pending', push=$2, app=$3, pending=$4, tokens='{}', last_error=''`, service, in.Push, in.App, p); err != nil {
+		if _, err := l.db.Exec(ctx, `INSERT INTO connections (person_id, service, state, push, app, pending) VALUES ($5,$1,'pending',$2,$3,$4)
+			ON CONFLICT (person_id, service) DO UPDATE SET state='pending', push=$2, app=$3, pending=$4, tokens='{}', last_error=''`, service, in.Push, in.App, p, l.person); err != nil {
 			return err
 		}
 	default:
@@ -177,10 +183,10 @@ func (l *Library) connectionsChanged() {
 
 // forgetOther drops what was agreed with a different account of the same service.
 func (l *Library) forgetOther(ctx context.Context, service, account string) error {
-	if _, err := l.db.Exec(ctx, `DELETE FROM handoffs WHERE service=$1 AND EXISTS (SELECT 1 FROM connections WHERE service=$1 AND account<>$2)`, service, account); err != nil {
+	if _, err := l.db.Exec(ctx, `DELETE FROM handoffs WHERE person_id=$3 AND service=$1 AND EXISTS (SELECT 1 FROM connections WHERE person_id=$3 AND service=$1 AND account<>$2)`, service, account, l.person); err != nil {
 		return err
 	}
-	_, err := l.db.Exec(ctx, `DELETE FROM sync_state WHERE service=$1 AND EXISTS (SELECT 1 FROM connections WHERE service=$1 AND (account<>$2 OR account=''))`, service, account)
+	_, err := l.db.Exec(ctx, `DELETE FROM sync_state WHERE person_id=$3 AND service=$1 AND EXISTS (SELECT 1 FROM connections WHERE person_id=$3 AND service=$1 AND (account<>$2 OR account=''))`, service, account, l.person)
 	return err
 }
 
@@ -212,8 +218,8 @@ func (l *Library) activate(ctx context.Context, c connection, tokens trackers.To
 	if err := l.forgetOther(ctx, c.Service, name); err != nil {
 		return err
 	}
-	_, err = l.db.Exec(ctx, `UPDATE connections SET state='active', account=$2, tokens=$3, pending='{}', cursor='', next_pull_at=now(), pushed_at=NULL, failures=0, last_error='' WHERE service=$1`,
-		c.Service, name, tokens)
+	_, err = l.db.Exec(ctx, `UPDATE connections SET state='active', account=$2, tokens=$3, pending='{}', cursor='', next_pull_at=now(), pushed_at=NULL, failures=0, last_error='' WHERE person_id=$4 AND service=$1`,
+		c.Service, name, tokens, l.person)
 	l.connectionsChanged()
 	return err
 }
@@ -223,7 +229,7 @@ func (l *Library) account(c connection) *trackers.Account {
 		// A renewed token must be kept even when the request that needed it is cancelled.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		_, err := l.db.Exec(ctx, `UPDATE connections SET tokens=$2 WHERE service=$1`, c.Service, t)
+		_, err := l.db.Exec(ctx, `UPDATE connections SET tokens=$3 WHERE person_id=$1 AND service=$2`, l.person, c.Service, t)
 		return err
 	}}
 }
@@ -231,17 +237,17 @@ func (l *Library) account(c connection) *trackers.Account {
 // SetPush chooses whether changes made here are sent to the service, or offered
 // to the browser extension where the service only takes files.
 func (l *Library) SetPush(ctx context.Context, service string, push bool) error {
-	return l.touchConnection(ctx, `UPDATE connections SET push=$2, pushed_at=NULL WHERE service=$1`, service, push)
+	return l.touchConnection(ctx, `UPDATE connections SET push=$3, pushed_at=NULL WHERE person_id=$1 AND service=$2`, l.person, service, push)
 }
 
 // SyncNow asks for a round of syncing without waiting for the next one.
 func (l *Library) SyncNow(ctx context.Context, service string) error {
-	return l.touchConnection(ctx, `UPDATE connections SET next_pull_at=now(), pushed_at=NULL WHERE service=$1 AND state='active'`, service)
+	return l.touchConnection(ctx, `UPDATE connections SET next_pull_at=now(), pushed_at=NULL WHERE person_id=$1 AND service=$2 AND state='active'`, l.person, service)
 }
 
 // Disconnect forgets an account. The library and the account's own list stay as they are.
 func (l *Library) Disconnect(ctx context.Context, service string) error {
-	return l.touchConnection(ctx, `DELETE FROM connections WHERE service=$1`, service)
+	return l.touchConnection(ctx, `DELETE FROM connections WHERE person_id=$1 AND service=$2`, l.person, service)
 }
 
 func (l *Library) touchConnection(ctx context.Context, sql string, args ...any) error {
@@ -256,20 +262,30 @@ func (l *Library) touchConnection(ctx context.Context, sql string, args ...any) 
 	return nil
 }
 
-// syncLoop keeps the connections going until ctx ends.
+// everyConnection lists the connections of all people.
+func (l *Library) everyConnection(ctx context.Context) ([]connection, error) {
+	rows, err := l.db.Query(ctx, selectConnection+`ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByName[connection])
+}
+
+// syncLoop keeps everyone's connections going until ctx ends.
 func (l *Library) syncLoop(ctx context.Context) {
 	var running sync.WaitGroup
 	defer running.Wait()
 	for ctx.Err() == nil {
-		all, err := l.loadConnections(ctx)
+		all, err := l.everyConnection(ctx)
 		if err != nil && ctx.Err() == nil {
 			slog.Error("could not read the connections", "error", err)
 		}
 		for _, c := range all {
+			key := connectionKey{c.Person, c.Service}
 			l.syncMu.Lock()
-			busy := l.syncing[c.Service]
+			busy := l.syncing[key]
 			if !busy {
-				l.syncing[c.Service] = true
+				l.syncing[key] = true
 			}
 			l.syncMu.Unlock()
 			if busy {
@@ -278,10 +294,10 @@ func (l *Library) syncLoop(ctx context.Context) {
 			running.Go(func() {
 				defer func() {
 					l.syncMu.Lock()
-					delete(l.syncing, c.Service)
+					delete(l.syncing, key)
 					l.syncMu.Unlock()
 				}()
-				if err := l.serveConnection(ctx, c); err != nil && ctx.Err() == nil {
+				if err := l.For(c.Person).serveConnection(ctx, c); err != nil && ctx.Err() == nil {
 					slog.Error("could not keep a connection going", "service", c.Service, "error", err)
 				}
 			})
@@ -315,7 +331,7 @@ func (l *Library) serveConnection(ctx context.Context, c connection) error {
 	pull := c.NextPullAt == nil || !c.NextPullAt.After(now)
 	push := false
 	if c.Push && l.remote.Writer(c.Service) != nil && c.Failures == 0 && (c.PushedAt == nil || now.Sub(*c.PushedAt) >= pushEvery) {
-		if err := l.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE $1::timestamptz IS NULL OR updated_at > $1)`, c.PushedAt).Scan(&push); err != nil {
+		if err := l.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE person_id=$2 AND ($1::timestamptz IS NULL OR updated_at > $1))`, c.PushedAt, l.person).Scan(&push); err != nil {
 			return err
 		}
 	}
@@ -328,7 +344,7 @@ func (l *Library) serveConnection(ctx context.Context, c connection) error {
 func (l *Library) pollLogin(ctx context.Context, c connection) error {
 	tokens, err := l.remote.Poll(ctx, c.Service, c.App, &c.Pending)
 	if errors.Is(err, trackers.ErrPending) {
-		_, err = l.db.Exec(ctx, `UPDATE connections SET pending=$2 WHERE service=$1 AND state='pending' AND pending->>'secret'=$3`, c.Service, c.Pending, c.Pending.Secret)
+		_, err = l.db.Exec(ctx, `UPDATE connections SET pending=$2 WHERE person_id=$4 AND service=$1 AND state='pending' AND pending->>'secret'=$3`, c.Service, c.Pending, c.Pending.Secret, l.person)
 		return err
 	}
 	if err == nil {
@@ -338,7 +354,7 @@ func (l *Library) pollLogin(ctx context.Context, c connection) error {
 		return ctx.Err()
 	}
 	// The code is used up either way, so the person has to start again.
-	_, dberr := l.db.Exec(ctx, `UPDATE connections SET state='expired', pending='{}', last_error=$2 WHERE service=$1`, c.Service, sayWhy(err))
+	_, dberr := l.db.Exec(ctx, `UPDATE connections SET state='expired', pending='{}', last_error=$3 WHERE person_id=$1 AND service=$2`, l.person, c.Service, sayWhy(err))
 	l.connectionsChanged()
 	return dberr
 }
@@ -370,11 +386,11 @@ func (l *Library) syncOnce(ctx context.Context, c connection, pull bool) error {
 	defer l.connectionsChanged()
 	switch {
 	case errors.Is(err, trackers.ErrExpired):
-		_, err = l.db.Exec(ctx, `UPDATE connections SET state='expired', last_error=$2 WHERE service=$1`, c.Service, sayWhy(err))
+		_, err = l.db.Exec(ctx, `UPDATE connections SET state='expired', last_error=$3 WHERE person_id=$1 AND service=$2`, l.person, c.Service, sayWhy(err))
 	case err != nil:
 		slog.Warn("syncing failed", "service", c.Service, "error", err)
 		wait := min(5*time.Minute<<min(c.Failures, 7), 6*time.Hour)
-		_, err = l.db.Exec(ctx, `UPDATE connections SET failures=failures+1, last_error=$2, next_pull_at=$3 WHERE service=$1`, c.Service, sayWhy(err), time.Now().Add(wait))
+		_, err = l.db.Exec(ctx, `UPDATE connections SET failures=failures+1, last_error=$3, next_pull_at=$4 WHERE person_id=$1 AND service=$2`, l.person, c.Service, sayWhy(err), time.Now().Add(wait))
 	default:
 		next := c.NextPullAt
 		if pull {
@@ -382,8 +398,8 @@ func (l *Library) syncOnce(ctx context.Context, c connection, pull bool) error {
 			next = &at
 		}
 		_, err = l.db.Exec(ctx, `UPDATE connections SET failures=0, last_error='', last_sync_at=now(), cursor=$2, received=received+$3, sent=sent+$4, pushed_at=$5,
-			next_pull_at=CASE WHEN next_pull_at IS NOT DISTINCT FROM $7 THEN $6 ELSE next_pull_at END WHERE service=$1`,
-			c.Service, cursor, received, sent, started, next, c.NextPullAt)
+			next_pull_at=CASE WHEN next_pull_at IS NOT DISTINCT FROM $7 THEN $6 ELSE next_pull_at END WHERE person_id=$8 AND service=$1`,
+			c.Service, cursor, received, sent, started, next, c.NextPullAt, l.person)
 	}
 	return err
 }
@@ -423,7 +439,7 @@ func (r syncRow) about(kind string, ids map[string]string) bool {
 // ownKey marks a title that was sent to a service whose own key is not known yet.
 const ownKey = "item:"
 
-// syncBook holds the rows of one service.
+// syncBook holds the rows of one connection.
 type syncBook struct {
 	l       *Library
 	service string
@@ -432,7 +448,7 @@ type syncBook struct {
 }
 
 func (l *Library) openBook(ctx context.Context, service string) (*syncBook, error) {
-	rows, err := l.db.Query(ctx, `SELECT remote_key, item_id::text, local, remote, ids FROM sync_state WHERE service=$1`, service)
+	rows, err := l.db.Query(ctx, `SELECT remote_key, item_id::text, local, remote, ids FROM sync_state WHERE person_id=$1 AND service=$2`, l.person, service)
 	if err != nil {
 		return nil, err
 	}
@@ -458,23 +474,23 @@ func (b *syncBook) note(r syncRow) {
 func (b *syncBook) write(ctx context.Context, r syncRow) error {
 	err := pgx.BeginFunc(ctx, b.l.db, func(tx pgx.Tx) error {
 		if r.ItemID != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM sync_state WHERE service=$1 AND item_id=$2 AND remote_key<>$3 AND starts_with(remote_key, $4)`, b.service, *r.ItemID, r.Key, ownKey); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM sync_state WHERE person_id=$5 AND service=$1 AND item_id=$2 AND remote_key<>$3 AND starts_with(remote_key, $4)`, b.service, *r.ItemID, r.Key, ownKey, b.l.person); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE sync_state SET item_id=NULL WHERE service=$1 AND item_id=$2 AND remote_key<>$3`, b.service, *r.ItemID, r.Key); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE sync_state SET item_id=NULL WHERE person_id=$4 AND service=$1 AND item_id=$2 AND remote_key<>$3`, b.service, *r.ItemID, r.Key, b.l.person); err != nil {
 				return err
 			}
 			// Deleted while the service was being asked: keep the row without an item.
 			var there bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE id=$1)`, *r.ItemID).Scan(&there); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE person_id=$1 AND id=$2)`, b.l.person, *r.ItemID).Scan(&there); err != nil {
 				return err
 			}
 			if !there {
 				r.ItemID = nil
 			}
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO sync_state (service, remote_key, item_id, local, remote, ids) VALUES ($1,$2,$3,$4,$5,$6)
-			ON CONFLICT (service, remote_key) DO UPDATE SET item_id=excluded.item_id, local=excluded.local, remote=excluded.remote, ids=excluded.ids`, b.service, r.Key, r.ItemID, r.Local, r.Remote, r.IDs)
+		_, err := tx.Exec(ctx, `INSERT INTO sync_state (person_id, service, remote_key, item_id, local, remote, ids) VALUES ($7,$1,$2,$3,$4,$5,$6)
+			ON CONFLICT (person_id, service, remote_key) DO UPDATE SET item_id=excluded.item_id, local=excluded.local, remote=excluded.remote, ids=excluded.ids`, b.service, r.Key, r.ItemID, r.Local, r.Remote, r.IDs, b.l.person)
 		return err
 	})
 	if err == nil {

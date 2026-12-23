@@ -7,9 +7,9 @@ import { api, messageOf } from '../api'
 import { useToast } from '../components/toast'
 import { ago, onDate } from '../format'
 import { useAction, useTitle } from '../hooks'
-import type { ImportSummary, SiteRule, Token } from '../types'
+import type { ImportSummary, Person, ServerStatus, SiteRule, Token } from '../types'
 
-export function SettingsPage({ version }: { version: string }) {
+export function SettingsPage({ status }: { status: ServerStatus }) {
   useTitle('Settings')
   const client = useQueryClient()
   useEffect(() => {
@@ -38,8 +38,12 @@ export function SettingsPage({ version }: { version: string }) {
       <TaughtSites />
       <Backup />
       <Password />
+      {status.owner && <People />}
       <section>
         <h2>This device</h2>
+        <p>
+          Signed in as <strong>{status.username}</strong>.
+        </p>
         <button type="button" className="button" onClick={() => signOut.mutate()}>
           Sign out
         </button>
@@ -48,7 +52,7 @@ export function SettingsPage({ version }: { version: string }) {
         <a href="https://www.themoviedb.org">
           <img src="/tmdb.svg" alt="TMDB" width="92" height="12" />
         </a>
-        KeepTrack {version}. Anime details come from <a href="https://anilist.co">AniList</a>, TV details from <a href="https://www.tvmaze.com">TVmaze</a> under CC BY-SA, films from
+        KeepTrack {status.version}. Anime details come from <a href="https://anilist.co">AniList</a>, TV details from <a href="https://www.tvmaze.com">TVmaze</a> under CC BY-SA, films from
         Cinemeta or <a href="https://www.themoviedb.org">TMDB</a>, books from <a href="https://openlibrary.org">Open Library</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
         KeepTrack uses Trakt but is not endorsed or certified by Trakt. It can also stay in step with <a href="https://simkl.com">Simkl</a>.
         KeepTrack is free software under the AGPL-3.0: <a href="https://github.com/4nonX/keeptrack">source code</a>, <a href="/licenses.txt">licenses of the software it contains</a>.
@@ -204,6 +208,80 @@ function Extension() {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** Who can use this server. Only its owner sees this. */
+function People() {
+  const client = useQueryClient()
+  const people = useQuery({ queryKey: ['people'], queryFn: () => api<Person[]>('GET', '/people') })
+  const [leaving, setLeaving] = useState('')
+  const reload = () => void client.invalidateQueries({ queryKey: ['people'] })
+  const add = useAction({ run: (input: { username: string; password: string }) => api('POST', '/people', input), onDone: reload, done: 'Added' })
+  const remove = useAction({
+    run: (id: string) => api('DELETE', `/people/${id}`),
+    onDone: () => {
+      setLeaving('')
+      reload()
+    },
+    done: 'Removed',
+  })
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const data = new FormData(form)
+    add.mutate({ username: String(data.get('username')), password: String(data.get('password')) }, { onSuccess: () => form.reset() })
+  }
+  return (
+    <section aria-label="People">
+      <h2>People</h2>
+      <p>Everyone signs in with a name of their own and has their own library, connected services, browsers and look. Nobody sees another person’s library here.</p>
+      {people.isError && <p className="problem">{messageOf(people.error)}</p>}
+      <ul className="links">
+        {(people.data ?? []).map((p) => (
+          <li key={p.id}>
+            <strong>{p.username}</strong>
+            <span className="muted">{p.owner ? 'you, the owner of this server' : `added ${onDate(p.created_at)}`}</span>
+            {!p.owner && leaving !== p.id && (
+              <button type="button" className="button" aria-label={`Remove ${p.username}`} onClick={() => setLeaving(p.id)}>
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {people.data
+        ?.filter((p) => p.id === leaving)
+        .map((p) => (
+          <div className="notice" key={p.id} role="alert">
+            <p>
+              This deletes the library and the login of <strong>{p.username}</strong> for good. If they want to keep it, they can download a backup in their settings first.
+            </p>
+            <div className="row">
+              <button type="button" className="button button-danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
+                Delete {p.username} and their library
+              </button>
+              <button type="button" className="button" onClick={() => setLeaving('')}>
+                Keep
+              </button>
+            </div>
+          </div>
+        ))}
+      <form className="fields" onSubmit={submit}>
+        <label>
+          Name of the new person
+          <input name="username" autoComplete="off" maxLength={100} required />
+        </label>
+        <label>
+          Their first password
+          <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+        </label>
+        <button type="submit" className="button" disabled={add.isPending}>
+          Add person
+        </button>
+      </form>
+      <p className="muted">Tell them the password. They can change it in their own settings.</p>
     </section>
   )
 }

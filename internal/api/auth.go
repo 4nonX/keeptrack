@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -72,12 +73,12 @@ func sameSetupCode(got, want string) bool {
 }
 
 func (s *Server) hasOwner(ctx context.Context) (exists bool, err error) {
-	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM owner)`).Scan(&exists)
+	err = s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM people)`).Scan(&exists)
 	return exists, err
 }
 
-// SetupCode returns the code that creating the account needs, or nothing when
-// the account exists. Every start of the server makes a new one.
+// SetupCode returns the code that creating the first account needs, or
+// nothing when it exists. Every start of the server makes a new one.
 func (s *Server) SetupCode(ctx context.Context) (string, error) {
 	exists, err := s.hasOwner(ctx)
 	if exists || err != nil {
@@ -96,25 +97,58 @@ func tokenHash(t string) []byte {
 	return h[:]
 }
 
-// SetPassword replaces the owner's password and signs every device out.
-func SetPassword(ctx context.Context, db *pgxpool.Pool, pw string) error {
+func checkNewPassword(pw string) error {
 	if len(pw) < minPassword {
 		return library.InputError(fmt.Sprintf("Use a password with at least %d characters.", minPassword))
 	}
+	return nil
+}
+
+// setPassword replaces a person's password and signs all their devices out.
+func setPassword(ctx context.Context, db *pgxpool.Pool, personID, pw string) error {
+	if err := checkNewPassword(pw); err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE owner SET password_hash=$1`, HashPassword(pw))
-		if err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE people SET password_hash=$2 WHERE id=$1`, personID, HashPassword(pw)); err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return errors.New("there is no account yet, open KeepTrack in a browser to create it")
-		}
-		_, err = tx.Exec(ctx, `DELETE FROM sessions`)
+		_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE person_id=$1`, personID)
 		return err
 	})
 }
 
-// throttle slows password guessing: ten tries per address in five minutes.
+// ResetPassword replaces the password of the person with that user name. The
+// name may be left out while there is only one person. It returns the name.
+func ResetPassword(ctx context.Context, db *pgxpool.Pool, username, pw string) (string, error) {
+	rows, err := db.Query(ctx, `SELECT id::text, username, is_owner FROM people WHERE $1='' OR lower(username)=lower($1) ORDER BY created_at`, strings.TrimSpace(username))
+	if err != nil {
+		return "", err
+	}
+	found, err := pgx.CollectRows(rows, pgx.RowToStructByName[person])
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case len(found) == 0 && username != "":
+		return "", fmt.Errorf("nobody here has the user name %q", username)
+	case len(found) == 0:
+		return "", errors.New("there is no account yet, open KeepTrack in a browser to create it")
+	case len(found) > 1:
+		return "", errors.New("several people use this KeepTrack, so add the user name: reset-password NAME")
+	}
+	return found[0].Username, setPassword(ctx, db, found[0].ID, pw)
+}
+
+// person is somebody with a login and a library on this server.
+type person struct {
+	ID       string `db:"id"`
+	Username string `db:"username"`
+	// Owner may add and remove people.
+	Owner bool `db:"is_owner"`
+}
+
+// throttle slows password guessing: ten tries per key in five minutes.
 type throttle struct {
 	mu    sync.Mutex
 	tries map[string][]time.Time
@@ -148,12 +182,12 @@ func (t *throttle) reset(key string) {
 	delete(t.tries, key)
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, personID string) error {
 	token, hash := newToken()
 	if _, err := s.db.Exec(r.Context(), `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
 		return err
 	}
-	if _, err := s.db.Exec(r.Context(), `INSERT INTO sessions (token_hash, expires_at) VALUES ($1, $2)`, hash, time.Now().Add(sessionLife)); err != nil {
+	if _, err := s.db.Exec(r.Context(), `INSERT INTO sessions (token_hash, person_id, expires_at) VALUES ($1, $2, $3)`, hash, personID, time.Now().Add(sessionLife)); err != nil {
 		return err
 	}
 	http.SetCookie(w, s.cookie(r, token, int(sessionLife.Seconds())))
@@ -170,20 +204,44 @@ func bearer(r *http.Request) string {
 	return t
 }
 
-// signedIn checks the session cookie or an extension token.
-func (s *Server) signedIn(r *http.Request) (bool, error) {
-	var ok bool
-	if t := bearer(r); t != "" {
-		err := s.db.QueryRow(r.Context(), `UPDATE api_tokens SET last_used_at=now() WHERE token_hash=$1 RETURNING true`, tokenHash(t)).Scan(&ok)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
-		return ok, err
-	}
-	c, err := r.Cookie(sessionCookie)
-	if err != nil {
-		return false, nil
-	}
-	err = s.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM sessions WHERE token_hash=$1 AND expires_at > now())`, tokenHash(c.Value)).Scan(&ok)
-	return ok, err
+// loginKey is what login attempts are counted by. The user name is part of it, so
+// that signing in with one's own password doesn't grant more guesses at another's.
+func loginKey(r *http.Request, username string) string {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	return ip + " " + string(tokenHash(strings.ToLower(strings.TrimSpace(username))))
 }
+
+// signedIn returns the person behind the session cookie or extension token, or nil.
+func (s *Server) signedIn(r *http.Request) (*person, error) {
+	sql, token := `SELECT p.id::text, p.username, p.is_owner FROM sessions s JOIN people p ON p.id=s.person_id WHERE s.token_hash=$1 AND s.expires_at > now()`, ""
+	if t := bearer(r); t != "" {
+		sql, token = `UPDATE api_tokens t SET last_used_at=now() FROM people p WHERE t.token_hash=$1 AND p.id=t.person_id RETURNING p.id::text, p.username, p.is_owner`, t
+	} else if c, err := r.Cookie(sessionCookie); err == nil {
+		token = c.Value
+	} else {
+		return nil, nil
+	}
+	p := &person{}
+	err := s.db.QueryRow(r.Context(), sql, tokenHash(token)).Scan(&p.ID, &p.Username, &p.Owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// nobodysHash stands in for the password of a person that doesn't exist.
+var nobodysHash = HashPassword(rand.Text())
+
+type personKey struct{}
+
+// personOf returns who sent a request. For routes that are open to anyone it is nobody.
+func personOf(r *http.Request) person {
+	p, _ := r.Context().Value(personKey{}).(person)
+	return p
+}
+
+// libraryOf returns the library of the person who sent a request.
+func (s *Server) libraryOf(r *http.Request) *library.Library { return s.lib.For(personOf(r).ID) }

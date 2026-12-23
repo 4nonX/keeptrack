@@ -18,7 +18,7 @@ Settings has the download, the steps and the connection code. The quickest way t
 | Ladybird 2026.51 or later (macOS, Linux) | In `about:settings#advanced` turn on "Allow unsigned extensions". Then in `about:extensions`, "Install from file…", pick the .xpi, tick "I trust this extension" and choose "Add". If the file is not listed, rename it to end in `.zip`. |
 | Anything else, such as Chrome or Vanadium on Android | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, and the time if it can see the player, but can't follow a video. |
 
-Every browser gets its own connection code, and all of them share one library.
+Every browser gets its own connection code, and all browsers of a person share one library. If several people use the same browser, it reports to the library whose code was entered last.
 
 ## On a phone
 

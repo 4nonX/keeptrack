@@ -15,6 +15,7 @@ import { LibraryPage } from './pages/library-page'
 import { SettingsPage } from './pages/settings-page'
 import { SignInPage } from './pages/sign-in-page'
 import { SitesPage } from './pages/sites-page'
+import type { ServerStatus } from './types'
 
 export function App() {
   const status = useStatus()
@@ -32,12 +33,12 @@ export function App() {
   if (!status.data.signed_in) return <SignInPage setup={status.data.setup_required} onDone={() => void client.resetQueries()} />
   return (
     <LookProvider>
-      <SignedIn version={status.data.version} />
+      <SignedIn status={status.data} />
     </LookProvider>
   )
 }
 
-function SignedIn({ version }: { version: string }) {
+function SignedIn({ status }: { status: ServerStatus }) {
   useLiveUpdates()
   return (
     <>
@@ -76,7 +77,7 @@ function SignedIn({ version }: { version: string }) {
           <Route path="/connections" element={<ConnectionsPage />} />
           <Route path="/connect/myanimelist" element={<ConnectReturnPage />} />
           <Route path="/customize" element={<CustomizePage />} />
-          <Route path="/settings" element={<SettingsPage version={version} />} />
+          <Route path="/settings" element={<SettingsPage status={status} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

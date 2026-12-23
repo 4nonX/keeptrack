@@ -8,6 +8,7 @@ Fixes go into the newest version, so please update to that one first.
 
 - Creating the first account without the setup code from the server's log
 - Reading or changing a library without being signed in, or with a connection code that was removed
+- Reading or changing the library, connected services or settings of another person on the same server, also as its owner
 - Making the server read addresses on its own network while `KEEPTRACK_ALLOW_PRIVATE_ADDRESSES` is `false`
 - A web page that gets more out of the extension than it should, such as the connection code or other tabs
 - Leaking the access tokens of connected services

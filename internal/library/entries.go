@@ -43,7 +43,7 @@ func rank(status string) int {
 // withMedia looks up the anime that are new here in one go, which spares the
 // background worker hundreds of single requests. What fails is left to it.
 func (l *Library) withMedia(ctx context.Context, entries []trackers.Entry) error {
-	rows, err := l.db.Query(ctx, `SELECT ids->>'mal' FROM items WHERE ids ? 'mal'`)
+	rows, err := l.db.Query(ctx, `SELECT ids->>'mal' FROM items WHERE person_id=$1 AND ids ? 'mal'`, l.person)
 	if err != nil {
 		return err
 	}
@@ -116,13 +116,13 @@ func (l *Library) mergeEntry(ctx context.Context, e trackers.Entry) (id string, 
 			if title == "" {
 				title = e.Media.Title
 			}
-			if err := tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title, original_title, year, cover_source, art_due_at)
-				VALUES ($1, true, $2, $3, $4, $5, CASE WHEN $5='' THEN NULL ELSE now() END) RETURNING id::text`,
-				e.Kind, title, e.Author, e.Year, e.Cover).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title, original_title, year, cover_source, art_due_at)
+				VALUES ($6, $1, true, $2, $3, $4, $5, CASE WHEN $5='' THEN NULL ELSE now() END) RETURNING id::text`,
+				e.Kind, title, e.Author, e.Year, e.Cover, l.person).Scan(&id); err != nil {
 				return err
 			}
 		}
-		it, err := getItem(ctx, tx, id, true)
+		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,7 @@ func (l *Library) mergeEntry(ctx context.Context, e trackers.Entry) (id string, 
 			if err := l.store(ctx, tx, it, *e.Media); err != nil {
 				return err
 			}
-			if it, err = getItem(ctx, tx, id, true); err != nil {
+			if it, err = l.getItem(ctx, tx, id, true); err != nil {
 				return err
 			}
 		}
@@ -201,19 +201,20 @@ func fitsProgress(it *Item, s trackers.State) bool {
 
 // findEntry returns the id of the item that an entry is about, or "".
 func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (string, error) {
+	// Every query gets the person as $1.
 	find := func(sql string, args ...any) (*Item, error) {
 		var id string
-		err := tx.QueryRow(ctx, sql, args...).Scan(&id)
+		err := tx.QueryRow(ctx, sql, append([]any{l.person}, args...)...).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		return getItem(ctx, tx, id, false)
+		return l.getItem(ctx, tx, id, false)
 	}
 	if e.Media != nil {
-		if it, err := find(`SELECT id::text FROM items WHERE provider=$1 AND provider_id=$2`, e.Media.Provider, e.Media.ID); err != nil || it != nil {
+		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3`, e.Media.Provider, e.Media.ID); err != nil || it != nil {
 			return idOf(it), err
 		}
 	}
@@ -222,12 +223,12 @@ func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (s
 		if err != nil {
 			return "", err
 		}
-		if it, err := find(`SELECT id::text FROM items WHERE kind=$1 AND ids @> $2::jsonb ORDER BY created_at LIMIT 1`, e.Kind, string(one)); err != nil || it != nil {
+		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND kind=$2 AND ids @> $3::jsonb ORDER BY created_at LIMIT 1`, e.Kind, string(one)); err != nil || it != nil {
 			return idOf(it), err
 		}
 	}
 	if e.URL != "" {
-		if it, err := find(`SELECT item_id::text FROM links WHERE url_key=$1 LIMIT 1`, detect.URLKey(e.URL)); err != nil || it != nil {
+		if it, err := find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 LIMIT 1`, detect.URLKey(e.URL)); err != nil || it != nil {
 			return idOf(it), err
 		}
 	}
@@ -238,9 +239,9 @@ func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (s
 		sql  string
 		args []any
 	}{
-		{`SELECT id::text FROM items WHERE kind=$1 AND (lower(title)=lower($2) OR ($1<>'book' AND lower(original_title)=lower($2)))
-			AND ($3=0 OR year=0 OR $1='book' OR abs(year-$3)<=1) ORDER BY abs(year-$3), created_at LIMIT 1`, []any{e.Kind, e.Title, e.Year}},
-		{`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=0`, []any{aliasKey(e.Kind, e.Title)}},
+		{`SELECT id::text FROM items WHERE person_id=$1 AND kind=$2 AND (lower(title)=lower($3) OR ($2<>'book' AND lower(original_title)=lower($3)))
+			AND ($4=0 OR year=0 OR $2='book' OR abs(year-$4)<=1) ORDER BY abs(year-$4), created_at LIMIT 1`, []any{e.Kind, e.Title, e.Year}},
+		{`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0`, []any{aliasKey(e.Kind, e.Title)}},
 	} {
 		it, err := find(q.sql, q.args...)
 		if err != nil {

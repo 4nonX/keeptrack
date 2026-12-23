@@ -22,6 +22,7 @@
 - **Looks titles up.** Cover art, descriptions, episode lists and air dates come from AniList, TVmaze, Cinemeta or TMDB, Open Library and YouTube.
 - **Talks to other services.** AniList, MyAnimeList, Trakt and Simkl sync both ways. Letterboxd, Goodreads, StoryGraph and IMDb files can be imported. [More about services](docs/services.md)
 - **Stays in step.** Every device shows changes at once, and Chrome on Android can install KeepTrack as an app.
+- **Works for a household.** Several people can share one server, each with their own login, library, connected services and browsers.
 - **Stays yours.** One small container and a PostgreSQL database on your own server, with a backup of the whole library as one file.
 
 <picture>
@@ -53,13 +54,13 @@ cp .env.example .env      # then set POSTGRES_PASSWORD in .env
 docker compose up -d --build
 ```
 
-If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`. Then open `http://<server>:8080` and create your account. That needs a one-time setup code, so that nobody else who finds the page can do it first. The server writes the code to its log:
+If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`. Then open `http://<server>:8080` and create your account, which owns the server. That needs a one-time setup code, so that nobody else who finds the page can do it first. The server writes the code to its log:
 
 ```sh
 docker compose logs app
 ```
 
-Look for `code=` near the end. Every start makes a new code, so use the newest one. Once the account exists, no code works any more.
+Look for `code=` near the end. Every start makes a new code, so use the newest one. Once that account exists, no code works any more.
 
 [Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`.
 
@@ -85,6 +86,14 @@ Your sites each have their own account, and most offer no way to read it from ou
 
 Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
 
+## Share it with others
+
+The account you create first owns the server. Under Settings, People, the owner adds others with a user name and a first password, and can remove them again, which deletes their library. There is no open sign-up.
+
+Everyone has a library, connected services, browsers, taught sites and a look of their own, and nobody sees those of the others, not even the owner. Whoever runs the server can still read its database, as with any self-hosted app. A look that is kept on one device applies to everyone who uses that browser.
+
+## Find your sites
+
 The Sites page lists every website your titles come from. Each name opens the front page of that site, and the number next to it shows your titles there.
 
 ## Where titles and covers come from
@@ -102,9 +111,9 @@ The server sends these services the titles it looks up, and nothing else. Servic
 
 ## Look after it
 
-- **Back up:** Settings has “Download backup”. The file holds the whole library.
+- **Back up:** Settings has “Download backup”. The file holds the whole library of the person who is signed in, and can also be restored into the library of somebody else.
 - **Update:** replace the files, then run `docker compose up -d --build`. The database is migrated on start.
-- **Forgot the password:** `docker compose exec app /keeptrack reset-password`
+- **Forgot the password:** `docker compose exec app /keeptrack reset-password`. If several people use the server, add the user name at the end.
 - **Logs:** `docker compose logs app`
 
 ## Settings
@@ -119,7 +128,6 @@ The server sends these services the titles it looks up, and nothing else. Servic
 
 ## Good to know
 
-- KeepTrack is made for one person: there is one account per server.
 - Following a video needs the extension. The bookmark saves the page and the episode, but no position while you watch.
 - The extension reads what a page shows. A site with an unusual layout may need to be taught once where its title and episode are.
 

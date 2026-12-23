@@ -15,6 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"keeptrack/internal/covers"
 	"keeptrack/internal/fakes"
 	"keeptrack/internal/fetch"
@@ -35,6 +37,14 @@ type client struct {
 
 func (c *client) do(method, path string, in any) (int, map[string]any) {
 	c.t.Helper()
+	code, answer := c.raw(method, path, in)
+	out := map[string]any{}
+	json.Unmarshal([]byte(answer), &out)
+	return code, out
+}
+
+func (c *client) raw(method, path string, in any) (int, string) {
+	c.t.Helper()
 	var body io.Reader
 	if in != nil {
 		b, _ := json.Marshal(in)
@@ -54,12 +64,20 @@ func (c *client) do(method, path string, in any) (int, map[string]any) {
 		c.t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	out := map[string]any{}
-	json.NewDecoder(resp.Body).Decode(&out)
-	return resp.StatusCode, out
+	answer, err := io.ReadAll(resp.Body)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return resp.StatusCode, string(answer)
 }
 
 func setup(t *testing.T) *client {
+	t.Helper()
+	c, _ := setupWithDB(t)
+	return c
+}
+
+func setupWithDB(t *testing.T) (*client, *pgxpool.Pool) {
 	t.Helper()
 	dsn := os.Getenv("KEEPTRACK_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -98,7 +116,7 @@ func setup(t *testing.T) *client {
 	srv := httptest.NewServer(server.Handler())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
-	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, server: server}
+	return &client{t: t, base: srv.URL, http: &http.Client{Jar: jar, Timeout: 20 * time.Second}, server: server}, db
 }
 
 func TestAccountsAndAccess(t *testing.T) {

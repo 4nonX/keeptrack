@@ -20,7 +20,16 @@ const backupVersion = 1
 // Tables in an order that satisfies their references.
 var backupTables = []string{"items", "episodes", "links", "aliases", "history", "site_rules"}
 
-// Backup is a complete copy of the library. Downloaded artwork is fetched
+// backupOwner is the condition for the rows t of a table that belong to the person $1.
+func backupOwner(table string) string {
+	switch table {
+	case "episodes", "links", "history":
+		return `t.item_id IN (SELECT id FROM items WHERE person_id=$1)`
+	}
+	return `t.person_id=$1`
+}
+
+// Backup is a complete copy of one person's library. Downloaded artwork is fetched
 // again after a restore, so only covers the person chose are included.
 type Backup struct {
 	App        string                     `json:"app"`
@@ -37,16 +46,16 @@ func (l *Library) Export(ctx context.Context) (*Backup, error) {
 	err := pgx.BeginTxFunc(ctx, l.db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		for _, t := range backupTables {
 			var data string
-			if err := tx.QueryRow(ctx, `SELECT coalesce(json_agg(t), '[]')::text FROM `+pgx.Identifier{t}.Sanitize()+` t`).Scan(&data); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT coalesce(json_agg(to_jsonb(t) - 'person_id'), '[]')::text FROM `+pgx.Identifier{t}.Sanitize()+` t WHERE `+backupOwner(t), l.person).Scan(&data); err != nil {
 				return err
 			}
 			b.Tables[t] = json.RawMessage(data)
 		}
 		var err error
-		if b.Look, err = readLook(ctx, tx); err != nil {
+		if b.Look, err = l.readLook(ctx, tx); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT DISTINCT cover FROM items WHERE cover_edited AND cover<>''`)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT cover FROM items WHERE person_id=$1 AND cover_edited AND cover<>''`, l.person)
 		if err != nil {
 			return err
 		}
@@ -98,11 +107,22 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 	defer l.addMu.Unlock()
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
 		// Attachments follow only the items that this restore really adds.
-		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE restored (id uuid PRIMARY KEY) ON COMMIT DROP`); err != nil {
+		if _, err := tx.Exec(ctx, `CREATE TEMP TABLE restored (old_id uuid PRIMARY KEY, id uuid NOT NULL) ON COMMIT DROP`); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `WITH added AS (INSERT INTO items SELECT r.* FROM jsonb_array_elements($1::jsonb) e, jsonb_populate_record(NULL::items, '{"ids": {}}'::jsonb || e) r ON CONFLICT DO NOTHING RETURNING id)
-			INSERT INTO restored SELECT id FROM added`, string(b.Tables["items"]))
+		// Whose items these are is decided here and never by the file. An id that belongs to somebody
+		// else on this server is replaced with one worked out from the person and the old id, so that
+		// restoring the same file twice still adds nothing the second time.
+		tag, err := tx.Exec(ctx, `WITH file AS (
+				SELECT e, (e->>'id')::uuid AS old_id, md5($2::text || (e->>'id'))::uuid AS own_id FROM jsonb_array_elements($1::jsonb) e
+			), named AS (
+				SELECT e, old_id, CASE WHEN EXISTS (SELECT 1 FROM items WHERE id=own_id) OR EXISTS (SELECT 1 FROM items WHERE id=old_id AND person_id<>$2::uuid)
+					THEN own_id ELSE old_id END AS id FROM file
+			), added AS (
+				INSERT INTO items SELECT r.* FROM named n, jsonb_populate_record(NULL::items, '{"ids": {}}'::jsonb || n.e || jsonb_build_object('id', n.id, 'person_id', $2::uuid)) r
+				ON CONFLICT DO NOTHING RETURNING id
+			)
+			INSERT INTO restored SELECT n.old_id, a.id FROM added a JOIN named n USING (id) ON CONFLICT DO NOTHING`, string(b.Tables["items"]), l.person)
 		if err != nil {
 			return InputError("The items in that backup could not be read.")
 		}
@@ -117,11 +137,16 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 				continue
 			}
 			ident := pgx.Identifier{t}.Sanitize()
-			q := `INSERT INTO ` + ident + ` SELECT r.* FROM json_populate_recordset(NULL::` + ident + `, $1::json) r`
+			from, set := `jsonb_array_elements($1::jsonb) e`, `jsonb_build_object('person_id', $2::uuid)`
 			if t != "site_rules" {
-				q += ` WHERE r.item_id IN (SELECT id FROM restored)`
+				from += ` JOIN restored m ON m.old_id = (e->>'item_id')::uuid`
+				set = `jsonb_build_object('person_id', $2::uuid, 'item_id', m.id)`
 			}
-			if _, err := tx.Exec(ctx, q+` ON CONFLICT DO NOTHING`, string(b.Tables[t])); err != nil {
+			if t == "links" {
+				set += ` || jsonb_build_object('id', gen_random_uuid())` // nothing refers to the id of a link
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO `+ident+` SELECT r.* FROM `+from+`, jsonb_populate_record(NULL::`+ident+`, e || `+set+`) r ON CONFLICT DO NOTHING`,
+				string(b.Tables[t]), l.person); err != nil {
 				return InputError("The " + t + " in that backup could not be read.")
 			}
 		}
@@ -132,7 +157,7 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO look (data) VALUES ($1) ON CONFLICT DO NOTHING`, data); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO look (person_id, data) VALUES ($1,$2) ON CONFLICT DO NOTHING`, l.person, data); err != nil {
 				return err
 			}
 		}
@@ -161,7 +186,7 @@ type SiteRule struct {
 
 // SiteRules lists all taught sites.
 func (l *Library) SiteRules(ctx context.Context) ([]SiteRule, error) {
-	rows, err := l.db.Query(ctx, `SELECT site, title_selector, season_selector, episode_selector FROM site_rules ORDER BY site`)
+	rows, err := l.db.Query(ctx, `SELECT site, title_selector, season_selector, episode_selector FROM site_rules WHERE person_id=$1 ORDER BY site`, l.person)
 	if err != nil {
 		return nil, err
 	}
@@ -173,15 +198,15 @@ func (l *Library) SaveSiteRule(ctx context.Context, r SiteRule) error {
 	if r.Site == "" || len(r.Site) > 255 || len(r.TitleSelector)+len(r.SeasonSelector)+len(r.EpisodeSelector) > 6000 {
 		return InputError("That site rule is not valid.")
 	}
-	_, err := l.db.Exec(ctx, `INSERT INTO site_rules (site, title_selector, season_selector, episode_selector) VALUES ($1,$2,$3,$4)
-		ON CONFLICT (site) DO UPDATE SET title_selector=excluded.title_selector, season_selector=excluded.season_selector, episode_selector=excluded.episode_selector, updated_at=now()`,
-		r.Site, r.TitleSelector, r.SeasonSelector, r.EpisodeSelector)
+	_, err := l.db.Exec(ctx, `INSERT INTO site_rules (person_id, site, title_selector, season_selector, episode_selector) VALUES ($5,$1,$2,$3,$4)
+		ON CONFLICT (person_id, site) DO UPDATE SET title_selector=excluded.title_selector, season_selector=excluded.season_selector, episode_selector=excluded.episode_selector, updated_at=now()`,
+		r.Site, r.TitleSelector, r.SeasonSelector, r.EpisodeSelector, l.person)
 	return err
 }
 
 // DeleteSiteRule forgets a taught site.
 func (l *Library) DeleteSiteRule(ctx context.Context, site string) error {
-	tag, err := l.db.Exec(ctx, `DELETE FROM site_rules WHERE site=$1`, site)
+	tag, err := l.db.Exec(ctx, `DELETE FROM site_rules WHERE person_id=$1 AND site=$2`, l.person, site)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}

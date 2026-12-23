@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, fakeUrl, root, server, setupCode, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, port, root, server, setupCode, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 rmSync(shots, { recursive: true, force: true })
@@ -364,6 +364,39 @@ try {
     await popup.getByRole('button', { name: 'Read', exact: true }).waitFor()
     await popup.close()
     await tab.close()
+  })
+
+  await step('a browser that changes hands sends each report only to the person it is from', async () => {
+    const api = async (method, path, body, cookie = '') => {
+      const response = await fetch(`http://127.0.0.1:${port}/api/v1${path}`, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body && JSON.stringify(body) })
+      assert.ok(response.ok, `${method} ${path}: ${response.status}`)
+      return { data: await response.json(), cookie: response.headers.get('set-cookie')?.split(';')[0] }
+    }
+    const stored = (key) => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key)
+    const wakeUp = () => worker.evaluate(() => chrome.alarms.create('sync', { when: Date.now() + 500, periodInMinutes: 1 }))
+    const { cookie: samsCookie } = await api('POST', '/login', { username: 'sam', password: 'correct horse' })
+    const { data: sam } = await api('GET', '/status', undefined, samsCookie)
+    // An extension that was connected before 1.8 doesn't know its person yet.
+    await worker.evaluate(() => chrome.storage.local.remove('person'))
+    await wakeUp()
+    await until('the person behind the code', async () => (await stored('person')) === sam.person)
+
+    await api('POST', '/people', { username: 'alex', password: 'battery staple' }, samsCookie)
+    const { cookie } = await api('POST', '/login', { username: 'alex', password: 'battery staple' })
+    const { data: alex } = await api('GET', '/status', undefined, cookie)
+    const { data: code } = await api('POST', '/tokens', { name: 'the same browser' }, cookie)
+    const report = (person, title) => ({ person, mode: 'save', page: { url: `https://pages.test/${title}`, title } })
+    await worker.evaluate((queue) => chrome.storage.local.set({ queue }), [report(sam.person, 'Left by Sam'), report(alex.person, 'Left by Alex')])
+    const options = await context.newPage()
+    await options.goto(`${extensionUrl}options.html`)
+    await options.getByLabel('Connection code').fill(`${server}/#keeptrack=${code.token}`)
+    await options.getByRole('button', { name: 'Connect' }).click()
+    await until('the new person', async () => (await stored('person')) === alex.person)
+    await options.close()
+    await wakeUp()
+    await until('the reports to be sent', async () => (await stored('queue')).length === 0)
+    assert.deepEqual((await api('GET', '/items', undefined, cookie)).data.map((i) => i.title), ['Left by Alex'])
+    assert.equal((await items()).filter((i) => i.title.startsWith('Left by')).length, 0)
   })
 
   await step('every page renders in both themes and on a phone', async () => {

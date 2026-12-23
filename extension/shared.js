@@ -10,8 +10,8 @@ export class ServerError extends Error {
 }
 
 export async function connection() {
-  const { server, token } = await ext.storage.local.get(['server', 'token'])
-  return server && token ? { server, token } : null
+  const { server, token, person } = await ext.storage.local.get(['server', 'token', 'person'])
+  return server && token ? { server, token, person } : null
 }
 
 export async function request(to, method, path, body) {
@@ -56,7 +56,7 @@ export function parseCode(text) {
 export async function connectTo(to) {
   const status = await request(to, 'GET', '/status')
   if (!status.signed_in) throw new ServerError(401, 'KeepTrack does not know this code. Create a new one.')
-  await ext.storage.local.set(to)
+  await ext.storage.local.set({ ...to, person: status.person })
   await refreshRules()
 }
 
@@ -101,6 +101,12 @@ export async function ruleFor(address) {
 }
 
 export async function refreshRules() {
+  const to = await connection()
+  if (to && !to.person) {
+    // Connected before several people could share a server, so ask whose code this is.
+    const { person } = await request(to, 'GET', '/status')
+    if (person && (await connection())?.token === to.token) await ext.storage.local.set({ person })
+  }
   await ext.storage.local.set({ rules: await api('GET', '/site-rules') })
 }
 

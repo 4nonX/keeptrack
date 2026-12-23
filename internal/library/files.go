@@ -416,13 +416,13 @@ func (l *Library) ExportCSV(ctx context.Context, service string, planned bool) (
 	if planned {
 		status = Planned
 	}
-	where := `WHERE i.kind=$1 AND i.status=$2 ORDER BY i.completed_at, i.created_at`
+	more := `AND i.kind=$1 AND i.status=$2 ORDER BY i.completed_at, i.created_at`
 	args := []any{kind, status}
 	if service == trackers.Goodreads {
 		// Goodreads takes all shelves in one file.
-		where, args = `WHERE i.kind=$1 ORDER BY i.completed_at, i.created_at`, args[:1]
+		more, args = `AND i.kind=$1 ORDER BY i.completed_at, i.created_at`, args[:1]
 	}
-	items, err := queryItems(ctx, l.db, where, args...)
+	items, err := l.queryItems(ctx, l.db, more, args...)
 	if err != nil {
 		return nil, err
 	}

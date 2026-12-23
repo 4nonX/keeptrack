@@ -164,6 +164,19 @@ export interface ServerStatus {
   setup_required: boolean
   signed_in: boolean
   version: string
+  /** Who is signed in. */
+  person?: string
+  username?: string
+  /** True for the person who may add and remove people. */
+  owner?: boolean
+}
+
+/** Somebody with a login and a library on this server. */
+export interface Person {
+  id: string
+  username: string
+  owner: boolean
+  created_at: string
 }
 
 export interface Look {

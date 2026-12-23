@@ -36,7 +36,7 @@ func (l *Library) wakeAll() {
 	}
 }
 
-// Run looks up titles and artwork in the background until ctx ends.
+// Run looks up titles and artwork for everyone in the background until ctx ends.
 func (l *Library) Run(ctx context.Context) {
 	var workers sync.WaitGroup
 	defer workers.Wait()
@@ -79,16 +79,16 @@ func (l *Library) loop(ctx context.Context, name string, next func() (bool, erro
 }
 
 func (l *Library) enrichNext(ctx context.Context, kinds []string) (bool, error) {
-	var id string
-	err := l.db.QueryRow(ctx, `SELECT id::text FROM items WHERE meta_due_at <= now() AND kind = ANY($1)
-		ORDER BY meta_state <> 'pending', meta_attempts, created_at DESC LIMIT 1`, kinds).Scan(&id)
+	var id, person string
+	err := l.db.QueryRow(ctx, `SELECT id::text, person_id::text FROM items WHERE meta_due_at <= now() AND kind = ANY($1)
+		ORDER BY meta_state <> 'pending', meta_attempts, created_at DESC LIMIT 1`, kinds).Scan(&id, &person)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return true, l.enrich(ctx, id)
+	return true, l.For(person).enrich(ctx, id)
 }
 
 // enrich looks one item up and stores the outcome, including failures.
@@ -172,7 +172,7 @@ func (l *Library) Rematch(ctx context.Context, id, provider, providerID string) 
 		return nil, err
 	}
 	// The choice replaces the wrong title and the names learnt from it.
-	if _, err := l.db.Exec(ctx, `UPDATE items SET provider='', provider_id='', ids='{}', title_edited=false WHERE id=$1 AND (provider, provider_id) <> ($2, $3)`, id, provider, providerID); err != nil {
+	if _, err := l.db.Exec(ctx, `UPDATE items SET provider='', provider_id='', ids='{}', title_edited=false WHERE person_id=$4 AND id=$1 AND (provider, provider_id) <> ($2, $3)`, id, provider, providerID, l.person); err != nil {
 		return nil, err
 	}
 	kept, err := l.applyResult(ctx, id, *res)
@@ -187,7 +187,7 @@ func (l *Library) Rematch(ctx context.Context, id, provider, providerID string) 
 // Refresh asks for a new lookup now.
 func (l *Library) Refresh(ctx context.Context, id string) (*Item, error) {
 	tag, err := l.db.Exec(ctx, `UPDATE items SET meta_due_at=now(), meta_attempts=0, meta_error='', meta_state=CASE WHEN provider='' THEN 'pending' ELSE meta_state END,
-		art_attempts=0, art_due_at=CASE WHEN cover_source<>'' OR banner_source<>'' THEN now() END WHERE id=$1`, id)
+		art_attempts=0, art_due_at=CASE WHEN cover_source<>'' OR banner_source<>'' THEN now() END WHERE person_id=$1 AND id=$2`, l.person, id)
 	if err != nil {
 		return nil, err
 	}
@@ -218,12 +218,12 @@ func (l *Library) applyResult(ctx context.Context, id string, r meta.Result) (st
 	defer l.addMu.Unlock()
 	kept := id
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		it, err := getItem(ctx, tx, id, true)
+		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
 		var other string
-		err = tx.QueryRow(ctx, `SELECT id::text FROM items WHERE provider=$1 AND provider_id=$2 AND id<>$3 FOR UPDATE`, r.Provider, r.ID, id).Scan(&other)
+		err = tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3 AND id<>$4 FOR UPDATE`, l.person, r.Provider, r.ID, id).Scan(&other)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -235,7 +235,7 @@ func (l *Library) applyResult(ctx context.Context, id string, r meta.Result) (st
 				return err
 			}
 			kept = other
-			if it, err = getItem(ctx, tx, other, true); err != nil {
+			if it, err = l.getItem(ctx, tx, other, true); err != nil {
 				return err
 			}
 		}
@@ -258,22 +258,22 @@ func (l *Library) upsertResult(ctx context.Context, r meta.Result, fn func(tx pg
 	var id string
 	created := false
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT id::text FROM items WHERE provider=$1 AND provider_id=$2`, r.Provider, r.ID).Scan(&id)
+		err := tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3`, l.person, r.Provider, r.ID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			created = true
-			err = tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title) VALUES ($1, true, $2) RETURNING id::text`, r.Kind, r.Title).Scan(&id)
+			err = tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title) VALUES ($1, $2, true, $3) RETURNING id::text`, l.person, r.Kind, r.Title).Scan(&id)
 		}
 		if err != nil {
 			return err
 		}
-		it, err := getItem(ctx, tx, id, true)
+		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
 		if err := l.store(ctx, tx, it, r); err != nil {
 			return err
 		}
-		if it, err = getItem(ctx, tx, id, true); err != nil {
+		if it, err = l.getItem(ctx, tx, id, true); err != nil {
 			return err
 		}
 		if err := fn(tx, it, created); err != nil {
@@ -306,7 +306,7 @@ func setKind(ctx context.Context, tx pgx.Tx, it *Item, kind string) error {
 		return err
 	case detect.KindTV:
 		// A show covers all of its seasons, so its names count for each of them.
-		if _, err := tx.Exec(ctx, `INSERT INTO aliases (title_key, season, item_id) SELECT DISTINCT title_key, 0, item_id FROM aliases WHERE item_id=$1 AND season>0
+		if _, err := tx.Exec(ctx, `INSERT INTO aliases (person_id, title_key, season, item_id) SELECT DISTINCT person_id, title_key, 0, item_id FROM aliases WHERE item_id=$1 AND season>0
 			ON CONFLICT DO NOTHING`, it.ID); err != nil {
 			return err
 		}
@@ -389,7 +389,7 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 	}
 	if it.Status == Completed && it.ProgressEpisode == 0 && it.Counted() {
 		// Added as finished before anybody knew how long it is.
-		now, err := getItem(ctx, tx, it.ID, true)
+		now, err := l.getItem(ctx, tx, it.ID, true)
 		if err != nil {
 			return err
 		}
@@ -436,7 +436,7 @@ func nextRefresh(r meta.Result, now time.Time) *time.Time {
 
 // merge folds an item into another one and deletes it.
 func (l *Library) merge(ctx context.Context, tx pgx.Tx, from *Item, intoID string) error {
-	into, err := getItem(ctx, tx, intoID, true)
+	into, err := l.getItem(ctx, tx, intoID, true)
 	if err != nil {
 		return err
 	}
@@ -449,7 +449,7 @@ func (l *Library) merge(ctx context.Context, tx pgx.Tx, from *Item, intoID strin
 			ON CONFLICT (item_id, season, episode) DO UPDATE SET finished=history.finished OR excluded.finished, last_at=greatest(history.last_at, excluded.last_at)`,
 		`UPDATE aliases SET item_id=$2 WHERE item_id=$1`,
 		`UPDATE items SET ids=(SELECT ids FROM items WHERE id=$1) || ids WHERE id=$2`,
-		`UPDATE sync_state s SET item_id=$2, local=NULL WHERE item_id=$1 AND NOT EXISTS (SELECT 1 FROM sync_state o WHERE o.service=s.service AND o.item_id=$2)`,
+		`UPDATE sync_state s SET item_id=$2, local=NULL WHERE item_id=$1 AND NOT EXISTS (SELECT 1 FROM sync_state o WHERE o.person_id=s.person_id AND o.service=s.service AND o.item_id=$2)`,
 	} {
 		if _, err := tx.Exec(ctx, q, from.ID, intoID); err != nil {
 			return err
@@ -493,7 +493,7 @@ func (l *Library) Merge(ctx context.Context, fromID, intoID string) (*Item, erro
 	l.addMu.Lock()
 	defer l.addMu.Unlock()
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		from, err := getItem(ctx, tx, fromID, true)
+		from, err := l.getItem(ctx, tx, fromID, true)
 		if err != nil {
 			return err
 		}
@@ -510,11 +510,11 @@ func (l *Library) Merge(ctx context.Context, fromID, intoID string) (*Item, erro
 // ---- artwork ----
 
 func (l *Library) artNext(ctx context.Context) (bool, error) {
-	var id, coverSrc, bannerSrc, referer string
+	var id, person, coverSrc, bannerSrc, referer string
 	var edited bool
-	err := l.db.QueryRow(ctx, `SELECT i.id::text, i.cover_source, i.banner_source, i.cover_edited,
+	err := l.db.QueryRow(ctx, `SELECT i.id::text, i.person_id::text, i.cover_source, i.banner_source, i.cover_edited,
 		coalesce((SELECT url FROM links WHERE item_id=i.id ORDER BY visited_at DESC LIMIT 1), '')
-		FROM items i WHERE i.art_due_at <= now() ORDER BY i.art_attempts, i.created_at DESC LIMIT 1`).Scan(&id, &coverSrc, &bannerSrc, &edited, &referer)
+		FROM items i WHERE i.art_due_at <= now() ORDER BY i.art_attempts, i.created_at DESC LIMIT 1`).Scan(&id, &person, &coverSrc, &bannerSrc, &edited, &referer)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -546,7 +546,7 @@ func (l *Library) artNext(ctx context.Context) (bool, error) {
 		art_due_at=CASE WHEN cover_source<>$3 OR banner_source<>$5 THEN now()
 			WHEN $6 AND art_attempts+1 < $7 THEN now() + interval '1 minute' * (2 ^ art_attempts) END
 		WHERE id=$1`, id, cover, coverSrc, banner, bannerSrc, failed != nil, maxAttempts)
-	l.notify(id)
+	l.For(person).notify(id)
 	return true, err
 }
 
@@ -564,7 +564,7 @@ func (l *Library) SetCover(ctx context.Context, id string, data []byte, ext stri
 	if err != nil {
 		return nil, err
 	}
-	tag, err := l.db.Exec(ctx, `UPDATE items SET cover=$2, cover_edited=true, updated_at=now() WHERE id=$1`, id, name)
+	tag, err := l.db.Exec(ctx, `UPDATE items SET cover=$2, cover_edited=true, updated_at=now() WHERE id=$1 AND person_id=$3`, id, name, l.person)
 	if err != nil {
 		return nil, err
 	}
@@ -577,6 +577,9 @@ func (l *Library) SetCover(ctx context.Context, id string, data []byte, ext stri
 
 // SetCoverURL downloads a cover from an address the person gave.
 func (l *Library) SetCoverURL(ctx context.Context, id, src string) (*Item, error) {
+	if _, err := l.Get(ctx, id); err != nil {
+		return nil, err
+	}
 	data, ext, err := l.web.Image(ctx, src, "")
 	if err != nil {
 		return nil, InputError("Could not use that image: " + err.Error() + ".")
@@ -584,6 +587,15 @@ func (l *Library) SetCoverURL(ctx context.Context, id, src string) (*Item, error
 	return l.SetCover(ctx, id, data, ext)
 }
 
+// HasArtwork reports whether an image belongs to one of the person's items.
+func (l *Library) HasArtwork(ctx context.Context, name string) (bool, error) {
+	var has bool
+	err := l.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM items WHERE person_id=$1 AND cover=$2 AND cover<>'')
+		OR EXISTS (SELECT 1 FROM items WHERE person_id=$1 AND banner=$2 AND banner<>'')`, l.person, name).Scan(&has)
+	return has, err
+}
+
+// pruneCovers deletes the images that nobody's items use.
 func (l *Library) pruneCovers(ctx context.Context) error {
 	rows, err := l.db.Query(ctx, `SELECT cover FROM items WHERE cover<>'' UNION SELECT banner FROM items WHERE banner<>''`)
 	if err != nil {

@@ -31,7 +31,7 @@ func setup(t *testing.T) (*Library, *fakes.Services) {
 		t.Fatal(err)
 	}
 	t.Cleanup(db.Close)
-	if _, err := db.Exec(ctx, `TRUNCATE items, site_rules, look, connections CASCADE`); err != nil {
+	if _, err := db.Exec(ctx, `TRUNCATE people CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	art, err := covers.Open(t.TempDir())
@@ -44,12 +44,23 @@ func setup(t *testing.T) (*Library, *fakes.Services) {
 	m.Hurry()
 	services := trackers.New(f.Trackers(), m)
 	services.Hurry()
-	return New(db, m, fetch.New(true), art, services, func(string) {}), f
+	return newcomer(t, New(db, m, fetch.New(true), art, services, func(string, string) {}), "sam"), f
 }
 
-// settle runs all due background work.
+// newcomer adds a person and returns their library.
+func newcomer(t *testing.T, l *Library, name string) *Library {
+	t.Helper()
+	var id string
+	if err := l.db.QueryRow(context.Background(), `INSERT INTO people (username, password_hash) VALUES ($1, '') RETURNING id::text`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return l.For(id)
+}
+
+// settle runs all due background work, for everyone, as the server does.
 func settle(t *testing.T, l *Library) {
 	t.Helper()
+	l = l.For("")
 	ctx := context.Background()
 	for range 100 {
 		busy := false

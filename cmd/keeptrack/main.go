@@ -41,7 +41,7 @@ func main() {
 	case "serve":
 		err = serve(ctx)
 	case "reset-password":
-		err = resetPassword(ctx)
+		err = resetPassword(ctx, strings.Join(os.Args[2:], " "))
 	case "healthcheck":
 		err = healthcheck(ctx)
 	case "version":
@@ -141,7 +141,7 @@ func serve(ctx context.Context) error {
 	return err
 }
 
-func resetPassword(ctx context.Context) error {
+func resetPassword(ctx context.Context, username string) error {
 	fmt.Print("New password: ")
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil && line == "" {
@@ -152,10 +152,11 @@ func resetPassword(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	if err := api.SetPassword(ctx, db, strings.TrimRight(line, "\r\n")); err != nil {
+	name, err := api.ResetPassword(ctx, db, username, strings.TrimRight(line, "\r\n"))
+	if err != nil {
 		return err
 	}
-	fmt.Println("The password is changed. Every browser has to sign in again.")
+	fmt.Printf("The password of %s is changed. They have to sign in again in every browser.\n", name)
 	return nil
 }
 

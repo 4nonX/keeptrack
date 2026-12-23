@@ -22,8 +22,8 @@ type Site struct {
 // The front page is that of the latest page, as a site may live on a subdomain.
 func (l *Library) Sites(ctx context.Context) ([]Site, error) {
 	rows, err := l.db.Query(ctx, `
-		SELECT site, (array_agg(url ORDER BY visited_at DESC, id))[1] AS url, count(*)::int AS titles, max(visited_at) AS visited_at
-		FROM links WHERE site <> '' GROUP BY site ORDER BY max(visited_at) DESC, site`)
+		SELECT l.site, (array_agg(l.url ORDER BY l.visited_at DESC, l.id))[1] AS url, count(*)::int AS titles, max(l.visited_at) AS visited_at
+		FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.site <> '' GROUP BY l.site ORDER BY max(l.visited_at) DESC, l.site`, l.person)
 	if err != nil {
 		return nil, err
 	}

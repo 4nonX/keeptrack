@@ -74,11 +74,11 @@ func handoffState(service string, it *Item) string {
 
 // waiting returns the items of a list that the site has not been given, or does not show, in their present state.
 func (l *Library) waiting(ctx context.Context, list handoffList) ([]*Item, error) {
-	items, err := queryItems(ctx, l.db, `WHERE i.kind=$1 ORDER BY i.completed_at, i.created_at, i.id`, list.kind)
+	items, err := l.queryItems(ctx, l.db, `AND i.kind=$1 ORDER BY i.completed_at, i.created_at, i.id`, list.kind)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := l.db.Query(ctx, `SELECT item_id::text, state FROM handoffs WHERE service=$1 AND list=$2`, list.service, list.name)
+	rows, err := l.db.Query(ctx, `SELECT item_id::text, state FROM handoffs WHERE person_id=$1 AND service=$2 AND list=$3`, l.person, list.service, list.name)
 	if err != nil {
 		return nil, err
 	}
@@ -112,8 +112,8 @@ func (l *Library) handoff(ctx context.Context, list handoffList) (Handoff, []*It
 		return h, nil, err
 	}
 	h.Titles = len(items)
-	err = l.db.QueryRow(ctx, `SELECT count(*), max(sent_at) FROM handoffs WHERE service=$1 AND list=$2
-		AND sent_at = (SELECT max(sent_at) FROM handoffs WHERE service=$1 AND list=$2)`, list.service, list.name).Scan(&h.LastSent, &h.LastAt)
+	err = l.db.QueryRow(ctx, `SELECT count(*), max(sent_at) FROM handoffs WHERE person_id=$1 AND service=$2 AND list=$3
+		AND sent_at = (SELECT max(sent_at) FROM handoffs WHERE person_id=$1 AND service=$2 AND list=$3)`, l.person, list.service, list.name).Scan(&h.LastSent, &h.LastAt)
 	return h, items, err
 }
 
@@ -196,13 +196,13 @@ func (l *Library) HandedOver(ctx context.Context, service, name string, entries 
 	}
 	err = pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
 		// Compared as text, so that a made-up id matches nothing instead of failing.
-		tag, err := tx.Exec(ctx, `INSERT INTO handoffs (service, list, item_id, state, sent_at)
-			SELECT $1, $2, i.id, e.state, now() FROM unnest($3::text[], $4::text[]) AS e(id, state) JOIN items i ON i.id::text = e.id
-			ON CONFLICT (service, list, item_id) DO UPDATE SET state=excluded.state, sent_at=excluded.sent_at`, service, list.name, ids, states)
+		tag, err := tx.Exec(ctx, `INSERT INTO handoffs (person_id, service, list, item_id, state, sent_at)
+			SELECT i.person_id, $1, $2, i.id, e.state, now() FROM unnest($3::text[], $4::text[]) AS e(id, state) JOIN items i ON i.id::text = e.id AND i.person_id = $5
+			ON CONFLICT (person_id, service, list, item_id) DO UPDATE SET state=excluded.state, sent_at=excluded.sent_at`, service, list.name, ids, states, l.person)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE connections SET sent=sent+$2 WHERE service=$1`, service, tag.RowsAffected())
+		_, err = tx.Exec(ctx, `UPDATE connections SET sent=sent+$3 WHERE person_id=$1 AND service=$2`, l.person, service, tag.RowsAffected())
 		return err
 	})
 	if err == nil {
@@ -218,11 +218,11 @@ func (l *Library) OfferAgain(ctx context.Context, service, name string) error {
 		return err
 	}
 	err = pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `DELETE FROM handoffs WHERE service=$1 AND list=$2 AND sent_at = (SELECT max(sent_at) FROM handoffs WHERE service=$1 AND list=$2)`, service, list.name)
+		tag, err := tx.Exec(ctx, `DELETE FROM handoffs WHERE person_id=$1 AND service=$2 AND list=$3 AND sent_at = (SELECT max(sent_at) FROM handoffs WHERE person_id=$1 AND service=$2 AND list=$3)`, l.person, service, list.name)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE connections SET sent=greatest(0, sent-$2) WHERE service=$1`, service, tag.RowsAffected())
+		_, err = tx.Exec(ctx, `UPDATE connections SET sent=greatest(0, sent-$3) WHERE person_id=$1 AND service=$2`, l.person, service, tag.RowsAffected())
 		return err
 	})
 	if err == nil {

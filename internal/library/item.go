@@ -4,7 +4,9 @@ package library
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -136,8 +138,11 @@ type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-func queryItems(ctx context.Context, q querier, where string, args ...any) ([]*Item, error) {
-	rows, err := q.Query(ctx, selectItem+where, args...)
+// queryItems returns the person's items. more continues the condition and may set
+// an order; its arguments count from $1.
+func (l *Library) queryItems(ctx context.Context, q querier, more string, args ...any) ([]*Item, error) {
+	mine := fmt.Sprintf(`WHERE i.person_id = $%d `, len(args)+1)
+	rows, err := q.Query(ctx, selectItem+mine+more, append(slices.Clone(args), l.person)...)
 	if err != nil {
 		return nil, err
 	}
@@ -200,8 +205,17 @@ type Detail struct {
 	SimklURL string         `json:"simkl_url"`
 }
 
-// Library is the application's core. Its methods are safe for concurrent use.
+// Library is one person's library. Its methods are safe for concurrent use, and
+// reach only what belongs to that person. The one that New returns belongs to
+// nobody: it does the background work for everyone and hands out the others.
 type Library struct {
+	*shared
+	// person is the id of the person whose library this is. Without it, every query fails.
+	person string
+}
+
+// shared is what all libraries on a server have in common.
+type shared struct {
 	db     *pgxpool.Pool
 	meta   *meta.Service
 	web    *fetch.Client
@@ -209,17 +223,18 @@ type Library struct {
 	remote *trackers.Set
 	// syncing holds the connections that are being worked on right now.
 	syncMu  sync.Mutex
-	syncing map[string]bool
-	// notify tells connected devices that an item changed.
-	notify func(itemID string)
+	syncing map[connectionKey]bool
+	// announce tells a person's connected devices that an item changed.
+	announce func(person, itemID string)
 	// addMu keeps two captures of a new title from creating it twice.
 	addMu sync.Mutex
 	wake  map[string]chan struct{}
 }
 
-// New returns a Library. notify may be called from any goroutine.
-func New(db *pgxpool.Pool, m *meta.Service, web *fetch.Client, c *covers.Store, t *trackers.Set, notify func(string)) *Library {
-	l := &Library{db: db, meta: m, web: web, covers: c, remote: t, syncing: map[string]bool{}, notify: notify, wake: map[string]chan struct{}{}}
+// New returns the Library that Run and For are called on. announce gets the id of
+// the person and of the item, and may be called from any goroutine.
+func New(db *pgxpool.Pool, m *meta.Service, web *fetch.Client, c *covers.Store, t *trackers.Set, announce func(person, itemID string)) *Library {
+	l := &Library{shared: &shared{db: db, meta: m, web: web, covers: c, remote: t, syncing: map[connectionKey]bool{}, announce: announce, wake: map[string]chan struct{}{}}}
 	for name := range workerKinds {
 		l.wake[name] = make(chan struct{}, 1)
 	}
@@ -228,22 +243,27 @@ func New(db *pgxpool.Pool, m *meta.Service, web *fetch.Client, c *covers.Store, 
 	return l
 }
 
+// For returns the library of one person.
+func (l *Library) For(person string) *Library { return &Library{shared: l.shared, person: person} }
+
+func (l *Library) notify(itemID string) { l.announce(l.person, itemID) }
+
 // List returns every item, most recently touched first.
 func (l *Library) List(ctx context.Context) ([]*Item, error) {
-	return queryItems(ctx, l.db, `ORDER BY coalesce(i.last_watched_at, i.created_at) DESC, i.id`)
+	return l.queryItems(ctx, l.db, `ORDER BY coalesce(i.last_watched_at, i.created_at) DESC, i.id`)
 }
 
 // Get returns one item.
 func (l *Library) Get(ctx context.Context, id string) (*Item, error) {
-	return getItem(ctx, l.db, id, false)
+	return l.getItem(ctx, l.db, id, false)
 }
 
-func getItem(ctx context.Context, q querier, id string, lock bool) (*Item, error) {
-	where := `WHERE i.id = $1`
+func (l *Library) getItem(ctx context.Context, q querier, id string, lock bool) (*Item, error) {
+	more := `AND i.id = $1`
 	if lock {
-		where += ` FOR UPDATE OF i`
+		more += ` FOR UPDATE OF i`
 	}
-	items, err := queryItems(ctx, q, where, id)
+	items, err := l.queryItems(ctx, q, more, id)
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +309,7 @@ func (l *Library) Detail(ctx context.Context, id string) (*Detail, error) {
 // It is empty for items that are not in step with Simkl.
 func (l *Library) simklURL(ctx context.Context, id string) (string, error) {
 	var key, kind string
-	err := l.db.QueryRow(ctx, `SELECT remote_key, coalesce(ids->>'kind', '') FROM sync_state WHERE service = $1 AND item_id = $2`, trackers.Simkl, id).Scan(&key, &kind)
+	err := l.db.QueryRow(ctx, `SELECT remote_key, coalesce(ids->>'kind', '') FROM sync_state WHERE person_id = $1 AND service = $2 AND item_id = $3`, l.person, trackers.Simkl, id).Scan(&key, &kind)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && strings.HasPrefix(key, ownKey) {
 		return "", nil
 	}
@@ -411,7 +431,7 @@ func cleanTags(in []string) []string {
 func (l *Library) change(ctx context.Context, id string, fn func(pgx.Tx, *Item) error) (*Item, error) {
 	var out *Item
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		it, err := getItem(ctx, tx, id, true)
+		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
@@ -421,7 +441,7 @@ func (l *Library) change(ctx context.Context, id string, fn func(pgx.Tx, *Item) 
 		if err := save(ctx, tx, it); err != nil {
 			return err
 		}
-		out, err = getItem(ctx, tx, id, false)
+		out, err = l.getItem(ctx, tx, id, false)
 		return err
 	})
 	if err != nil {
@@ -600,7 +620,7 @@ func (l *Library) Advance(ctx context.Context, id string, delta int) (*Item, err
 
 // Delete removes an item and everything attached to it.
 func (l *Library) Delete(ctx context.Context, id string) error {
-	tag, err := l.db.Exec(ctx, `DELETE FROM items WHERE id=$1`, id)
+	tag, err := l.db.Exec(ctx, `DELETE FROM items WHERE person_id=$1 AND id=$2`, l.person, id)
 	if err != nil {
 		return err
 	}
@@ -632,7 +652,7 @@ func (l *Library) AddLink(ctx context.Context, id, raw string) error {
 
 // DeleteLink removes a page from an item.
 func (l *Library) DeleteLink(ctx context.Context, id, linkID string) error {
-	tag, err := l.db.Exec(ctx, `DELETE FROM links WHERE item_id=$1 AND id=$2`, id, linkID)
+	tag, err := l.db.Exec(ctx, `DELETE FROM links WHERE item_id=(SELECT id FROM items WHERE person_id=$1 AND id=$2) AND id=$3`, l.person, id, linkID)
 	if err != nil {
 		return err
 	}

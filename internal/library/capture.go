@@ -76,14 +76,14 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 	named := d.Title != "" && detect.NormTitle(d.Title) != "" && d.Title != d.Site
 	if ids, _ := detect.TitlePage(rawURL); len(ids) > 0 {
 		for name, value := range ids {
-			id, err := find(`SELECT id::text FROM items WHERE ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY created_at LIMIT 1`, name, value, d.Kind)
+			id, err := find(`SELECT id::text FROM items WHERE person_id=$4 AND ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY created_at LIMIT 1`, name, value, d.Kind, l.person)
 			if err != nil || id != "" {
 				return id, err
 			}
 		}
 	}
 	if named && d.Kind == detect.KindBook {
-		id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=0`, aliasKey(d.Kind, d.Title))
+		id, err := find(`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0`, l.person, aliasKey(d.Kind, d.Title))
 		if err != nil || id != "" {
 			return id, err
 		}
@@ -92,16 +92,16 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 		key := detect.NormTitle(d.Title)
 		if d.Season > 1 {
 			// A show keeps all seasons in one item; an anime season is an item of its own.
-			id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=$2`, key, d.Season)
+			id, err := find(`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=$3`, l.person, key, d.Season)
 			if err != nil || id != "" {
 				return id, err
 			}
-			id, err = find(`SELECT a.item_id::text FROM aliases a JOIN items i ON i.id=a.item_id WHERE a.title_key=$1 AND a.season=0 AND i.kind='tv'`, key)
+			id, err = find(`SELECT a.item_id::text FROM aliases a JOIN items i ON i.id=a.item_id WHERE a.person_id=$1 AND a.title_key=$2 AND a.season=0 AND i.kind='tv'`, l.person, key)
 			if err != nil || id != "" {
 				return id, err
 			}
 		} else {
-			id, err := find(`SELECT item_id::text FROM aliases WHERE title_key=$1 AND season=0`, key)
+			id, err := find(`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0`, l.person, key)
 			if err != nil || id != "" {
 				return id, err
 			}
@@ -110,7 +110,7 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 			return "", nil
 		}
 	}
-	return find(`SELECT item_id::text FROM links WHERE url_key=$1 ORDER BY visited_at DESC LIMIT 1`, detect.URLKey(rawURL))
+	return find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 ORDER BY l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL))
 }
 
 // ErrNotTracked means that an automatic report matched nothing and may not create an item.
@@ -168,12 +168,12 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 			if c.Mode == ModeAuto && (!c.Create || d.Title == "" || d.Title == d.Site) {
 				return ErrNotTracked
 			}
-			if id, err = create(ctx, tx, c.Page.URL, d); err != nil {
+			if id, err = l.create(ctx, tx, c.Page.URL, d); err != nil {
 				return err
 			}
 			created = true
 		}
-		it, err := getItem(ctx, tx, id, true)
+		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
 		}
@@ -204,7 +204,7 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	return it, created, nil
 }
 
-func create(ctx context.Context, tx pgx.Tx, page string, d detect.Detection) (string, error) {
+func (l *Library) create(ctx context.Context, tx pgx.Tx, page string, d detect.Detection) (string, error) {
 	title := d.Title
 	if title == "" {
 		title = d.Site
@@ -214,9 +214,9 @@ func create(ctx context.Context, tx pgx.Tx, page string, d detect.Detection) (st
 		ids = map[string]string{}
 	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO items (kind, kind_sure, title, description, cover_source, art_due_at, season_hint, ids)
-		VALUES ($1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6, $7) RETURNING id::text`,
-		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season, ids).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title, description, cover_source, art_due_at, season_hint, ids)
+		VALUES ($8,$1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6, $7) RETURNING id::text`,
+		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season, ids, l.person).Scan(&id)
 	return id, err
 }
 
@@ -250,7 +250,7 @@ func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int
 	if season <= 1 || (it.Kind == detect.KindTV && it.KindSure) {
 		season = 0
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO aliases (title_key, season, item_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, key, season, it.ID)
+	_, err := tx.Exec(ctx, `INSERT INTO aliases (person_id, title_key, season, item_id) SELECT person_id, $1, $2, id FROM items WHERE id=$3 ON CONFLICT DO NOTHING`, key, season, it.ID)
 	return err
 }
 

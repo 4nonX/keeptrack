@@ -34,7 +34,7 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
       <h1>{setup ? 'Create your account' : 'Sign in to KeepTrack'}</h1>
       {setup && (
         <p className="muted">
-          This account owns the library on this server. There is only one. To show that the server is yours, enter the setup code from its log: <code>docker compose logs app</code>
+          This account owns the server. You can add more people later, each with a library of their own. To show that the server is yours, enter the setup code from its log: <code>docker compose logs app</code>
         </p>
       )}
       <form onSubmit={(event) => void submit(event)}>

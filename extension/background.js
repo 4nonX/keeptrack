@@ -1,4 +1,4 @@
-import { api, belongsTo, connection, connectTo, ext, originPattern, followed, refreshRules, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, connectTo, ext, originPattern, followed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
@@ -61,26 +61,34 @@ function withQueue(change) {
 const isOffline = (error) => error instanceof ServerError && (error.status === 0 || error.status === 401 || error.status >= 500)
 
 async function send(report) {
+  const to = await connection()
   try {
     return await api('POST', '/capture', report)
   } catch (error) {
     if (!isOffline(error)) throw error
     // The latest position per page is all that matters.
-    await withQueue((queue) => [...queue.filter((r) => r.page.url !== report.page.url), report].slice(-200))
+    await withQueue((queue) => [...queue.filter((r) => r.page.url !== report.page.url), { ...report, person: to?.person }].slice(-200))
     throw error
   }
 }
 
 async function flush() {
-  if (!(await connection())) return
   await withQueue(async (queue) => {
     const left = [...queue]
     while (left.length > 0) {
+      const to = await connection()
+      if (!to) break
+      const { person, ...report } = left[0]
+      if (person && to.person && person !== to.person) {
+        // This browser was handed to somebody else, whose library is not the place for it.
+        left.shift()
+        continue
+      }
       try {
-        await api('POST', '/capture', left[0])
+        await request(to, 'POST', '/capture', report)
       } catch (error) {
         if (isOffline(error)) break
-        console.warn('KeepTrack: a saved report was refused', left[0].page.url, error)
+        console.warn('KeepTrack: a saved report was refused', report.page.url, error)
       }
       left.shift()
     }

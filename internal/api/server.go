@@ -27,20 +27,24 @@ import (
 	"keeptrack/internal/trackers"
 )
 
-// Broker passes change notices to connected devices.
+// Broker passes change notices to the connected devices of a person.
 type Broker struct {
-	mu   sync.Mutex
-	subs map[chan string]struct{}
+	mu sync.Mutex
+	// subs holds the person of each device.
+	subs map[chan string]string
 }
 
 // NewBroker returns an empty Broker.
-func NewBroker() *Broker { return &Broker{subs: map[chan string]struct{}{}} }
+func NewBroker() *Broker { return &Broker{subs: map[chan string]string{}} }
 
-// Publish announces that an item changed. A slow device gets an empty id, meaning "reload everything".
-func (b *Broker) Publish(id string) {
+// Publish announces that a person's item changed. A slow device gets an empty id, meaning "reload everything".
+func (b *Broker) Publish(person, id string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	for c := range b.subs {
+	for c, who := range b.subs {
+		if who != person {
+			continue
+		}
 		select {
 		case c <- id:
 		default:
@@ -56,10 +60,10 @@ func (b *Broker) Publish(id string) {
 	}
 }
 
-func (b *Broker) subscribe() (chan string, func()) {
+func (b *Broker) subscribe(person string) (chan string, func()) {
 	c := make(chan string, 32)
 	b.mu.Lock()
-	b.subs[c] = struct{}{}
+	b.subs[c] = person
 	b.mu.Unlock()
 	return c, func() {
 		b.mu.Lock()
@@ -103,6 +107,7 @@ const (
 	open    access = iota // anyone
 	member                // a signed-in browser or the extension
 	session               // a signed-in browser only
+	owner                 // a browser where the owner of the server is signed in
 )
 
 // Handler returns the complete HTTP handler.
@@ -121,19 +126,24 @@ func (s *Server) Handler() http.Handler {
 				}
 			}
 			if need != open {
-				ok, err := s.signedIn(r)
+				p, err := s.signedIn(r)
 				if err != nil {
 					s.fail(w, r, err)
 					return
 				}
-				if !ok {
+				if p == nil {
 					writeError(w, http.StatusUnauthorized, "Sign in first.")
 					return
 				}
-				if need == session && bearer(r) != "" {
+				if need != member && bearer(r) != "" {
 					writeError(w, http.StatusForbidden, "Do this in the web app.")
 					return
 				}
+				if need == owner && !p.Owner {
+					writeError(w, http.StatusForbidden, "Only the owner of this server can do that.")
+					return
+				}
+				r = r.WithContext(context.WithValue(r.Context(), personKey{}, *p))
 			}
 			out, err := h(w, r)
 			if err != nil {
@@ -188,13 +198,16 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		in, err := s.signedIn(r)
-		return m{"setup_required": !exists, "signed_in": in, "version": s.version}, err
+		p, err := s.signedIn(r)
+		if err != nil {
+			return nil, err
+		}
+		out := m{"setup_required": !exists, "signed_in": p != nil, "version": s.version}
+		if p != nil {
+			out["person"], out["username"], out["owner"] = p.ID, p.Username, p.Owner
+		}
+		return out, nil
 	})
-	type credentials struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
 	route("POST /setup", open, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		c, err := body[struct {
 			credentials
@@ -203,12 +216,8 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		c.Username = strings.TrimSpace(c.Username)
-		if c.Username == "" {
-			return nil, library.InputError("Choose a user name.")
-		}
-		if len(c.Password) < minPassword {
-			return nil, library.InputError(fmt.Sprintf("Use a password with at least %d characters.", minPassword))
+		if err := c.check(); err != nil {
+			return nil, err
 		}
 		exists, err := s.hasOwner(r.Context())
 		if err != nil {
@@ -225,36 +234,40 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if !sameSetupCode(c.Code, s.setupCode) {
 			return nil, library.InputError("This setup code is wrong. Use the newest one in the server's log.")
 		}
-		tag, err := s.db.Exec(r.Context(), `INSERT INTO owner (username, password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING`, c.Username, HashPassword(c.Password))
+		// The first person owns the server. There is only ever one owner, so of two requests at once one fails.
+		var id string
+		err = s.db.QueryRow(r.Context(), `INSERT INTO people (username, password_hash, is_owner) SELECT $1, $2, true WHERE NOT EXISTS (SELECT 1 FROM people)
+			ON CONFLICT DO NOTHING RETURNING id::text`, c.Username, HashPassword(c.Password)).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, errHasOwner
+		}
 		if err != nil {
 			return nil, err
 		}
-		if tag.RowsAffected() == 0 {
-			return nil, errHasOwner
-		}
-		return done, s.startSession(w, r)
+		return done, s.startSession(w, r, id)
 	})
 	route("POST /login", open, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		c, err := body[credentials](w, r)
 		if err != nil {
 			return nil, err
 		}
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if !s.logins.allow(ip) {
+		key := loginKey(r, c.Username)
+		if !s.logins.allow(key) {
 			writeError(w, http.StatusTooManyRequests, "Too many attempts. Wait five minutes and try again.")
 			return nil, nil
 		}
-		var name, hash string
-		err = s.db.QueryRow(r.Context(), `SELECT username, password_hash FROM owner`).Scan(&name, &hash)
+		// Without such a person a password is checked all the same, so that the time doesn't tell which names exist.
+		id, hash := "", nobodysHash
+		err = s.db.QueryRow(r.Context(), `SELECT id::text, password_hash FROM people WHERE lower(username)=lower($1)`, strings.TrimSpace(c.Username)).Scan(&id, &hash)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		if !checkPassword(hash, c.Password) || !strings.EqualFold(strings.TrimSpace(c.Username), name) {
+		if !checkPassword(hash, c.Password) || id == "" {
 			writeError(w, http.StatusUnauthorized, "That user name and password don't match.")
 			return nil, nil
 		}
-		s.logins.reset(ip)
-		return done, s.startSession(w, r)
+		s.logins.reset(key)
+		return done, s.startSession(w, r, id)
 	})
 	route("POST /logout", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
@@ -274,21 +287,66 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, err
 		}
 		var hash string
-		if err := s.db.QueryRow(r.Context(), `SELECT password_hash FROM owner`).Scan(&hash); err != nil {
+		me := personOf(r).ID
+		if err := s.db.QueryRow(r.Context(), `SELECT password_hash FROM people WHERE id=$1`, me).Scan(&hash); err != nil {
 			return nil, err
 		}
 		if !checkPassword(hash, in.Current) {
 			return nil, library.InputError("The current password is not right.")
 		}
-		if err := SetPassword(r.Context(), s.db, in.New); err != nil {
+		if err := setPassword(r.Context(), s.db, me, in.New); err != nil {
 			return nil, err
 		}
-		return done, s.startSession(w, r)
+		return done, s.startSession(w, r, me)
+	})
+
+	// People. Only the owner of the server adds and removes them.
+	type entry struct {
+		ID        string    `json:"id" db:"id"`
+		Username  string    `json:"username" db:"username"`
+		Owner     bool      `json:"owner" db:"is_owner"`
+		CreatedAt time.Time `json:"created_at" db:"created_at"`
+	}
+	route("GET /people", owner, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		rows, err := s.db.Query(r.Context(), `SELECT id::text, username, is_owner, created_at FROM people ORDER BY created_at, id`)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowToStructByName[entry])
+	})
+	route("POST /people", owner, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		c, err := body[credentials](w, r)
+		if err != nil {
+			return nil, err
+		}
+		if err := c.check(); err != nil {
+			return nil, err
+		}
+		tag, err := s.db.Exec(r.Context(), `INSERT INTO people (username, password_hash) VALUES ($1,$2) ON CONFLICT DO NOTHING`, c.Username, HashPassword(c.Password))
+		if err == nil && tag.RowsAffected() == 0 {
+			err = library.InputError("Somebody here already has that user name.")
+		}
+		return done, err
+	})
+	route("DELETE /people/{id}", owner, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		if id == personOf(r).ID {
+			return nil, library.InputError("The owner of the server can't be removed.")
+		}
+		// The library, connections, sessions and browsers of that person go with them.
+		tag, err := s.db.Exec(r.Context(), `DELETE FROM people WHERE id=$1 AND NOT is_owner`, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = library.ErrNotFound
+		}
+		return done, err
 	})
 
 	// Library.
 	route("GET /items", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.List(r.Context())
+		return s.libraryOf(r).List(r.Context())
 	})
 	route("POST /items", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -300,10 +358,10 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, err
 		}
 		if in.URL != "" {
-			it, created, err := s.lib.AddURL(r.Context(), in.Address)
+			it, created, err := s.libraryOf(r).AddURL(r.Context(), in.Address)
 			return m{"item": it, "created": created}, err
 		}
-		it, err := s.lib.Add(r.Context(), in.Provider, in.ID, in.Status)
+		it, err := s.libraryOf(r).Add(r.Context(), in.Provider, in.ID, in.Status)
 		return m{"item": it, "created": true}, err
 	})
 	route("GET /items/{id}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -311,7 +369,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Detail(r.Context(), id)
+		return s.libraryOf(r).Detail(r.Context(), id)
 	})
 	route("PATCH /items/{id}", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -322,14 +380,14 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Update(r.Context(), id, p)
+		return s.libraryOf(r).Update(r.Context(), id, p)
 	})
 	route("DELETE /items/{id}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
 		if err != nil {
 			return nil, err
 		}
-		return done, s.lib.Delete(r.Context(), id)
+		return done, s.libraryOf(r).Delete(r.Context(), id)
 	})
 	route("POST /items/{id}/advance", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -342,7 +400,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Advance(r.Context(), id, in.Delta)
+		return s.libraryOf(r).Advance(r.Context(), id, in.Delta)
 	})
 	route("POST /items/{id}/match", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -356,14 +414,14 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Rematch(r.Context(), id, in.Provider, in.ID)
+		return s.libraryOf(r).Rematch(r.Context(), id, in.Provider, in.ID)
 	})
 	route("POST /items/{id}/refresh", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Refresh(r.Context(), id)
+		return s.libraryOf(r).Refresh(r.Context(), id)
 	})
 	route("POST /items/{id}/merge", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -379,7 +437,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if !reUUID.MatchString(in.Into) {
 			return nil, library.ErrNotFound
 		}
-		return s.lib.Merge(r.Context(), id, in.Into)
+		return s.libraryOf(r).Merge(r.Context(), id, in.Into)
 	})
 	route("POST /items/{id}/cover", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -393,13 +451,13 @@ func (s *Server) routes(route func(string, access, handler)) {
 			if err != nil {
 				return nil, err
 			}
-			return s.lib.SetCoverURL(r.Context(), id, in.URL)
+			return s.libraryOf(r).SetCoverURL(r.Context(), id, in.URL)
 		}
 		data, ext, err := fetch.ReadImage(r.Body)
 		if err != nil {
 			return nil, library.InputError("Could not use that image: " + err.Error() + ".")
 		}
-		return s.lib.SetCover(r.Context(), id, data, ext)
+		return s.libraryOf(r).SetCover(r.Context(), id, data, ext)
 	})
 	route("POST /items/{id}/links", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -412,7 +470,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return done, s.lib.AddLink(r.Context(), id, in.URL)
+		return done, s.libraryOf(r).AddLink(r.Context(), id, in.URL)
 	})
 	route("DELETE /items/{id}/links/{link}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -422,7 +480,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if !reUUID.MatchString(r.PathValue("link")) {
 			return nil, library.ErrNotFound
 		}
-		return done, s.lib.DeleteLink(r.Context(), id, r.PathValue("link"))
+		return done, s.libraryOf(r).DeleteLink(r.Context(), id, r.PathValue("link"))
 	})
 	route("GET /search", member, s.search)
 
@@ -432,7 +490,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.Preview(r.Context(), p)
+		return s.libraryOf(r).Preview(r.Context(), p)
 	})
 	route("POST /capture", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		c, err := body[library.Capture](w, r)
@@ -442,17 +500,17 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if c.ItemID != "" && !reUUID.MatchString(c.ItemID) {
 			return nil, library.ErrNotFound
 		}
-		it, created, err := s.lib.Capture(r.Context(), c)
+		it, created, err := s.libraryOf(r).Capture(r.Context(), c)
 		if errors.Is(err, library.ErrNotTracked) {
 			return m{"item": nil, "created": false}, nil
 		}
 		return m{"item": it, "created": created}, err
 	})
 	route("GET /sites", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.Sites(r.Context())
+		return s.libraryOf(r).Sites(r.Context())
 	})
 	route("GET /site-rules", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.SiteRules(r.Context())
+		return s.libraryOf(r).SiteRules(r.Context())
 	})
 	route("PUT /site-rules", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[library.SiteRule](w, r)
@@ -462,10 +520,10 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if strings.Contains(in.Site, "/") { // the extension sends a full address, the server decides what the site is
 			in.Site = detect.Site(in.Site)
 		}
-		return in, s.lib.SaveSiteRule(r.Context(), in)
+		return in, s.libraryOf(r).SaveSiteRule(r.Context(), in)
 	})
 	route("DELETE /site-rules/{site}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return done, s.lib.DeleteSiteRule(r.Context(), r.PathValue("site"))
+		return done, s.libraryOf(r).DeleteSiteRule(r.Context(), r.PathValue("site"))
 	})
 
 	// Imports and backups.
@@ -478,9 +536,9 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, err
 		}
 		if len(in.Pages) > 0 {
-			return s.lib.PreviewPages(r.Context(), in.Pages)
+			return s.libraryOf(r).PreviewPages(r.Context(), in.Pages)
 		}
-		return s.lib.ParseLinks(r.Context(), in.Text)
+		return s.libraryOf(r).ParseLinks(r.Context(), in.Text)
 	})
 	route("POST /import/links", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -489,7 +547,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.ImportList(r.Context(), in.Entries)
+		return s.libraryOf(r).ImportList(r.Context(), in.Entries)
 	})
 	route("POST /import/anilist", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -498,10 +556,10 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.ImportAniList(r.Context(), in.Username)
+		return s.libraryOf(r).ImportAniList(r.Context(), in.Username)
 	})
 	route("POST /import/file", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.ImportFile(r.Context(), r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, 32<<20))
+		return s.libraryOf(r).ImportFile(r.Context(), r.URL.Query().Get("name"), http.MaxBytesReader(w, r.Body, 32<<20))
 	})
 	route("GET /export/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		service := r.PathValue("service")
@@ -509,7 +567,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, library.ErrNotFound
 		}
 		planned := r.URL.Query().Get("list") == "planned"
-		data, err := s.lib.ExportCSV(r.Context(), service, planned)
+		data, err := s.libraryOf(r).ExportCSV(r.Context(), service, planned)
 		if err != nil {
 			return nil, err
 		}
@@ -523,7 +581,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		return nil, err
 	})
 	route("GET /export", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
-		b, err := s.lib.Export(r.Context())
+		b, err := s.libraryOf(r).Export(r.Context())
 		if err == nil {
 			w.Header().Set("Content-Disposition", `attachment; filename="keeptrack-`+time.Now().Format(time.DateOnly)+`.json"`)
 		}
@@ -534,22 +592,22 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512<<20)).Decode(&b); err != nil {
 			return nil, library.InputError("That file is not a KeepTrack backup.")
 		}
-		return s.lib.Restore(r.Context(), &b)
+		return s.libraryOf(r).Restore(r.Context(), &b)
 	})
 
 	// Accounts and profiles on other services. Their tokens never leave the server.
 	route("GET /connections", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.Connections(r.Context())
+		return s.libraryOf(r).Connections(r.Context())
 	})
 	route("POST /connections/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[library.ConnectRequest](w, r)
 		if err != nil {
 			return nil, err
 		}
-		if err := s.lib.Connect(r.Context(), r.PathValue("service"), in); err != nil {
+		if err := s.libraryOf(r).Connect(r.Context(), r.PathValue("service"), in); err != nil {
 			return nil, err
 		}
-		return s.lib.Connections(r.Context())
+		return s.libraryOf(r).Connections(r.Context())
 	})
 	route("POST /connections/{service}/finish", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -558,10 +616,10 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return done, s.lib.FinishConnect(r.Context(), r.PathValue("service"), in.Answer)
+		return done, s.libraryOf(r).FinishConnect(r.Context(), r.PathValue("service"), in.Answer)
 	})
 	route("POST /connections/{service}/sync", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return done, s.lib.SyncNow(r.Context(), r.PathValue("service"))
+		return done, s.libraryOf(r).SyncNow(r.Context(), r.PathValue("service"))
 	})
 	route("PATCH /connections/{service}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -570,18 +628,18 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return done, s.lib.SetPush(r.Context(), r.PathValue("service"), in.Push)
+		return done, s.libraryOf(r).SetPush(r.Context(), r.PathValue("service"), in.Push)
 	})
 	route("DELETE /connections/{service}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return done, s.lib.Disconnect(r.Context(), r.PathValue("service"))
+		return done, s.libraryOf(r).Disconnect(r.Context(), r.PathValue("service"))
 	})
 
 	// Files for the import pages of Letterboxd and Goodreads, which the extension fills in.
 	route("GET /handoffs", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.Handoffs(r.Context())
+		return s.libraryOf(r).Handoffs(r.Context())
 	})
 	route("GET /handoffs/{service}/{list}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.HandoffFile(r.Context(), r.PathValue("service"), r.PathValue("list"))
+		return s.libraryOf(r).HandoffFile(r.Context(), r.PathValue("service"), r.PathValue("list"))
 	})
 	route("POST /handoffs/{service}/{list}", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
@@ -590,22 +648,22 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		return done, s.lib.HandedOver(r.Context(), r.PathValue("service"), r.PathValue("list"), in.Entries)
+		return done, s.libraryOf(r).HandedOver(r.Context(), r.PathValue("service"), r.PathValue("list"), in.Entries)
 	})
 	route("DELETE /handoffs/{service}/{list}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return done, s.lib.OfferAgain(r.Context(), r.PathValue("service"), r.PathValue("list"))
+		return done, s.libraryOf(r).OfferAgain(r.Context(), r.PathValue("service"), r.PathValue("list"))
 	})
 
 	// Look of the web app.
 	route("GET /look", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		return s.lib.Look(r.Context())
+		return s.libraryOf(r).Look(r.Context())
 	})
 	route("PUT /look", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[library.Look](w, r)
 		if err != nil {
 			return nil, err
 		}
-		return s.lib.SaveLook(r.Context(), in)
+		return s.libraryOf(r).SaveLook(r.Context(), in)
 	})
 
 	// Connected browsers.
@@ -616,7 +674,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		LastUsedAt *time.Time `json:"last_used_at" db:"last_used_at"`
 	}
 	route("GET /tokens", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
-		rows, err := s.db.Query(r.Context(), `SELECT id::text, name, created_at, last_used_at FROM api_tokens ORDER BY created_at DESC`)
+		rows, err := s.db.Query(r.Context(), `SELECT id::text, name, created_at, last_used_at FROM api_tokens WHERE person_id=$1 ORDER BY created_at DESC`, personOf(r).ID)
 		if err != nil {
 			return nil, err
 		}
@@ -633,7 +691,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 			in.Name = "Browser"
 		}
 		t, hash := newToken()
-		_, err = s.db.Exec(r.Context(), `INSERT INTO api_tokens (name, token_hash) VALUES ($1,$2)`, in.Name, hash)
+		_, err = s.db.Exec(r.Context(), `INSERT INTO api_tokens (person_id, name, token_hash) VALUES ($1,$2,$3)`, personOf(r).ID, in.Name, hash)
 		return m{"token": t}, err
 	})
 	route("DELETE /tokens/{id}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -641,13 +699,30 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		tag, err := s.db.Exec(r.Context(), `DELETE FROM api_tokens WHERE id=$1`, id)
+		tag, err := s.db.Exec(r.Context(), `DELETE FROM api_tokens WHERE person_id=$1 AND id=$2`, personOf(r).ID, id)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = library.ErrNotFound
 		}
 		return done, err
 	})
 	route("GET /events", member, s.events)
+}
+
+type credentials struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// check tells whether these can be a new login.
+func (c *credentials) check() error {
+	c.Username = strings.TrimSpace(c.Username)
+	if c.Username == "" {
+		return library.InputError("Choose a user name.")
+	}
+	if len(c.Username) > 100 {
+		return library.InputError("Choose a shorter user name.")
+	}
+	return checkNewPassword(c.Password)
 }
 
 type searchHit struct {
@@ -675,7 +750,7 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	wg.Wait()
 	known := map[string]string{}
-	items, err := s.lib.List(r.Context())
+	items, err := s.libraryOf(r).List(r.Context())
 	if err != nil {
 		return nil, err
 	}
@@ -701,7 +776,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
-	ch, stop := s.broker.subscribe()
+	ch, stop := s.broker.subscribe(personOf(r).ID)
 	defer stop()
 	fmt.Fprint(w, "retry: 3000\n\n")
 	if err := rc.Flush(); err != nil {
@@ -726,13 +801,24 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 func (s *Server) cover(w http.ResponseWriter, r *http.Request) {
-	ok, err := s.signedIn(r)
+	p, err := s.signedIn(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	path, valid := s.covers.Path(r.PathValue("name"))
-	if !ok || !valid {
+	name := r.PathValue("name")
+	path, valid := s.covers.Path(name)
+	if p == nil || !valid {
+		http.NotFound(w, r)
+		return
+	}
+	// Equal images are stored once, so whether this one is theirs depends on their items.
+	theirs, err := s.lib.For(p.ID).HasArtwork(r.Context(), name)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !theirs {
 		http.NotFound(w, r)
 		return
 	}

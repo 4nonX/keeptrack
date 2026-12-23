@@ -80,12 +80,12 @@ func (k *Look) tidy() (known bool) {
 }
 
 // Look returns the saved look, or the default one.
-func (l *Library) Look(ctx context.Context) (*Look, error) { return readLook(ctx, l.db) }
+func (l *Library) Look(ctx context.Context) (*Look, error) { return l.readLook(ctx, l.db) }
 
-func readLook(ctx context.Context, q rowQuerier) (*Look, error) {
+func (l *Library) readLook(ctx context.Context, q rowQuerier) (*Look, error) {
 	var data []byte
 	k := &Look{}
-	err := q.QueryRow(ctx, `SELECT data FROM look`).Scan(&data)
+	err := q.QueryRow(ctx, `SELECT data FROM look WHERE person_id=$1`, l.person).Scan(&data)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (l *Library) SaveLook(ctx context.Context, k Look) (*Look, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := l.db.Exec(ctx, `INSERT INTO look (data) VALUES ($1) ON CONFLICT (id) DO UPDATE SET data=excluded.data`, data); err != nil {
+	if _, err := l.db.Exec(ctx, `INSERT INTO look (person_id, data) VALUES ($1,$2) ON CONFLICT (person_id) DO UPDATE SET data=excluded.data`, l.person, data); err != nil {
 		return nil, err
 	}
 	l.notify("")
