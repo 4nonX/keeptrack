@@ -21,6 +21,8 @@ jobs:
           persist-credentials: false
       - name: The tag matches the version in the files
         run: sh scripts/check-version.sh "${GITHUB_REF_NAME#v}"
+      - name: The changelog describes this version
+        run: sh scripts/changelog.sh "${GITHUB_REF_NAME#v}"
 
   checks:
     needs: version
@@ -68,16 +70,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_REF_NAME^" 2>/dev/null || true)
           {
             echo "Image: \`ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_REF_NAME#v}\`"
-            echo
-            git log --no-merges --format='- %s' "${previous:+$previous..}$GITHUB_REF_NAME"
+            sh scripts/changelog.sh "${GITHUB_REF_NAME#v}"
           } > notes.md
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "KeepTrack ${GITHUB_REF_NAME#v}" --notes-file notes.md

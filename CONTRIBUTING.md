@@ -30,11 +30,11 @@ By contributing, you agree that your work is published under the project's [lice
 
 GitHub Actions runs `.github/workflows/checks.yml` on every push: the web app build and lint, the Go tests with PostgreSQL, the browser tests in Chromium and Firefox Developer Edition, and the Docker image started with Compose.
 
-To release a version, write it into `frontend/package.json`, `frontend/package-lock.json`, `extension/manifest.json`, `Dockerfile` and `docker-compose.yml`, check them with `sh scripts/check-version.sh`, and push a tag:
+To release a version, write it into `frontend/package.json`, `frontend/package-lock.json`, `extension/manifest.json`, `Dockerfile`, `docker-compose.yml` and `.env.example`, check them with `sh scripts/check-version.sh`, give the version its own heading in `CHANGELOG.md`, and push a tag:
 
 ```sh
 git tag v1.8.0
 git push origin v1.8.0
 ```
 
-When all checks pass again for the tag, `release.yml` publishes the image to `ghcr.io/4nonx/keeptrack` and a GitHub release with the list of changes.
+When all checks pass again for the tag, `release.yml` publishes the image to `ghcr.io/4nonx/keeptrack` and a GitHub release with that part of the changelog.

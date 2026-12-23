@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
+**Before you update from 1.7.0 or older, use “Download backup” in Settings.** The first start of 1.8.0 changes the database, and older versions can't read it afterwards.
+
 ### Added
 
 - Creating the first account needs a one-time setup code from the server's log, so that nobody else can do it first. Servers that already have an account don't change.
