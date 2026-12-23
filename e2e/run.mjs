@@ -180,6 +180,29 @@ try {
     await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'DELETE' }), item.id) // a later step adds it again
   })
 
+  await step('a pause counts even before KeepTrack first looked at the video', async () => {
+    const page = await context.newPage()
+    await page.goto(at('www.miruro.test', '/hidden/late/mushishi?ep=3'))
+    const frame = await until('the player', () => page.frames().find((f) => f.url().includes('/component')))
+    const stopped = await frame.evaluate(async () => {
+      show()
+      const v = document.querySelector('x-video').shadowRoot.querySelector('video')
+      await new Promise((r) => v.addEventListener('loadedmetadata', r, { once: true }))
+      v.currentTime = 500
+      await v.play()
+      await new Promise((r) => setTimeout(r, 400))
+      v.pause()
+      return Math.floor(v.currentTime)
+    })
+    const item = await until(`second ${stopped}`, async () => {
+      const i = await find('Mushishi')
+      return i?.position_seconds === stopped ? i : null
+    }, 5000)
+    assert.equal(item.current_episode, 3)
+    await page.close()
+    await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'DELETE' }), item.id)
+  })
+
   await step('a player that KeepTrack may not see is pointed out, and is followed once it is allowed', async () => {
     const few = testExtension()
     const other = await chromium.launchPersistentContext(join(work, 'few-profile'), {

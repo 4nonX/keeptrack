@@ -63,7 +63,12 @@ if (!globalThis.keeptrackWatching) {
     video.currentTime = at
   }
 
+  /** Seconds that really played, up to now. */
+  const playedSoFar = ({ played }) => Array.from({ length: played.length }, (_, i) => played.end(i) - played.start(i)).reduce((sum, part) => sum + part, 0)
+
   const begin = (video, key) => {
+    // The first video here may have played, and even stopped, before anything looked. Later ones could count what belonged to the page before.
+    const before = current ? playedSoFar(video) : 0
     current = {
       id: `${Date.now()}-${Math.random()}`,
       key,
@@ -71,7 +76,8 @@ if (!globalThis.keeptrackWatching) {
       position: video.currentTime,
       checked: video.currentTime,
       duration: video.duration,
-      played: 0,
+      before,
+      played: playedSoFar(video) - before,
       sinceReport: 0,
       reported: -1,
       noted: false,
@@ -125,7 +131,7 @@ if (!globalThis.keeptrackWatching) {
         void send({ type: 'started', id: current.id })
       }
       if (current.sinceReport >= reportEvery || video.ended) report()
-    } else if (video.paused || video.ended) {
+    } else if (!current.resume && (video.paused || video.ended)) {
       report(false, true)
     }
   }
@@ -158,8 +164,7 @@ if (!globalThis.keeptrackWatching) {
     const leaving = !event.target.isConnected || current.key !== keyOf(event.target)
     if (!leaving) {
       // The checks may not have seen the last seconds yet.
-      const step = current.position - current.checked
-      if (step > 0 && step <= checkEvery * Math.max(1, event.target.playbackRate) * 2.5) current.played += step
+      current.played = Math.max(current.played, playedSoFar(event.target) - current.before)
       current.checked = current.position
     }
     report(leaving, !leaving)
