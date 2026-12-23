@@ -344,7 +344,13 @@ ext.permissions.onAdded.addListener(() => {
 ext.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.server) register().catch((error) => console.warn('KeepTrack: could not start', error))
 })
-ext.permissions.onRemoved.addListener(() => void register())
+ext.permissions.onRemoved.addListener(async () => {
+  void register()
+  // It may have been the player's address, so earlier jumps prove nothing any more.
+  const { sites = {} } = await ext.storage.local.get('sites')
+  for (const site of Object.values(sites)) delete site.jumps
+  await ext.storage.local.set({ sites })
+})
 ext.alarms.onAlarm.addListener(() => {
   void flush()
   // Both are tried again at the next alarm.
