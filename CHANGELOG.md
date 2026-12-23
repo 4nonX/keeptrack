@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-23
+
+Update the server, then load the new extension from Settings in each browser and reload the pages you have open.
+
 ### Added
 
 - If you open a “Resume at” link in a browser where KeepTrack doesn't follow the site or may not see its player, it asks for that first and then continues at the saved time. Before, the video silently started at the beginning.
