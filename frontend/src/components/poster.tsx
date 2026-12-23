@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 
-import { kindNames, statusName } from '../format'
+import { kindNames, nameOf, statusName } from '../format'
 import { useLook } from '../look'
 import type { Item } from '../types'
 import { Cover } from './cover'
@@ -30,10 +30,10 @@ function Meta({ item }: { item: Item }) {
 function Poster({ item }: { item: Item }) {
   const { captions } = useLook().look
   return (
-    <Link className="poster" to={`/item/${item.id}`} title={captions === 'none' ? item.title : undefined}>
+    <Link className="poster" to={`/item/${item.id}`} title={captions === 'none' ? nameOf(item) : undefined}>
       <Cover item={item} />
       <Ticks item={item} />
-      <span className={captions === 'none' ? 'visually-hidden' : 'poster-title'}>{item.title}</span>
+      <span className={captions === 'none' ? 'visually-hidden' : 'poster-title'}>{nameOf(item)}</span>
       {captions === 'full' && <Meta item={item} />}
     </Link>
   )
@@ -44,7 +44,7 @@ function Row({ item }: { item: Item }) {
     <Link className="row-item" to={`/item/${item.id}`}>
       <Cover item={item} />
       <span>
-        <span className="poster-title">{item.title}</span>
+        <span className="poster-title">{nameOf(item)}</span>
         <Meta item={item} />
       </span>
       <Ticks item={item} />

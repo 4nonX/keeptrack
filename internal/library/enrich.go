@@ -202,11 +202,14 @@ func (l *Library) Refresh(ctx context.Context, id string) (*Item, error) {
 // clearMatch forgets a provider match so that the item is looked up as another kind.
 func (l *Library) clearMatch(ctx context.Context, tx pgx.Tx, it *Item, kind string) error {
 	it.Kind, it.KindSure, it.TotalEpisodes = kind, true, 0
+	if kind != detect.KindMovie {
+		it.Version = ""
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM episodes WHERE item_id=$1`, it.ID); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE items SET provider='', provider_id='', provider_url='', ids='{}', air_status='', aired_episodes=0, next_airs_at=NULL,
-		next_air_episode=0, meta_state='pending', meta_error='', meta_attempts=0, meta_due_at=now() WHERE id=$1`, it.ID)
+		next_air_episode=0, sequel_id=NULL, meta_state='pending', meta_error='', meta_attempts=0, meta_due_at=now() WHERE id=$1`, it.ID)
 	it.AirStatus = ""
 	return err
 }
@@ -223,7 +226,7 @@ func (l *Library) applyResult(ctx context.Context, id string, r meta.Result) (st
 			return err
 		}
 		var other string
-		err = tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3 AND id<>$4 FOR UPDATE`, l.person, r.Provider, r.ID, id).Scan(&other)
+		err = tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3 AND id<>$4 AND version=$5 FOR UPDATE`, l.person, r.Provider, r.ID, id, it.Version).Scan(&other)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
@@ -258,7 +261,7 @@ func (l *Library) upsertResult(ctx context.Context, r meta.Result, fn func(tx pg
 	var id string
 	created := false
 	err := pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3`, l.person, r.Provider, r.ID).Scan(&id)
+		err := tx.QueryRow(ctx, `SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3 ORDER BY version<>'', created_at LIMIT 1`, l.person, r.Provider, r.ID).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			created = true
 			err = tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title) VALUES ($1, $2, true, $3) RETURNING id::text`, l.person, r.Kind, r.Title).Scan(&id)
@@ -295,11 +298,7 @@ func setKind(ctx context.Context, tx pgx.Tx, it *Item, kind string) error {
 		if it.CurrentSeason > 1 {
 			it.CurrentSeason = 1
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO history SELECT item_id, 1, episode, site, url, position_seconds, duration_seconds, finished, first_at, last_at
-			FROM history WHERE item_id=$1 AND season>1 ON CONFLICT DO NOTHING`, it.ID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM history WHERE item_id=$1 AND season>1`, it.ID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE history SET season=1 WHERE item_id=$1 AND season>1`, it.ID); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `UPDATE links SET season=1 WHERE item_id=$1 AND season>1`, it.ID)
@@ -318,13 +317,13 @@ func setKind(ctx context.Context, tx pgx.Tx, it *Item, kind string) error {
 
 // store writes provider data to an item.
 func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result) error {
-	seasonHint := it.SeasonHint
+	seasonHint, recognised := it.SeasonHint, it.Provider == ""
 	if err := setKind(ctx, tx, it, r.Kind); err != nil {
 		return err
 	}
 	if r.Kind == detect.KindBook {
 		for _, name := range []string{it.Title, r.Title} {
-			if err := addAlias(ctx, tx, it, name, 0); err != nil {
+			if err := addAlias(ctx, tx, it, name, 0, ""); err != nil {
 				return err
 			}
 		}
@@ -336,11 +335,11 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 			if name == it.Title && r.Kind == detect.KindAnime && seasonHint > 1 {
 				season = seasonHint
 			}
-			if err := addAlias(ctx, tx, it, name, season); err != nil {
+			if err := addAlias(ctx, tx, it, name, season, it.Version); err != nil {
 				return err
 			}
 			if d.Season > 1 && d.Title != "" {
-				if err := addAlias(ctx, tx, it, d.Title, d.Season); err != nil {
+				if err := addAlias(ctx, tx, it, d.Title, d.Season, ""); err != nil {
 					return err
 				}
 			}
@@ -361,6 +360,10 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 	if genres == nil {
 		genres = []string{}
 	}
+	var sequel *string
+	if r.SequelKnown {
+		sequel = &r.SequelID
+	}
 	coverChanged := r.Cover != "" && r.Cover != it.CoverSource && !it.CoverEdited && !(r.KeepTitle && it.CoverSource != "")
 	bannerChanged := r.Banner != "" && r.Banner != it.BannerSource
 	if coverChanged {
@@ -372,9 +375,10 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 	if _, err := tx.Exec(ctx, `UPDATE items SET provider=$2, provider_id=$3, provider_url=$4, original_title=$5, description=CASE WHEN $6='' THEN description ELSE $6 END,
 		year=$7, score=$8, genres=$9, runtime_minutes=$10, air_status=$11, aired_episodes=$12, next_airs_at=$13, next_air_episode=$14,
 		cover_source=$15, banner_source=$16, art_due_at=CASE WHEN $17 THEN now() ELSE art_due_at END, art_attempts=CASE WHEN $17 THEN 0 ELSE art_attempts END,
-		meta_state='matched', meta_error='', meta_attempts=0, meta_due_at=$18, ids=ids || $19::jsonb WHERE id=$1`,
+		meta_state='matched', meta_error='', meta_attempts=0, meta_due_at=$18, ids=ids || $19::jsonb,
+		sequel_id=CASE WHEN provider_id=$3 THEN coalesce($20, sequel_id) ELSE $20 END WHERE id=$1`,
 		it.ID, r.Provider, r.ID, r.URL, r.OriginalTitle, r.Description, r.Year, r.Score, genres, r.RuntimeMinutes, r.AirStatus, r.AiredEpisodes, r.NextAirsAt, r.NextEpisode,
-		it.CoverSource, it.BannerSource, coverChanged || bannerChanged, nextRefresh(r, time.Now()), ids); err != nil {
+		it.CoverSource, it.BannerSource, coverChanged || bannerChanged, nextRefresh(r, time.Now()), ids, sequel); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM episodes WHERE item_id=$1`, it.ID); err != nil {
@@ -386,6 +390,11 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 	}
 	if err := tx.SendBatch(ctx, batch).Close(); err != nil {
 		return err
+	}
+	if recognised && it.Kind == detect.KindTV && seasonHint == 0 && len(r.Episodes) > 0 {
+		if err := spreadOut(ctx, tx, it); err != nil {
+			return err
+		}
 	}
 	if it.Status == Completed && it.ProgressEpisode == 0 && it.Counted() {
 		// Added as finished before anybody knew how long it is.
@@ -414,7 +423,10 @@ func (l *Library) store(ctx context.Context, tx pgx.Tx, it *Item, r meta.Result)
 			it.Status, it.CompletedAt = Watching, nil
 		}
 	}
-	return save(ctx, tx, it)
+	if err := save(ctx, tx, it); err != nil {
+		return err
+	}
+	return l.sortOut(ctx, tx, it)
 }
 
 // nextRefresh decides when running titles are looked up again.
@@ -445,8 +457,10 @@ func (l *Library) merge(ctx context.Context, tx pgx.Tx, from *Item, intoID strin
 			SELECT $2, site, url, url_key, page_title, season, episode, visited_at FROM links WHERE item_id=$1
 			ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title, season=excluded.season,
 				episode=excluded.episode, visited_at=excluded.visited_at WHERE (excluded.season, excluded.episode) >= (links.season, links.episode)`,
-		`INSERT INTO history SELECT $2, season, episode, site, url, position_seconds, duration_seconds, finished, first_at, last_at FROM history WHERE item_id=$1
-			ON CONFLICT (item_id, season, episode) DO UPDATE SET finished=history.finished OR excluded.finished, last_at=greatest(history.last_at, excluded.last_at)`,
+		// An episode that was only ticked off here is not another viewing of one that is known there.
+		`DELETE FROM history h WHERE item_id=$1 AND finished AND site='' AND EXISTS (SELECT 1 FROM history o WHERE o.item_id=$2 AND o.season=h.season AND o.episode=h.episode AND o.finished)`,
+		`UPDATE history SET item_id=$2 WHERE item_id=$1`,
+		`UPDATE numbering SET item_id=$2 WHERE item_id=$1`,
 		`UPDATE aliases SET item_id=$2 WHERE item_id=$1`,
 		`UPDATE items SET ids=(SELECT ids FROM items WHERE id=$1) || ids WHERE id=$2`,
 		`UPDATE sync_state s SET item_id=$2, local=NULL WHERE item_id=$1 AND NOT EXISTS (SELECT 1 FROM sync_state o WHERE o.person_id=s.person_id AND o.service=s.service AND o.item_id=$2)`,
@@ -470,6 +484,7 @@ func (l *Library) merge(ctx context.Context, tx pgx.Tx, from *Item, intoID strin
 	if into.Rating == nil {
 		into.Rating = from.Rating
 	}
+	into.Rewatches = max(into.Rewatches, from.Rewatches)
 	into.Favorite = into.Favorite || from.Favorite
 	into.Tags = cleanTags(append(into.Tags, from.Tags...))
 	if from.Notes != "" && from.Notes != into.Notes {

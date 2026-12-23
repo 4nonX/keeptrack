@@ -82,6 +82,8 @@ type Result struct {
 	// their original title, which is not what stands on a translated copy.
 	KeepTitle bool   `json:"-"`
 	SequelID  string `json:"-"`
+	// SequelKnown reports whether the provider was asked for a sequel, so that no SequelID means that there is none.
+	SequelKnown bool `json:"-"`
 	// Anime marks a TV entry that an anime of the same name should win against,
 	// such as a live-action remake.
 	Anime bool `json:"-"`

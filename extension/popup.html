@@ -15,9 +15,11 @@
       <label>Title <input id="title" required /></label>
       <div class="row">
         <label>Type <select id="kind"></select></label>
-        <label class="fixed" id="season-field">Season <input id="season" type="number" min="0" max="200" /></label>
-        <label class="fixed" id="episode-field">Episode <input id="episode" type="number" min="0" max="5000" /></label>
+        <label class="fixed" id="season-field" title="0 for specials">Season <input id="season" type="number" min="0" max="200" /></label>
+        <label class="fixed" id="episode-field">Episode <input id="episode" type="number" min="0" max="10000" step="any" /></label>
+        <label id="version-field">Version <input id="version" maxlength="100" placeholder="Usual" /></label>
       </div>
+      <p id="learn" class="muted" hidden>KeepTrack will count this title’s later episodes on this site the same way.</p>
       <div class="row">
         <button type="submit" class="main" value="save">Save</button>
         <button type="submit" id="done" value="watched">Watched</button>

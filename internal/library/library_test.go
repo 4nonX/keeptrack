@@ -157,7 +157,7 @@ func TestAnimeSeasonsAreSeparate(t *testing.T) {
 	capture(t, l, Capture{Mode: ModeSave, Page: page("Hero Story Season 2 Episode 4")}) // only reachable through the sequel relation
 	settle(t, l)
 	items, _ := l.List(context.Background())
-	got := map[string]int{}
+	got := map[string]float64{}
 	for _, i := range items {
 		got[i.ProviderID] = i.CurrentEpisode
 		if i.ProgressSeason != 1 {

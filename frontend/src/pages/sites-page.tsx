@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 
 import { messageOf } from '../api'
 import { Cover } from '../components/cover'
-import { ago } from '../format'
+import { ago, nameOf } from '../format'
 import { useItems, useSites, useTitle } from '../hooks'
 import type { Item, Site } from '../types'
 
@@ -64,7 +64,7 @@ export function SitesPage() {
                 </div>
                 <div className="site-covers">
                   {(titles.get(s.site) ?? []).slice(0, 4).map((item) => (
-                    <Link key={item.id} to={`/item/${item.id}`} title={item.title} aria-label={item.title}>
+                    <Link key={item.id} to={`/item/${item.id}`} title={nameOf(item)} aria-label={nameOf(item)}>
                       <Cover item={item} />
                     </Link>
                   ))}

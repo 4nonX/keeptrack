@@ -5,6 +5,7 @@ package detect
 import (
 	"encoding/json"
 	"html"
+	"math"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -48,9 +49,14 @@ type Page struct {
 
 // Detection is the parsed result. Season and Episode are 0 when unknown.
 type Detection struct {
-	Title       string `json:"title"`
-	Season      int    `json:"season"`
-	Episode     int    `json:"episode"`
+	Title  string `json:"title"`
+	Season int    `json:"season"`
+	// Episode can lie between two regular ones, such as 12.5.
+	Episode float64 `json:"episode"`
+	// Special means that the site counts the episode in season 0, outside the regular seasons.
+	Special bool `json:"special"`
+	// Version names a cut of a film other than the usual one, such as "Director's Cut".
+	Version     string `json:"version"`
 	Kind        string `json:"kind"`
 	KindSure    bool   `json:"kind_sure"`
 	Site        string `json:"site"`
@@ -61,23 +67,25 @@ type Detection struct {
 const (
 	seasonWord  = `(?:season|staffel|saison|temporada|stagione|seizoen|sezon)`
 	episodeWord = `(?:episode|episodes|épisode|episodio|episódio|folge|aflevering|odcinek|epizod|ep\.?)`
+	// episodeNumber also takes the half episodes that sites put between two regular ones.
+	episodeNumber = `(\d{1,4}(?:\.\d)?)`
 )
 
 var (
-	reSxE          = regexp.MustCompile(`(?i)\bS(\d{1,2})\s*[:.,\-–]?\s*(?:E|EP|F)\.?\s*(\d{1,4})\b`)
-	reSeasonEp     = regexp.MustCompile(`(?i)\b` + seasonWord + `\s*(\d{1,2})\s*[\s,:|\-–—/·•(]*\s*` + episodeWord + `\s*#?\s*(\d{1,4})\b`)
-	reEpSeason     = regexp.MustCompile(`(?i)\b` + episodeWord + `\s*#?\s*(\d{1,4})\s*[\s,:|\-–—/·•(]*\s*` + seasonWord + `\s*(\d{1,2})\b`)
-	reCross        = regexp.MustCompile(`\b(\d{1,2})x(\d{2,3})\b`)
-	reEpisode      = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + episodeWord + `\s*#?\s*(\d{1,4})\b`)
-	reShortEpisode = regexp.MustCompile(`(?:^|[\s\-–|:(\[])E(\d{1,4})\b`)
-	reJapanese     = regexp.MustCompile(`第\s*(\d{1,4})\s*[話话集回]`)
+	reSxE          = regexp.MustCompile(`(?i)\bS(\d{1,2})\s*[:.,\-–]?\s*(?:E|EP|F)\.?\s*` + episodeNumber + `\b`)
+	reSeasonEp     = regexp.MustCompile(`(?i)\b` + seasonWord + `\s*(\d{1,2})\s*[\s,:|\-–—/·•(]*\s*` + episodeWord + `\s*#?\s*` + episodeNumber + `\b`)
+	reEpSeason     = regexp.MustCompile(`(?i)\b` + episodeWord + `\s*#?\s*` + episodeNumber + `\s*[\s,:|\-–—/·•(]*\s*` + seasonWord + `\s*(\d{1,2})\b`)
+	reCross        = regexp.MustCompile(`\b(\d{1,2})x(\d{2,3}(?:\.\d)?)\b`)
+	reEpisode      = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])` + episodeWord + `\s*#?\s*` + episodeNumber + `\b`)
+	reShortEpisode = regexp.MustCompile(`(?:^|[\s\-–|:(\[])E` + episodeNumber + `\b`)
+	reJapanese     = regexp.MustCompile(`第\s*` + episodeNumber + `\s*[話话集回]`)
 	reSeasonOnly   = regexp.MustCompile(`(?i)[\s,:\-–(]*\b` + seasonWord + `\s*(\d{1,2})\b\)?`)
 	reOrdinal      = regexp.MustCompile(`(?i)[\s,:\-–(]*\b(\d{1,2})(?:st|nd|rd|th)\s+season\b\)?`)
 
-	reURLSeasonEp = regexp.MustCompile(`(?i)(?:season|staffel|saison|temporada|s)[-_/]?(\d{1,2})[-_/]+(?:episode|folge|ep|e)[-_/]?(\d{1,4})(?:[-_/.]|$)`)
-	reURLSxE      = regexp.MustCompile(`(?i)(?:^|[-_/.])s(\d{1,2})[-_.]?e(\d{1,4})(?:[-_/.]|$)`)
-	reURLCross    = regexp.MustCompile(`(?i)(?:^|[-_/])(\d{1,2})x(\d{1,3})(?:[-_/.]|$)`)
-	reURLEpisode  = regexp.MustCompile(`(?i)(?:^|[-_/])(?:episode|folge|ep)[-_/]?(\d{1,4})(?:[-_/.]|$)`)
+	reURLSeasonEp = regexp.MustCompile(`(?i)(?:season|staffel|saison|temporada|s)[-_/]?(\d{1,2})[-_/]+(?:episode|folge|ep|e)[-_/]?` + episodeNumber + `(?:[-_/.]|$)`)
+	reURLSxE      = regexp.MustCompile(`(?i)(?:^|[-_/.])s(\d{1,2})[-_.]?e` + episodeNumber + `(?:[-_/.]|$)`)
+	reURLCross    = regexp.MustCompile(`(?i)(?:^|[-_/])(\d{1,2})x(\d{1,3}(?:\.\d)?)(?:[-_/.]|$)`)
+	reURLEpisode  = regexp.MustCompile(`(?i)(?:^|[-_/])(?:episode|folge|ep)[-_/]?` + episodeNumber + `(?:[-_/.]|$)`)
 
 	reLeadNoise = regexp.MustCompile(`(?i)^(?:(?:watch|stream|streaming|schaue?|anschauen|ver|regarder|▶|►|\(\d+\+?\))\s+)+`)
 	reTailNoise = regexp.MustCompile(`(?i)[\s,\-–|:(\[]*\b(?:english|eng|german|deutsch|ger|japanese|multi|raw)?[\s\-/]*(?:sub(?:bed|s|titles?)?|dub(?:bed)?|sub\s*(?:/|and|&)\s*dub|omu|omdu)\b[\s\-/|&]*(?:dub(?:bed)?|sub(?:bed)?)?\)?\]?$`)
@@ -88,6 +96,9 @@ var (
 	reTailPunct = regexp.MustCompile(`[\s\-–—|:•·,(\[]+$`)
 	reSplit     = regexp.MustCompile(`\s+[|\-–—•·»«]+\s+|\s*\|\s*`)
 	reNumber    = regexp.MustCompile(`\d{1,4}`)
+	reEpisodeNo = regexp.MustCompile(episodeNumber)
+	reSpecials  = regexp.MustCompile(`(?i)[\s,:\-–(]+specials\)?$`)
+	reSpecial   = regexp.MustCompile(`(?i)\bspecials?\b`)
 	reLinkWord  = regexp.MustCompile(`(?i)^(?:von|of|de|from|aus)\s+`)
 	reSlugID    = regexp.MustCompile(`(?i)[-_](?:\d+|[a-z]*\d+[a-z0-9]*)$`)
 
@@ -131,32 +142,34 @@ func Detect(p Page) Detection {
 	texts := []string{p.OGTitle, p.Title, p.Heading}
 	for _, t := range texts {
 		t = stripSite(clean(t), d.Site, p.SiteName)
-		title, s, e := splitEpisode(t)
+		title, s, e, special := splitEpisode(t)
 		if e > 0 {
-			d.Season, d.Episode = s, e
+			d.Season, d.Episode, d.Special = s, e, special
 			titleFromText = title
 			break
 		}
 	}
-	us, ue := episodeFromPath(u)
+	us, ue, uspecial := episodeFromPath(u)
 	if d.Episode == 0 {
 		d.Episode = ue
 	}
-	if d.Season == 0 && (ue == d.Episode || ue == 0) {
-		d.Season = us
+	if d.Season == 0 && !d.Special && (ue == d.Episode || ue == 0) {
+		d.Season, d.Special = us, uspecial
 	}
 	if d.Episode == 0 {
 		for _, h := range p.EpisodeHints {
-			_, s, e := splitEpisode(clean(h))
+			_, s, e, special := splitEpisode(clean(h))
 			if e == 0 {
-				if n, err := strconv.Atoi(strings.TrimSpace(h)); err == nil && n > 0 && n < 5000 {
-					e = n
+				if bare := strings.TrimSpace(h); reEpisodeNo.FindString(bare) == bare {
+					if n := number(bare); n < 5000 {
+						e = n
+					}
 				}
 			}
 			if e > 0 {
 				d.Episode = e
-				if d.Season == 0 {
-					d.Season = s
+				if d.Season == 0 && !d.Special {
+					d.Season, d.Special = s, special
 				}
 				break
 			}
@@ -164,21 +177,23 @@ func Detect(p Page) Detection {
 	}
 	if ld.episode > 0 {
 		d.Episode = ld.episode
-		if ld.season > 0 {
-			d.Season = ld.season
+		if ld.season > 0 || ld.special {
+			d.Season, d.Special = ld.season, ld.special
 		}
 	}
-	if n := firstNumber(p.PickedEpisode); n > 0 {
+	if n := number(reEpisodeNo.FindString(p.PickedEpisode)); n > 0 {
 		d.Episode = n
-		if _, s, e := splitEpisode(clean(p.PickedEpisode)); e > 0 {
+		if _, s, e, special := splitEpisode(clean(p.PickedEpisode)); e > 0 {
 			d.Episode = e
-			if s > 0 {
-				d.Season = s
+			if s > 0 || special {
+				d.Season, d.Special = s, special
 			}
 		}
 	}
-	if n := firstNumber(p.PickedSeason); n > 0 {
-		d.Season = n
+	if season := reNumber.FindString(p.PickedSeason); season != "" {
+		d.Season, d.Special = atoi(season), atoi(season) == 0
+	} else if reSpecial.MatchString(p.PickedSeason) {
+		d.Season, d.Special = 0, true
 	}
 
 	// Title.
@@ -204,7 +219,7 @@ func Detect(p Page) Detection {
 			continue
 		}
 		d.Title = c
-		if d.Season == 0 {
+		if d.Season == 0 && !d.Special {
 			d.Season = season
 		}
 		break
@@ -218,12 +233,78 @@ func Detect(p Page) Detection {
 		// A plain bookmark keeps the page's own wording.
 		d.Title = firstNonEmpty(clean(p.PickedTitle), stripSite(clean(p.OGTitle), d.Site, p.SiteName),
 			stripSite(clean(p.Title), d.Site, p.SiteName), d.Title)
-		d.Season, d.Episode = 0, 0
+		d.Season, d.Episode, d.Special = 0, 0, false
+		_, d.Version = CutVersion(d.Title) // counts if the person says that it is a film
 	}
 	if d.Kind == KindMovie {
-		d.Season, d.Episode = 0, 0
+		d.Season, d.Episode, d.Special = 0, 0, false
+		d.Title, d.Version = CutVersion(d.Title)
 	}
+	// "Sherlock: Specials, episode 2". The anime database has entries of their own for these.
+	if at := reSpecials.FindStringIndex(d.Title); at != nil && at[0] > 0 && d.Kind == KindTV && d.Episode > 0 && d.Season == 0 {
+		d.Title, d.Special = d.Title[:at[0]], true
+	}
+	d.Special = d.Special && d.Episode > 0
 	return d
+}
+
+const (
+	directorsCut = "Director's Cut"
+	theatrical   = "Theatrical"
+)
+
+// versions are the cuts that sites and discs name, by the words they use.
+var versions = []struct {
+	name string
+	re   *regexp.Regexp
+}{
+	{directorsCut, versionWords(`director['’]?s\s+(?:cut|edition|version)`)},
+	{"Final Cut", versionWords(`final\s+cut`)},
+	{"Extended", versionWords(`extended(?:\s+(?:cut|edition|version))?|langfassung`)},
+	{"Ultimate Edition", versionWords(`ultimate\s+(?:cut|edition)`)},
+	{"Special Edition", versionWords(`special\s+edition`)},
+	{"Unrated", versionWords(`unrated(?:\s+(?:cut|edition|version))?`)},
+	{"Uncut", versionWords(`uncut(?:\s+(?:edition|version))?`)},
+	{theatrical, versionWords(`theatrical(?:\s+(?:cut|edition|version|release))?|kinofassung`)},
+}
+
+func versionWords(words string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:^|[\s,:\-–—(\[]+)(?:the\s+)?(?:` + words + `)[)\]]?(\s*[(\[](?:19|20)\d{2}[)\]])?$`)
+}
+
+// CutVersion removes the name of a cut from the end of a film's title.
+// Films that are called that themselves, such as "The Final Cut", stay whole.
+func CutVersion(title string) (rest, version string) {
+	for _, v := range versions {
+		at := v.re.FindStringSubmatchIndex(title)
+		if at == nil {
+			continue
+		}
+		rest = tidyTitle(title[:at[0]])
+		if n := NormTitle(rest); n == "" || n == "the" || n == "a" {
+			return title, ""
+		}
+		if at[2] >= 0 {
+			rest += " " + strings.TrimSpace(title[at[2]:at[3]])
+		}
+		return rest, Version(v.name)
+	}
+	return title, ""
+}
+
+// Version brings the name of a cut into one form, so that "extended edition" and
+// "Extended" are the same. The cut that ran in cinemas is the usual one, which has no name.
+func Version(name string) string {
+	name = clean(name)
+	for _, v := range versions {
+		if at := v.re.FindStringIndex(name); at != nil && at[0] == 0 {
+			if v.name == theatrical {
+				return ""
+			}
+			return v.name
+		}
+	}
+	return name
 }
 
 var reLeadCount = regexp.MustCompile(`^\(\d+\+?\)\s*`)
@@ -261,7 +342,7 @@ func hasPathWord(u *url.URL, words ...string) bool {
 }
 
 // splitEpisode finds a season/episode marker and returns the show title around it.
-func splitEpisode(t string) (title string, season, episode int) {
+func splitEpisode(t string) (title string, season int, episode float64, special bool) {
 	type rule struct {
 		re           *regexp.Regexp
 		season, epis int
@@ -271,13 +352,14 @@ func splitEpisode(t string) (title string, season, episode int) {
 		if m == nil {
 			continue
 		}
-		episode = atoi(t[m[2*r.epis]:m[2*r.epis+1]])
+		episode = number(t[m[2*r.epis]:m[2*r.epis+1]])
 		if r.season > 0 {
 			season = atoi(t[m[2*r.season]:m[2*r.season+1]])
 		}
 		if episode == 0 {
 			continue
 		}
+		special = r.season > 0 && season == 0
 		before, after := tidyTitle(t[:m[0]]), tidyTitle(t[m[1]:])
 		title = before
 		if len([]rune(title)) < 2 {
@@ -285,12 +367,12 @@ func splitEpisode(t string) (title string, season, episode int) {
 			title = tidyTitle(reSplit.Split(after, 2)[0])
 			title = reLinkWord.ReplaceAllString(title, "")
 		}
-		if season == 0 {
+		if season == 0 && !special {
 			title, season = cutSeason(title)
 		}
-		return title, season, episode
+		return title, season, episode, special
 	}
-	return "", 0, 0
+	return "", 0, 0, false
 }
 
 // cutSeason removes a trailing "Season 2" or "2nd Season" and returns its number.
@@ -306,25 +388,25 @@ func cutSeason(t string) (string, int) {
 	return t, 0
 }
 
-func episodeFromPath(u *url.URL) (season, episode int) {
+func episodeFromPath(u *url.URL) (season int, episode float64, special bool) {
 	path := u.Path
 	for _, re := range []*regexp.Regexp{reURLSxE, reURLSeasonEp, reURLCross} {
 		if m := re.FindStringSubmatch(path); m != nil {
-			return atoi(m[1]), atoi(m[2])
+			return atoi(m[1]), number(m[2]), atoi(m[1]) == 0
 		}
 	}
 	if m := reURLEpisode.FindStringSubmatch(path); m != nil {
-		return 0, atoi(m[1])
+		return 0, number(m[1]), false
 	}
 	// "ep" only counts on sites known to put the episode there: several others use it for an internal id.
 	q := u.Query()
-	if n := atoi(q.Get("episode")); n > 0 && n < 5000 {
-		return atoi(q.Get("season")), n
+	if n := number(q.Get("episode")); n > 0 && n < 5000 {
+		return atoi(q.Get("season")), n, q.Get("season") == "0"
 	}
-	if n := atoi(q.Get("ep")); n > 0 && n < 5000 && reEpisodeInEP.MatchString(Site(u.String())) {
-		return 0, n
+	if n := number(q.Get("ep")); n > 0 && n < 5000 && reEpisodeInEP.MatchString(Site(u.String())) {
+		return 0, n, false
 	}
-	return 0, 0
+	return 0, 0, false
 }
 
 func titleFromSlug(u *url.URL, needWords bool) string {
@@ -435,7 +517,9 @@ func tidyTitle(t string) string {
 
 type ldInfo struct {
 	series, name, kind string
-	season, episode    int
+	season             int
+	episode            float64
+	special            bool
 }
 
 func parseJSONLD(blocks []json.RawMessage) ldInfo {
@@ -455,10 +539,11 @@ func parseJSONLD(blocks []json.RawMessage) ldInfo {
 			case "TVEpisode", "Episode":
 				if info.episode == 0 {
 					info.kind = KindTV
-					info.episode = ldInt(x["episodeNumber"])
+					info.episode = ldNumber(x["episodeNumber"])
 					info.name = ldName(x["name"])
 					if s, ok := x["partOfSeason"].(map[string]any); ok {
-						info.season = ldInt(s["seasonNumber"])
+						info.season = int(ldNumber(s["seasonNumber"]))
+						info.special = s["seasonNumber"] != nil && ldText(s["seasonNumber"]) == "0"
 						if info.series == "" {
 							info.series = ldName(s["partOfSeries"])
 						}
@@ -534,15 +619,17 @@ func ldName(v any) string {
 	return ""
 }
 
-func ldInt(v any) int {
+func ldText(v any) string {
 	switch x := v.(type) {
 	case float64:
-		return int(x)
+		return strconv.FormatFloat(x, 'f', -1, 64)
 	case string:
-		return firstNumber(x)
+		return strings.TrimSpace(x)
 	}
-	return 0
+	return ""
 }
+
+func ldNumber(v any) float64 { return number(reEpisodeNo.FindString(ldText(v))) }
 
 // Site returns the registrable domain of a URL, such as "crunchyroll.com".
 func Site(raw string) string {
@@ -735,7 +822,14 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
-func firstNumber(s string) int { return atoi(reNumber.FindString(s)) }
+// number reads an episode number, which can be one such as 12.5. It returns 0 for anything else.
+func number(s string) float64 {
+	n, err := strconv.ParseFloat(s, 64)
+	if err != nil || n < 0 || n > 1e6 {
+		return 0
+	}
+	return math.Round(n*10) / 10
+}
 
 func atoi(s string) int {
 	n, err := strconv.Atoi(s)

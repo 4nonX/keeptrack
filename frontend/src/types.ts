@@ -6,6 +6,8 @@ export interface Item {
   kind: Kind
   title: string
   original_title: string
+  /** The cut of a film, such as "Director's Cut". Empty for the usual one. */
+  version: string
   status: Status
   favorite: boolean
   rating: number | null
@@ -36,6 +38,10 @@ export interface Item {
   created_at: string
   last_watched_at: string | null
   completed_at: string | null
+  /** How often it was finished again after the first time. */
+  rewatches: number
+  /** True while a title that was finished before is being watched again. */
+  rewatching: boolean
   watched_count: number
   aired_count: number
   next_season: number
@@ -61,7 +67,11 @@ export interface Link {
   visited_at: string
 }
 
+/** One viewing. Season 0 holds the specials, and an episode can be a half one such as 12.5. */
 export interface Watch {
+  id: string
+  /** 2 when it was the second time, and so on. */
+  times: number
   season: number
   episode: number
   site: string
@@ -70,6 +80,17 @@ export interface Watch {
   finished: boolean
   last_at: string
   resume_url: string
+}
+
+/** How a site counts episodes, learnt from a correction. */
+export interface Numbering {
+  id: string
+  site: string
+  /** As the site says it, 0 when it doesn't. */
+  season: number
+  from: number
+  to_season: number
+  shift: number
 }
 
 export interface Episode {
@@ -83,6 +104,7 @@ export interface Detail extends Item {
   links: Link[] | null
   history: Watch[] | null
   episodes: Episode[] | null
+  numbering: Numbering[] | null
   /** Its page on Simkl, when it is in step with Simkl. */
   simkl_url: string
 }
@@ -102,7 +124,7 @@ export interface SearchHit {
 export interface ImportEntry {
   url: string
   page_title: string
-  detection: { title: string; season: number; episode: number; kind: Kind; site: string }
+  detection: { title: string; season: number; episode: number; special: boolean; kind: Kind; site: string }
   known: Item | null
 }
 

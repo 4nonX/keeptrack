@@ -482,6 +482,66 @@ func (s *Server) routes(route func(string, access, handler)) {
 		}
 		return done, s.libraryOf(r).DeleteLink(r.Context(), id, r.PathValue("link"))
 	})
+	route("POST /items/{id}/rewatch", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).Rewatch(r.Context(), id)
+	})
+	route("DELETE /items/{id}/rewatch", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).StopRewatch(r.Context(), id)
+	})
+	route("POST /items/{id}/history", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		in, err := body[library.Viewing](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).AddViewing(r.Context(), id, in)
+	})
+	route("DELETE /items/{id}/history/{viewing}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		viewing := r.PathValue("viewing")
+		if !reUUID.MatchString(viewing) {
+			return nil, library.ErrNotFound
+		}
+		return s.libraryOf(r).DeleteViewing(r.Context(), id, viewing)
+	})
+	route("POST /items/{id}/versions", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		in, err := body[struct {
+			Version string `json:"version"`
+		}](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).AddVersion(r.Context(), id, in.Version)
+	})
+	route("DELETE /items/{id}/numbering/{rule}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		rule := r.PathValue("rule")
+		if !reUUID.MatchString(rule) {
+			return nil, library.ErrNotFound
+		}
+		return done, s.libraryOf(r).ForgetNumbering(r.Context(), id, rule)
+	})
 	route("GET /search", member, s.search)
 
 	// Browser extension.
@@ -755,7 +815,7 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 		return nil, err
 	}
 	for _, it := range items {
-		if it.Provider != "" {
+		if it.Provider != "" && (it.Version == "" || known[it.Provider+"/"+it.ProviderID] == "") {
 			known[it.Provider+"/"+it.ProviderID] = it.ID
 		}
 	}

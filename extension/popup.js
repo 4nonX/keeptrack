@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, kindOptions, missingPlayers, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
+import { api, connection, ext, followed, kindOptions, missingPlayers, nameOf, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -11,16 +11,33 @@ let tab
 let read
 let players = [] // addresses of players that KeepTrack may not read yet
 let detected
+let version = '' // the cut of a film that the page or the library names
 
 const openPage = async (url) => {
   await ext.tabs.create({ url })
   window.close()
 }
 
+/** Season 0 holds the specials. An empty field means that the page does not say. */
+const shownSeason = () => String(detected.special ? 0 : detected.season || '')
+const shownEpisode = () => String(detected.episode || '')
+const corrected = () => $('season').value !== shownSeason() || $('episode').value !== shownEpisode()
+
+/** Says that a changed number is remembered. Only regular episodes that the page numbers itself can be. */
+function showLearning() {
+  const whole = (value) => value !== '' && Number.isInteger(Number(value))
+  $('learn').hidden =
+    $('episode-field').hidden || !corrected() || detected.special || $('season').value === '0' || !detected.episode || !whole(shownEpisode()) || !whole($('episode').value) || Number($('episode').value) === 0
+}
+$('season').addEventListener('input', showLearning)
+$('episode').addEventListener('input', showLearning)
+
 const showNumbers = () => {
   const episodic = $('kind').value === 'anime' || $('kind').value === 'tv'
   $('season-field').hidden = !episodic
   $('episode-field').hidden = !episodic
+  $('version-field').hidden = $('kind').value !== 'movie'
+  showLearning()
   $('done').textContent = $('kind').value === 'book' ? 'Read' : 'Watched'
 }
 
@@ -31,7 +48,7 @@ function showKnown(item) {
   let seen = ''
   if (item.kind === 'book') seen = item.status === 'completed' ? ', read' : item.watched_count > 0 ? `, page ${count}` : ''
   else if (item.watched_count > 0) seen = `, ${count} watched`
-  $('known').textContent = `In your library: ${item.title}${seen}`
+  $('known').textContent = `In your library: ${nameOf(item)}${seen}`
 }
 
 async function showSite() {
@@ -101,8 +118,12 @@ $('save').addEventListener('submit', async (event) => {
       kind: $('kind').value === detected.kind ? '' : $('kind').value,
       season: episodic ? Number($('season').value) : 0,
       episode: episodic ? Number($('episode').value) : 0,
+      special: episodic && $('season').value === '0',
+      corrected: episodic && corrected(),
+      // "Theatrical" is the server's word for the usual version.
+      version: $('version-field').hidden || $('version').value.trim() === version ? '' : $('version').value.trim() || 'Theatrical',
     })
-    say(created ? `Added “${item.title}”.` : `Updated “${item.title}”.`)
+    say(created ? `Added “${nameOf(item)}”.` : `Updated “${nameOf(item)}”.`)
     showKnown(item)
     if (choice === 'close') {
       await ext.tabs.remove(tab.id)
@@ -212,8 +233,10 @@ async function start() {
     detected = preview.detection
     $('title').value = detected.title
     kindOptions($('kind'), detected.kind)
-    $('season').value = detected.season || ''
-    $('episode').value = detected.episode || ''
+    $('season').value = shownSeason()
+    $('episode').value = shownEpisode()
+    version = preview.item?.kind === 'movie' ? preview.item.version : detected.version
+    $('version').value = version
     showNumbers()
     showKnown(preview.item)
     $('save').hidden = false

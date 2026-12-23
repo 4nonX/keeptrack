@@ -8,11 +8,12 @@ import (
 func TestDetect(t *testing.T) {
 	ld := func(s string) []json.RawMessage { return []json.RawMessage{json.RawMessage(s)} }
 	tests := []struct {
-		name            string
-		page            Page
-		title           string
-		season, episode int
-		kind            string
+		name    string
+		page    Page
+		title   string
+		season  int
+		episode float64
+		kind    string
 	}{
 		{"anime title", Page{URL: "https://hianime.to/watch/frieren-beyond-journeys-end-18542?ep=107257", Title: "Watch Frieren: Beyond Journey's End Episode 5 English Subbed Online Free - HiAnime"}, "Frieren: Beyond Journey's End", 0, 5, KindAnime},
 		{"id in ep parameter is not an episode", Page{URL: "https://hianime.to/watch/one-piece-100?ep=2142", Title: "Watch One Piece English Sub/Dub online Free on HiAnime.to", EpisodeHints: []string{"You are watching Episode 7"}}, "One Piece", 0, 7, KindAnime},
@@ -37,10 +38,66 @@ func TestDetect(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			d := Detect(tt.page)
-			if NormTitle(d.Title) != NormTitle(tt.title) || d.Season != tt.season || d.Episode != tt.episode || d.Kind != tt.kind {
-				t.Errorf("got %q S%d E%d %s, want %q S%d E%d %s", d.Title, d.Season, d.Episode, d.Kind, tt.title, tt.season, tt.episode, tt.kind)
+			if NormTitle(d.Title) != NormTitle(tt.title) || d.Season != tt.season || d.Episode != tt.episode || d.Kind != tt.kind || d.Special {
+				t.Errorf("got %q S%d E%v %s, want %q S%d E%v %s", d.Title, d.Season, d.Episode, d.Kind, tt.title, tt.season, tt.episode, tt.kind)
 			}
 		})
+	}
+}
+
+func TestDetectSpecialsAndHalves(t *testing.T) {
+	ld := func(s string) []json.RawMessage { return []json.RawMessage{json.RawMessage(s)} }
+	for _, tt := range []struct {
+		name    string
+		page    Page
+		title   string
+		season  int
+		episode float64
+		special bool
+	}{
+		{"half", Page{URL: "https://anime.example/w/1", Title: "Mushishi Episode 12.5 English Sub"}, "Mushishi", 0, 12.5, false},
+		{"half in a season", Page{URL: "https://tv.example/x", Title: "Dark S02E03.5"}, "Dark", 2, 3.5, false},
+		{"half in the address", Page{URL: "https://anime.example/watch/mushishi/episode-12.5"}, "Mushishi", 0, 12.5, false},
+		{"half as a parameter", Page{URL: "https://miruro.to/watch/abc/mushishi?ep=12.5", Title: "Mushishi"}, "Mushishi", 0, 12.5, false},
+		{"bare half hint", Page{URL: "https://hianime.to/watch/mushishi-100?ep=2142", Title: "Watch Mushishi", EpisodeHints: []string{"12.5"}}, "Mushishi", 0, 12.5, false},
+		{"resolution is no half", Page{URL: "https://anime.example/w/1", Title: "Mushishi S01E05.1080p"}, "Mushishi", 1, 5, false},
+		{"season zero", Page{URL: "https://tv.example/sherlock", Title: "Sherlock S00E03"}, "Sherlock", 0, 3, true},
+		{"season zero in words", Page{URL: "https://tv.example/x", Title: "Sherlock: Season 0 Episode 3"}, "Sherlock", 0, 3, true},
+		{"season zero in the address", Page{URL: "https://tv.example/sherlock/staffel-0/episode-3"}, "Sherlock", 0, 3, true},
+		{"season zero as a parameter", Page{URL: "https://tv.example/sherlock?season=0&episode=3", Title: "Sherlock"}, "Sherlock", 0, 3, true},
+		{"specials", Page{URL: "https://tv.example/x", Title: "Sherlock: Specials Episode 3"}, "Sherlock", 0, 3, true},
+		{"json-ld season zero", Page{URL: "https://tv.example/x", JSONLD: ld(`{"@type":"TVEpisode","episodeNumber":"3","partOfSeason":{"seasonNumber":0},"partOfSeries":{"name":"Sherlock"}}`)}, "Sherlock", 0, 3, true},
+		{"taught season", Page{URL: "https://tv.example/x", PickedTitle: "Sherlock", PickedSeason: "Specials", PickedEpisode: "3"}, "Sherlock", 0, 3, true},
+		{"unknown season is not a special", Page{URL: "https://tv.example/x", Title: "Sherlock Episode 3"}, "Sherlock", 0, 3, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if d := Detect(tt.page); d.Title != tt.title || d.Season != tt.season || d.Episode != tt.episode || d.Special != tt.special {
+				t.Errorf("got %q S%d E%v special %v", d.Title, d.Season, d.Episode, d.Special)
+			}
+		})
+	}
+}
+
+func TestDetectVersions(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"Watch Blade Runner: The Final Cut (1982) Online": {"Blade Runner (1982)", "Final Cut"},
+		"Aliens (1986) - Director’s Cut":                  {"Aliens (1986)", "Director's Cut"},
+		"The Two Towers [Extended Edition]":               {"The Two Towers", "Extended"},
+		"The Two Towers Extended":                         {"The Two Towers", "Extended"},
+		"The Two Towers (Theatrical Cut)":                 {"The Two Towers", ""},
+		"The Final Cut":                                   {"The Final Cut", ""},
+		"Director's Cut":                                  {"Director's Cut", ""},
+		"Uncut Gems":                                      {"Uncut Gems", ""},
+		"The Matrix":                                      {"The Matrix", ""},
+	} {
+		if d := Detect(Page{URL: "https://films.example/movie/x", Title: in, OGType: "video.movie"}); d.Title != want[0] || d.Version != want[1] {
+			t.Errorf("%q: got %q, version %q", in, d.Title, d.Version)
+		}
+	}
+	for in, want := range map[string]string{"extended edition": "Extended", " Theatrical ": "", "4K  remaster": "4K remaster", "the director's cut": "Director's Cut", "Not the final cut": "Not the final cut"} {
+		if got := Version(in); got != want {
+			t.Errorf("Version(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 

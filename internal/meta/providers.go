@@ -175,6 +175,7 @@ func (s *Service) getAniList(ctx context.Context, id string) (*Result, error) {
 		return nil, ErrNotFound
 	}
 	r := out.Media.result()
+	r.SequelKnown = true
 	return &r, nil
 }
 
@@ -198,6 +199,7 @@ type ListEntry struct {
 	Media    Result
 	Status   string
 	Progress int
+	Repeat   int     // how often it was watched again
 	Score    float64 // 0 to 10
 	Notes    string
 	// FinishedAt is nil unless the full date is known.
@@ -212,6 +214,7 @@ func (s *Service) AniListProfile(ctx context.Context, token, user string) ([]Lis
 				Entries []struct {
 					Status   string  `json:"status"`
 					Progress int     `json:"progress"`
+					Repeat   int     `json:"repeat"`
 					Score    float64 `json:"score"`
 					Notes    string  `json:"notes"`
 					Finished struct {
@@ -222,7 +225,7 @@ func (s *Service) AniListProfile(ctx context.Context, token, user string) ([]Lis
 			} `json:"lists"`
 		}
 	}
-	err := s.AniListAs(ctx, token, `query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{entries{status progress score(format:POINT_10_DECIMAL) notes completedAt{year month day} media{`+mediaFields+`}}}}}`, map[string]any{"u": user}, &out)
+	err := s.AniListAs(ctx, token, `query($u:String){MediaListCollection(userName:$u,type:ANIME){lists{entries{status progress repeat score(format:POINT_10_DECIMAL) notes completedAt{year month day} media{`+mediaFields+`}}}}}`, map[string]any{"u": user}, &out)
 	if err != nil || out.MediaListCollection == nil {
 		return nil, err
 	}
@@ -234,7 +237,7 @@ func (s *Service) AniListProfile(ctx context.Context, token, user string) ([]Lis
 				continue
 			}
 			seen[e.Media.ID] = true
-			entry := ListEntry{Media: e.Media.result(), Status: e.Status, Progress: e.Progress, Score: e.Score, Notes: e.Notes}
+			entry := ListEntry{Media: e.Media.result(), Status: e.Status, Progress: e.Progress, Repeat: e.Repeat, Score: e.Score, Notes: e.Notes}
 			if f := e.Finished; f.Year > 0 && f.Month > 0 && f.Day > 0 {
 				at := time.Date(f.Year, time.Month(f.Month), f.Day, 0, 0, 0, 0, time.UTC)
 				entry.FinishedAt = &at

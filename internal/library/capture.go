@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -37,11 +38,16 @@ type Capture struct {
 	Position int  `json:"position"`
 	Duration int  `json:"duration"`
 	// Corrections by the person. Zero values keep what was detected.
-	Title   string `json:"title"`
-	Kind    string `json:"kind"`
-	Season  int    `json:"season"`
-	Episode int    `json:"episode"`
-	Status  string `json:"status"`
+	Title   string  `json:"title"`
+	Kind    string  `json:"kind"`
+	Season  int     `json:"season"`
+	Episode float64 `json:"episode"`
+	Special bool    `json:"special"` // the episode is one of season 0
+	Version string  `json:"version"` // the cut of a film
+	Status  string  `json:"status"`
+	// Corrected says that the person changed the season or episode that a preview showed.
+	// The site's numbers are read that way from then on.
+	Corrected bool `json:"corrected"`
 	// ItemID attaches the page to a known item, which also teaches its name there.
 	ItemID string `json:"item_id"`
 }
@@ -56,12 +62,20 @@ type Preview struct {
 func (l *Library) Preview(ctx context.Context, p detect.Page) (*Preview, error) {
 	d := detect.Detect(p)
 	out := &Preview{Detection: d}
-	id, err := l.resolve(ctx, l.db, p.URL, d)
-	if err != nil || id == "" {
+	at, err := l.locate(ctx, l.db, p.URL, d, "", true)
+	if err != nil {
 		return out, err
 	}
-	out.Item, err = l.Get(ctx, id)
-	return out, err
+	out.Item = at.item
+	if at.sequel == "" {
+		out.Detection.Season, out.Detection.Episode = at.season, at.episode
+	}
+	return out, nil
+}
+
+// same reports whether a number is one of those that a browser was shown, or none.
+func same[N int | float64](sent, seen, placed N) bool {
+	return sent == 0 || sent == seen || sent == placed
 }
 
 type rowQuerier interface {
@@ -79,9 +93,17 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 		return id, err
 	}
 	named := d.Title != "" && detect.NormTitle(d.Title) != "" && d.Title != d.Site
+	if d.Kind == detect.KindMovie {
+		// The page of a cut may not say which one it is.
+		id, err := find(`SELECT l.item_id::text FROM links l JOIN items i ON i.id=l.item_id WHERE i.person_id=$1 AND l.url_key=$2 AND i.kind='movie' AND ($3<>'' OR i.version<>'')
+			ORDER BY lower(i.version)<>lower($3), l.visited_at DESC LIMIT 1`, l.person, detect.URLKey(rawURL), d.Version)
+		if err != nil || id != "" {
+			return id, err
+		}
+	}
 	if ids, _ := detect.TitlePage(rawURL); len(ids) > 0 {
 		for name, value := range ids {
-			id, err := find(`SELECT id::text FROM items WHERE person_id=$4 AND ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY created_at LIMIT 1`, name, value, d.Kind, l.person)
+			id, err := find(`SELECT id::text FROM items WHERE person_id=$4 AND ids @> jsonb_build_object($1::text, $2::text) AND ($1<>'tmdb' OR kind=$3) ORDER BY version<>'', created_at LIMIT 1`, name, value, d.Kind, l.person)
 			if err != nil || id != "" {
 				return id, err
 			}
@@ -106,7 +128,7 @@ func (l *Library) resolve(ctx context.Context, q rowQuerier, rawURL string, d de
 				return id, err
 			}
 		} else {
-			id, err := find(`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0`, l.person, key)
+			id, err := find(`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0 AND version=lower($3)`, l.person, key, d.Version)
 			if err != nil || id != "" {
 				return id, err
 			}
@@ -149,12 +171,22 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	if c.Kind != "" {
 		d.KindSure = d.KindSure && c.Kind == d.Kind || c.Kind != d.Kind
 		d.Kind = c.Kind
+		if d.Kind == detect.KindMovie && seen.Kind != detect.KindMovie {
+			// Only now is it known that the end of the title can name a cut.
+			d.Title, d.Version = detect.CutVersion(d.Title)
+		}
 	}
-	if c.Season > 0 {
-		d.Season = c.Season
+	if c.Version != "" {
+		if d.Version, err = cleanVersion(c.Version); err != nil {
+			return nil, false, err
+		}
 	}
-	if c.Episode > 0 {
-		d.Episode = c.Episode
+	if d.Kind != detect.KindMovie {
+		d.Version = ""
+	}
+	c.Episode = max(0, math.Round(c.Episode*10)/10)
+	if c.Season < 0 || c.Season > 200 || c.Episode > 10000 {
+		return nil, false, InputError("That season or episode number is out of range.")
 	}
 
 	l.addMu.Lock()
@@ -162,10 +194,58 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	var id string
 	created := false
 	err = pgx.BeginFunc(ctx, l.db, func(tx pgx.Tx) error {
-		id = c.ItemID
-		if id == "" {
-			if id, err = l.resolve(ctx, tx, c.Page.URL, d); err != nil {
+		at, err := l.locate(ctx, tx, c.Page.URL, d, c.ItemID, c.Title == "")
+		if err != nil {
+			return err
+		}
+		if at.item == nil && d.Version != "" && c.Version == "" && c.Mode == ModeAuto && !c.Create {
+			// Nothing may be added, so another cut counts for the film that is here.
+			d.Version = ""
+			if at, err = l.locate(ctx, tx, c.Page.URL, d, c.ItemID, c.Title == ""); err != nil {
 				return err
+			}
+		}
+		if c.Version != "" && c.ItemID == "" && at.item != nil && at.item.Kind == detect.KindMovie && !strings.EqualFold(at.item.Version, d.Version) {
+			if at.item, err = l.otherVersion(ctx, tx, at.item, c.Page.URL, d.Version); err != nil {
+				return err
+			}
+		}
+		// Browsers send back the numbers they were shown. Only other ones mean something.
+		id = idOf(at.item)
+		if c.Corrected || !same(c.Season, seen.Season, at.season) || !same(c.Episode, seen.Episode, at.episode) {
+			if c.ItemID != "" {
+				id = c.ItemID // the person said which one it is, however long that is
+			}
+			if c.Episode > 0 || c.Corrected {
+				d.Episode, d.Special = c.Episode, c.Special && c.Episode > 0
+			}
+			if c.Season > 0 || c.Corrected {
+				d.Season = c.Season
+			}
+			if d.Season > 0 {
+				d.Special = false
+			}
+			if c.ItemID == "" && d.Season > 0 && d.Season != at.season {
+				if id, err = l.resolve(ctx, tx, c.Page.URL, d); err != nil {
+					return err
+				}
+			}
+		} else {
+			d.Season, d.Episode = at.season, at.episode
+			for _, p := range at.passed {
+				if err := l.finishPassed(ctx, tx, p); err != nil {
+					return err
+				}
+			}
+			if at.sequel != "" {
+				if id, created, err = l.addSequel(ctx, tx, at.item, at.sequel); err != nil {
+					return err
+				}
+			}
+			if at.ask {
+				if err := askForSequel(ctx, tx, id); err != nil {
+					return err
+				}
 			}
 		}
 		if id == "" {
@@ -192,6 +272,18 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 		if err := teach(ctx, tx, it, seen, d); err != nil {
 			return err
 		}
+		if (c.Corrected || c.Title != "" || c.ItemID != "") && plain(seen) && it.Episodic() && d.Episode > 0 && !extra(max(d.Season, 1), d.Episode) && !d.Special && !extra(1, seen.Episode) {
+			// Compared with what the page alone leads to, which the names learnt above are part of.
+			alone, err := l.locate(ctx, tx, c.Page.URL, seen, "", true)
+			if err != nil {
+				return err
+			}
+			if idOf(alone.item) != it.ID || alone.sequel != "" || alone.episode != d.Episode || (it.Kind == detect.KindTV && max(alone.season, 1) != max(d.Season, 1)) {
+				if err := l.learn(ctx, tx, seen, it, d.Season, d.Episode); err != nil {
+					return err
+				}
+			}
+		}
 		if err := l.apply(ctx, tx, it, d, c, created); err != nil {
 			return err
 		}
@@ -209,6 +301,21 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 	return it, created, nil
 }
 
+// otherVersion finds the cut that the person named for a page which leads to another one until now.
+// It returns nil when that cut is not in the library.
+func (l *Library) otherVersion(ctx context.Context, tx pgx.Tx, it *Item, rawURL, version string) (*Item, error) {
+	if _, err := tx.Exec(ctx, `DELETE FROM links WHERE item_id=$1 AND url_key=$2`, it.ID, detect.URLKey(rawURL)); err != nil {
+		return nil, err
+	}
+	found, err := l.queryItems(ctx, tx, `AND i.kind='movie' AND lower(i.version)=lower($1) AND ((i.provider<>'' AND i.provider=$2 AND i.provider_id=$3) OR
+		EXISTS (SELECT 1 FROM aliases a JOIN aliases b ON b.person_id=a.person_id AND b.title_key=a.title_key WHERE a.item_id=i.id AND b.item_id=$4)) LIMIT 1`,
+		version, it.Provider, it.ProviderID, it.ID)
+	if err != nil || len(found) == 0 {
+		return nil, err
+	}
+	return found[0], nil
+}
+
 func (l *Library) create(ctx context.Context, tx pgx.Tx, page string, d detect.Detection) (string, error) {
 	title := d.Title
 	if title == "" {
@@ -219,9 +326,9 @@ func (l *Library) create(ctx context.Context, tx pgx.Tx, page string, d detect.D
 		ids = map[string]string{}
 	}
 	var id string
-	err := tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title, description, cover_source, art_due_at, season_hint, ids)
-		VALUES ($8,$1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6, $7) RETURNING id::text`,
-		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season, ids, l.person).Scan(&id)
+	err := tx.QueryRow(ctx, `INSERT INTO items (person_id, kind, kind_sure, title, description, cover_source, art_due_at, season_hint, ids, version)
+		VALUES ($8,$1,$2,$3,$4,$5, CASE WHEN $5='' THEN NULL ELSE now() END, $6, $7, $9) RETURNING id::text`,
+		d.Kind, d.KindSure, title, d.Description, d.Image, d.Season, ids, l.person, d.Version).Scan(&id)
 	return id, err
 }
 
@@ -231,7 +338,7 @@ func teach(ctx context.Context, tx pgx.Tx, it *Item, names ...detect.Detection) 
 		if d.Title == "" || d.Title == d.Site || d.Kind == detect.KindVideo || d.Kind == detect.KindLink {
 			continue
 		}
-		if err := addAlias(ctx, tx, it, d.Title, d.Season); err != nil {
+		if err := addAlias(ctx, tx, it, d.Title, d.Season, d.Version); err != nil {
 			return err
 		}
 	}
@@ -247,7 +354,7 @@ func aliasKey(kind, title string) string {
 	return key
 }
 
-func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int) error {
+func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int, version string) error {
 	key := aliasKey(it.Kind, title)
 	if key == "" {
 		return nil
@@ -255,7 +362,7 @@ func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int
 	if season <= 1 || (it.Kind == detect.KindTV && it.KindSure) {
 		season = 0
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO aliases (person_id, title_key, season, item_id) SELECT person_id, $1, $2, id FROM items WHERE id=$3 ON CONFLICT DO NOTHING`, key, season, it.ID)
+	_, err := tx.Exec(ctx, `INSERT INTO aliases (person_id, title_key, season, item_id, version) SELECT person_id, $1, $2, id, lower($4) FROM items WHERE id=$3 ON CONFLICT DO NOTHING`, key, season, it.ID, version)
 	return err
 }
 
@@ -264,33 +371,59 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 	now := time.Now()
 	finished := c.Mode == ModeWatched || nearlyDone(c.Position, c.Duration)
 	played := c.Mode == ModeWatched || c.Position > 0
-	season, episode := 0, 0
+	season, episode := 0, 0.0
 	if it.Episodic() && d.Episode > 0 {
 		episode = d.Episode
 		season = max(d.Season, 1)
 		if it.Kind == detect.KindAnime {
 			season = 1
 		}
+		if d.Special {
+			season = 0
+		}
 	}
+	aside := extra(season, episode)
+	whole := int(episode)
 
 	// Saving an old tab must not pull a later episode back.
 	stale := c.Mode == ModeSave && it.CurrentEpisode > 0 && after(it.CurrentSeason, it.CurrentEpisode, season, episode)
 	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode) VALUES ($1,$2,$3,$4,$5,$6,$7)
 		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title,
 			season=excluded.season, episode=excluded.episode, visited_at=now()
-		WHERE NOT $8 OR (excluded.season, excluded.episode) >= (links.season, links.episode)`,
-		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave); err != nil {
+		WHERE NOT $9 AND (NOT $8 OR (excluded.season, excluded.episode) >= (links.season, links.episode))`,
+		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave, aside); err != nil {
 		return err
+	}
+	ended := false
+	if played {
+		var err error
+		if ended, err = record(ctx, tx, it, season, episode, d.Site, c, finished, now); err != nil {
+			return err
+		}
 	}
 
 	switch {
+	case aside:
+		// Being on 12.5 means that 1 to 12 are behind you. A special says nothing about the seasons.
+		if season > 0 && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
+			it.ProgressSeason, it.ProgressEpisode = season, whole
+		}
+		switch samePlace := it.CurrentSeason == season && it.CurrentEpisode == episode; {
+		case finished && samePlace:
+			it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = 0, 0, 0, 0
+		case !finished && !stale && (played || !samePlace):
+			it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = season, episode, c.Position, c.Duration
+		}
+		if it.Status != Completed {
+			it.Status = Watching
+		}
 	case episode > 0:
 		// Being on episode 7 means that 1 to 6 are behind you.
-		if after(season, episode-1, it.ProgressSeason, it.ProgressEpisode) {
-			it.ProgressSeason, it.ProgressEpisode = season, episode-1
+		if after(season, whole-1, it.ProgressSeason, it.ProgressEpisode) {
+			it.ProgressSeason, it.ProgressEpisode = season, whole-1
 		}
-		if finished && after(season, episode, it.ProgressSeason, it.ProgressEpisode) {
-			it.ProgressSeason, it.ProgressEpisode = season, episode
+		if finished && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
+			it.ProgressSeason, it.ProgressEpisode = season, whole
 		}
 		if !stale {
 			samePlace := it.CurrentSeason == season && it.CurrentEpisode == episode
@@ -315,6 +448,10 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 		case finished:
 			if it.Status != Completed {
 				it.Status, it.CompletedAt = Completed, &now
+				it.endRound()
+			} else if ended && (it.CompletedAt == nil || now.Sub(*it.CompletedAt) > sitting) {
+				it.Rewatches++
+				it.CompletedAt = &now
 			}
 			it.PositionSeconds, it.DurationSeconds = 0, 0
 		case played && it.Status != Completed:
@@ -323,14 +460,6 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 	}
 	if played || (created && episode > 0) {
 		it.LastWatchedAt = &now
-	}
-	if played {
-		if _, err := tx.Exec(ctx, `INSERT INTO history (item_id, season, episode, site, url, position_seconds, duration_seconds, finished) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-			ON CONFLICT (item_id, season, episode) DO UPDATE SET site=excluded.site, url=excluded.url, position_seconds=excluded.position_seconds,
-				duration_seconds=excluded.duration_seconds, finished=history.finished OR excluded.finished, last_at=now()`,
-			it.ID, season, episode, d.Site, c.Page.URL, c.Position, c.Duration, finished); err != nil {
-			return err
-		}
 	}
 	if c.Status != "" {
 		return l.setStatus(ctx, tx, it, c.Status)

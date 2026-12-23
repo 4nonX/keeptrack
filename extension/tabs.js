@@ -1,4 +1,4 @@
-import { api, clock, connection, ext, everywhere, kindOptions, readPosition, siteKey } from './shared.js'
+import { api, clock, connection, ext, everywhere, kindOptions, nameOf, readPosition, siteKey } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -15,6 +15,8 @@ const field = (name, value, wide) => {
   if (!wide) {
     input.type = 'number'
     input.min = '0'
+    if (name === 'Season') input.title = '0 for specials'
+    else input.step = 'any'
     input.placeholder = name === 'Season' ? 'S' : 'E'
   }
   return input
@@ -30,14 +32,14 @@ function makeRow(entry, tabIds) {
   const title = field('Title', detection.title, true)
   const address = document.createElement('span')
   address.className = 'address muted'
-  address.textContent = entry.known ? `In your library as ${entry.known.title}` : entry.url
+  address.textContent = entry.known ? `In your library as ${nameOf(entry.known)}` : entry.url
   address.title = `${entry.page_title}\n${entry.url}`
   const text = document.createElement('div')
   text.append(title, address)
   const kind = document.createElement('select')
   kind.setAttribute('aria-label', 'Type')
   kindOptions(kind, detection.kind)
-  const season = field('Season', detection.season || '')
+  const season = field('Season', detection.special ? 0 : detection.season || '')
   const episode = field('Episode', detection.episode || '')
   const showNumbers = () => {
     const episodic = kind.value === 'anime' || kind.value === 'tv'
@@ -49,7 +51,7 @@ function makeRow(entry, tabIds) {
   kind.addEventListener('change', showNumbers)
   showNumbers()
   line.append(keep, text, kind, season, episode)
-  return { entry, tabIds, line, keep, title, kind, season, episode, time }
+  return { entry, tabIds, line, keep, title, kind, season, episode, time, numbers: [season.value, episode.value] }
 }
 
 /** Where the video of a row is, in whichever of its tabs is furthest. */
@@ -124,13 +126,15 @@ async function save(close) {
   try {
     const positions = await Promise.all(chosen.map(positionOf))
     const result = await api('POST', '/import/links', {
-      entries: chosen.map(({ entry, title, kind, season, episode }, index) => ({
+      entries: chosen.map(({ entry, title, kind, season, episode, numbers }, index) => ({
         ...positions[index],
         page: { url: entry.url, title: entry.page_title },
         title: title.value.trim() === entry.detection.title ? '' : title.value.trim(),
         kind: kind.value === entry.detection.kind ? '' : kind.value,
         season: Number(season.value),
         episode: Number(episode.value),
+        special: season.value === '0',
+        corrected: season.value !== numbers[0] || episode.value !== numbers[1],
       })),
     })
     if (close && result.skipped === 0) await ext.tabs.remove(chosen.flatMap((row) => row.tabIds))

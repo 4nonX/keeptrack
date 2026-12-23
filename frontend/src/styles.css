@@ -930,6 +930,11 @@ button:disabled {
   font-weight: 800;
   overflow-wrap: anywhere;
 }
+.item-head .version {
+  font-size: 0.55em;
+  font-weight: 600;
+  color: var(--muted);
+}
 .item-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1018,6 +1023,9 @@ button:disabled {
 }
 .links li > :first-child {
   overflow-wrap: anywhere;
+}
+.counting {
+  display: block;
 }
 .links + form {
   margin-top: 0.6rem;

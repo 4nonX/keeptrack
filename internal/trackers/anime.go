@@ -43,9 +43,13 @@ func (s *Set) AniListEntries(ctx context.Context, token, user string) ([]Entry, 
 	out := make([]Entry, 0, len(list))
 	for _, e := range list {
 		out = append(out, Entry{Key: e.Media.ID, Kind: detect.KindAnime, IDs: e.Media.IDs, Title: e.Media.Title, Year: e.Media.Year, Total: e.Media.TotalEpisodes, Notes: e.Notes, Media: &e.Media, FinishedAt: e.FinishedAt,
-			State: State{Status: known(aniToLocal[e.Status]), Season: 1, Episode: e.Progress, Rating: int(math.Round(e.Score))}})
+			State: aniState(e.Status, e.Progress, e.Repeat, e.Score)})
 	}
 	return out, nil
+}
+
+func aniState(status string, progress, repeat int, score float64) State {
+	return State{Status: known(aniToLocal[status]), Season: 1, Episode: progress, Rating: int(math.Round(score)), Rewatches: repeat, Rewatching: status == "REPEATING"}
 }
 
 func known(status string) string {
@@ -72,6 +76,13 @@ func (aniList) Key(kind string, ids map[string]string) (string, bool) {
 func (c aniList) Push(ctx context.Context, a *Account, ch Change) (State, error) {
 	vars := map[string]any{"id": number(ch.IDs["anilist"]), "status": localToAni[ch.Now.Status], "progress": ch.Now.Episode}
 	decl, args := "$id:Int,$status:MediaListStatus,$progress:Int", "mediaId:$id,status:$status,progress:$progress"
+	if ch.Now.Rewatching && ch.Now.Status == Watching {
+		vars["status"] = "REPEATING"
+	}
+	if ch.Now.Rewatches != ch.Before.Rewatches {
+		vars["repeat"] = ch.Now.Rewatches
+		decl, args = decl+",$repeat:Int", args+",repeat:$repeat"
+	}
 	if ch.Now.Rating != ch.Before.Rating {
 		vars["score"] = ch.Now.Rating * 10
 		decl, args = decl+",$score:Int", args+",scoreRaw:$score"
@@ -80,14 +91,15 @@ func (c aniList) Push(ctx context.Context, a *Account, ch Change) (State, error)
 		SaveMediaListEntry struct {
 			Status   string
 			Progress int
+			Repeat   int
 			Score    float64
 		}
 	}
-	if err := c.as(ctx, a, `mutation(`+decl+`){SaveMediaListEntry(`+args+`){status progress score(format:POINT_10_DECIMAL)}}`, vars, &out); err != nil {
+	if err := c.as(ctx, a, `mutation(`+decl+`){SaveMediaListEntry(`+args+`){status progress repeat score(format:POINT_10_DECIMAL)}}`, vars, &out); err != nil {
 		return State{}, err
 	}
 	e := out.SaveMediaListEntry
-	return State{Status: known(aniToLocal[e.Status]), Season: 1, Episode: e.Progress, Rating: int(math.Round(e.Score))}, nil
+	return aniState(e.Status, e.Progress, e.Repeat, e.Score), nil
 }
 
 // ---- MyAnimeList ----
@@ -124,11 +136,12 @@ type malStatus struct {
 	Score      int    `json:"score"`
 	Watched    int    `json:"num_episodes_watched"`
 	Rewatching bool   `json:"is_rewatching"`
+	Rewatched  int    `json:"num_times_rewatched"`
 	FinishDate string `json:"finish_date"`
 }
 
 func (m malStatus) state() State {
-	st := State{Status: MALStatus(m.Status), Season: 1, Episode: m.Watched, Rating: m.Score}
+	st := State{Status: MALStatus(m.Status), Season: 1, Episode: m.Watched, Rating: m.Score, Rewatches: m.Rewatched, Rewatching: m.Rewatching}
 	if m.Rewatching {
 		st.Status = Watching
 	}
@@ -172,7 +185,7 @@ func (c myAnimeList) Pull(ctx context.Context, a *Account, _ string) ([]Entry, s
 				Next string `json:"next"`
 			} `json:"paging"`
 		}
-		q := url.Values{"fields": {"list_status,num_episodes,start_season"}, "limit": {strconv.Itoa(page)}, "offset": {strconv.Itoa(offset)}, "nsfw": {"true"}}
+		q := url.Values{"fields": {"list_status{num_times_rewatched},num_episodes,start_season"}, "limit": {strconv.Itoa(page)}, "offset": {strconv.Itoa(offset)}, "nsfw": {"true"}}
 		if err := c.call(ctx, a, http.MethodGet, "/users/@me/animelist?"+q.Encode(), nil, &in); err != nil {
 			return nil, "", err
 		}
@@ -195,6 +208,16 @@ func (myAnimeList) Key(kind string, ids map[string]string) (string, bool) {
 
 func (c myAnimeList) Push(ctx context.Context, a *Account, ch Change) (State, error) {
 	form := url.Values{"status": {localToMAL[ch.Now.Status]}, "num_watched_episodes": {strconv.Itoa(ch.Now.Episode)}}
+	again := ch.Now.Rewatching && ch.Now.Status == Watching
+	if again {
+		form.Set("status", localToMAL[Completed]) // that is how a title that is watched again is kept there
+	}
+	if again || ch.Before.Rewatching {
+		form.Set("is_rewatching", strconv.FormatBool(again))
+	}
+	if ch.Now.Rewatches != ch.Before.Rewatches {
+		form.Set("num_times_rewatched", strconv.Itoa(ch.Now.Rewatches))
+	}
 	if ch.Now.Rating != ch.Before.Rating {
 		form.Set("score", strconv.Itoa(ch.Now.Rating))
 	}
