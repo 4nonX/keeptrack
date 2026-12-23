@@ -64,9 +64,6 @@ Look for `code=` near the end. Every start makes a new code, so use the newest o
 
 [Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`.
 
-> [!NOTE]
-> Temporary, only while the image is private: sign in with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope before you pull. A public image needs no sign-in.
-
 To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
 
 **Then connect your browser.** Settings has the extension, the steps and the connection code. It works in Chromium and Firefox based browsers and in Ladybird, and a bookmark covers the rest. [Browsers and phones](docs/browsers.md) says what each one needs.
