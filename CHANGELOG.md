@@ -4,6 +4,14 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Added
+
+- If you open a “Resume at” link in a browser where KeepTrack doesn't follow the site or may not see its player, it asks for that first and then continues at the saved time. Before, the video silently started at the beginning.
+
+### Fixed
+
+- An episode that is already marked as watched offers “Resume at” when you watch it again and stop halfway. Before, the button only opened the page.
+
 ## [1.8.1] - 2026-12-23
 
 Update the server, then load the new extension from Settings in each browser and reload the pages you have open.

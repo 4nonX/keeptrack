@@ -5,7 +5,7 @@ import { api, messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
-import { airs, caughtUp, clock, episodeLabel, isEpisodic, openTarget, unfinished } from '../format'
+import { airs, caughtUp, clock, episodeLabel, isEpisodic, openTarget, stoppedIn } from '../format'
 import { useAction, useItems, useTitle } from '../hooks'
 import { sectionNames, useLook } from '../look'
 import type { Item } from '../types'
@@ -113,7 +113,7 @@ function Waiting({ items }: { items: Item[] }) {
 function ResumeCard({ item }: { item: Item }) {
   const advance = useAction({ run: () => api<Item>('POST', `/items/${item.id}/advance`, { delta: 1 }) })
   const target = openTarget(item)
-  const current = unfinished(item)
+  const current = stoppedIn(item)
   const episode = current ?? { season: item.next_season, episode: item.next_episode }
   const named = !current || (current.season === item.next_season && current.episode === item.next_episode)
   return (

@@ -155,6 +155,12 @@ export async function readPosition(tab) {
   return found.sort((a, b) => b.duration - a.duration)[0] ?? { position: 0, duration: 0 }
 }
 
+/** 284 becomes "4:44". */
+export const clock = (seconds) => {
+  const [hours, minutes, rest] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+  return [...(hours ? [hours, String(minutes).padStart(2, '0')] : [minutes]), String(rest).padStart(2, '0')].join(':')
+}
+
 /** Access to every site, which people may choose so that they aren't asked for each player. */
 export const everywhere = { origins: ['*://*/*'] }
 

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Continue with KeepTrack</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="resume.js"></script>
+  </head>
+  <body class="full">
+    <h1>Continue at <span id="time"></span></h1>
+    <p>In this browser, KeepTrack may not be able to see the player on <strong id="site"></strong> yet. Then the video would start at the beginning, and your place would not be saved.</p>
+    <p>Players often come from other addresses, so this needs access to all sites. KeepTrack reads only pages you save and sites you follow.</p>
+    <p id="message" class="problem" role="alert" hidden></p>
+    <div class="actions">
+      <a id="open">Only open the page</a>
+      <button type="button" id="follow" class="main">Allow, follow this site and continue</button>
+    </div>
+  </body>
+</html>

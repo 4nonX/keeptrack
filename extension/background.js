@@ -1,15 +1,27 @@
-import { api, belongsTo, connection, connectTo, ext, originPattern, followed, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, connectTo, everywhere, ext, originPattern, followed, missingPlayers, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
-/** Runs the watcher wherever the person allowed it. */
-async function register() {
+const linksId = 'keeptrack-links'
+
+let lastRegister = Promise.resolve()
+/** Runs the scripts where they are needed, one change at a time. */
+function register() {
+  lastRegister = lastRegister.then(registerNow, registerNow)
+  return lastRegister
+}
+
+/** The watcher runs wherever the person allowed it: links from KeepTrack continue on sites that aren't followed, too. */
+async function registerNow() {
   const { origins = [] } = await ext.permissions.getAll()
-  const { sites = {} } = await ext.storage.local.get('sites')
-  const existing = await ext.scripting.getRegisteredContentScripts({ ids: [scriptId] })
-  if (existing.length > 0) await ext.scripting.unregisterContentScripts({ ids: [scriptId] })
-  if (Object.keys(sites).length === 0 || origins.length === 0) return
+  const to = await connection()
+  const existing = await ext.scripting.getRegisteredContentScripts({ ids: [scriptId, linksId] })
+  if (existing.length > 0) await ext.scripting.unregisterContentScripts({ ids: existing.map((script) => script.id) })
+  if (origins.length === 0) return
+  const home = to && originPattern(to.server)
+  const links = home && (await ext.permissions.contains({ origins: [home] })) ? [{ id: linksId, matches: [home], js: ['links.js'], runAt: 'document_start', persistAcrossSessions: true }] : []
   await ext.scripting.registerContentScripts([
+    ...links,
     { id: scriptId, matches: origins, js: ['page.js', 'content.js'], allFrames: true, runAt: 'document_idle', persistAcrossSessions: true },
   ])
 }
@@ -35,6 +47,8 @@ async function watchOpenTabs() {
       if (tab.discarded || !tab.url || !(await followed(tab.url))) return
       await badge(tab.id, '', '#0c5f63', 'KeepTrack')
       await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['page.js', 'content.js'] }).catch(() => undefined)
+      // The page may have named its players before the site was followed.
+      await onPlayers({ players: await missingPlayers(tab) }, { tab })
     }),
   )
 }
@@ -163,7 +177,14 @@ async function onResumePoint(_message, sender) {
   return wanted?.page === withoutMark(tab.url) ? { at: wanted.at } : null
 }
 
-const onResumed = (_message, sender) => ext.storage.session.remove(resumeKey(sender.tab))
+async function onResumed(_message, { tab }) {
+  await ext.storage.session.remove(resumeKey(tab))
+  const site = tab.url ? await followed(tab.url) : null
+  if (!site || site.jumps) return
+  const { sites = {} } = await ext.storage.local.get('sites')
+  sites[site.site] = { ...sites[site.site], jumps: true }
+  await ext.storage.local.set({ sites })
+}
 
 /** Per video: when its newest report was made, the one that waits, and the work in progress. */
 const reports = new Map()
@@ -212,6 +233,15 @@ async function onPlayers({ players }, { tab }) {
   if (missing.length === 0) return
   const names = missing.map((origin) => new URL(origin).hostname).join(', ')
   await badge(tab.id, '!', '#a92c22', `KeepTrack can’t see the player from ${names}, so your place is not saved. Open KeepTrack here and choose “Allow it”.`)
+}
+
+/** Opens a link that continues a video. If this browser can't jump there yet, a page explains it and offers what is missing. */
+async function onOpenLink({ url }, { tab }) {
+  const site = await followed(url)
+  // Which address the player comes from only shows once the page is open. A jump that worked before is proof enough.
+  const ready = site && (await ext.permissions.contains({ origins: sitePatterns(url) })) && (site.jumps || (await ext.permissions.contains(everywhere)))
+  const address = ready ? url : `${ext.runtime.getURL('resume.html')}#${encodeURIComponent(url)}`
+  await ext.tabs.create({ url: address, index: tab.index + 1, openerTabId: tab.id })
 }
 
 async function onPicked({ field, selector }, sender) {
@@ -278,7 +308,7 @@ ext.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 
-const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'open-link': onOpenLink, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
@@ -310,6 +340,9 @@ ext.permissions.onAdded.addListener(() => {
   void finishFollowing()
   finishConnecting().catch((error) => console.warn('KeepTrack: could not connect', error))
   startHandOver().catch((error) => console.warn('KeepTrack: the file was not handed over', error))
+})
+ext.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.server) register().catch((error) => console.warn('KeepTrack: could not start', error))
 })
 ext.permissions.onRemoved.addListener(() => void register())
 ext.alarms.onAlarm.addListener(() => {

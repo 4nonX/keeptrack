@@ -1,4 +1,4 @@
-import { api, connection, ext, everywhere, kindOptions, readPosition, siteKey } from './shared.js'
+import { api, clock, connection, ext, everywhere, kindOptions, readPosition, siteKey } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -50,11 +50,6 @@ function makeRow(entry, tabIds) {
   showNumbers()
   line.append(keep, text, kind, season, episode)
   return { entry, tabIds, line, keep, title, kind, season, episode, time }
-}
-
-const clock = (seconds) => {
-  const [hours, minutes, rest] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-  return [...(hours ? [hours, String(minutes).padStart(2, '0')] : [minutes]), String(rest).padStart(2, '0')].join(':')
 }
 
 /** Where the video of a row is, in whichever of its tabs is furthest. */

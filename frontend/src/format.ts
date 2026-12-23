@@ -72,9 +72,15 @@ export function unfinished(item: Item): { season: number; episode: number } | nu
   return item.current_episode > 0 && ahead ? { season: item.current_season, episode: item.current_episode } : null
 }
 
+/** The episode that a video was stopped in: an unfinished one, or a watched one that was started again. */
+export function stoppedIn(item: Item): { season: number; episode: number } | null {
+  if (item.resume_url && item.current_episode > 0) return { season: item.current_season, episode: item.current_episode }
+  return unfinished(item)
+}
+
 /** True when everything that is out has been seen. */
 export function caughtUp(item: Item): boolean {
-  if (!isEpisodic(item) || unfinished(item)) return false
+  if (!isEpisodic(item) || stoppedIn(item)) return false
   if (item.air_status === 'upcoming') return true
   return item.air_status === 'airing' && item.aired_count > 0 && item.watched_count >= item.aired_count
 }

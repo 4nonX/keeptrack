@@ -262,6 +262,14 @@ func TestResumeLinks(t *testing.T) {
 	if err != nil || it.ResumeURL != "" || len(d.History) != 1 || d.History[0].ResumeURL != "https://anime.example/w/5#keeptrack-t=1250" {
 		t.Fatalf("%q %+v %v", it.ResumeURL, d, err)
 	}
+	// Watching it again and stopping halfway offers that place, until the next episode is ticked off.
+	it = watch("https://anime.example/w/5", "Mushishi Episode 5", 284)
+	if want := "https://anime.example/w/5#keeptrack-t=284"; it.ResumeURL != want || it.ProgressEpisode != 5 {
+		t.Fatalf("got %q at episode %d", it.ResumeURL, it.ProgressEpisode)
+	}
+	if it, err = l.Advance(ctx, it.ID, 1); err != nil || it.ResumeURL != "" || it.PositionSeconds != 0 {
+		t.Fatalf("%+v %v", it, err)
+	}
 	video, _, err := l.AddURL(ctx, Address{URL: "https://youtu.be/dQw4w9WgXcQ?t=3", Position: 61, Duration: 212})
 	if err != nil || video.ResumeURL != "https://youtu.be/dQw4w9WgXcQ?t=61s" {
 		t.Fatalf("%+v %v", video, err)

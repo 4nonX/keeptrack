@@ -23,6 +23,11 @@ const (
 // finishedShare is how much of a video counts as watched, which leaves room for credits.
 const finishedShare = 0.85
 
+// nearlyDone reports whether a video that was stopped here counts as watched.
+func nearlyDone(position, duration int) bool {
+	return duration > 0 && float64(position) >= finishedShare*float64(duration)
+}
+
 // Capture is a report from a browser about a page.
 type Capture struct {
 	Page detect.Page `json:"page"`
@@ -257,7 +262,7 @@ func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int
 // apply moves an item's progress according to a capture.
 func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detection, c Capture, created bool) error {
 	now := time.Now()
-	finished := c.Mode == ModeWatched || (c.Duration > 0 && float64(c.Position) >= finishedShare*float64(c.Duration))
+	finished := c.Mode == ModeWatched || nearlyDone(c.Position, c.Duration)
 	played := c.Mode == ModeWatched || c.Position > 0
 	season, episode := 0, 0
 	if it.Episodic() && d.Episode > 0 {

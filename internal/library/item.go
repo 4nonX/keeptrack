@@ -155,7 +155,8 @@ func (l *Library) queryItems(ctx context.Context, q querier, more string, args .
 
 func (i *Item) finish() {
 	seen := i.CurrentEpisode > 0 && !after(i.CurrentSeason, i.CurrentEpisode, i.ProgressSeason, i.ProgressEpisode)
-	if i.PositionSeconds > 0 && !seen {
+	// An episode that was ticked off can still be watched again and stopped halfway.
+	if i.PositionSeconds > 0 && !(seen && nearlyDone(i.PositionSeconds, i.DurationSeconds)) {
 		i.ResumeURL = detect.ResumeURL(i.ResumeURL, i.PositionSeconds)
 	} else {
 		i.ResumeURL = ""

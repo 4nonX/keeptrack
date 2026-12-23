@@ -258,6 +258,40 @@ try {
     }
   })
 
+  await step('a watched episode that is started again can be resumed, also in a browser that does not follow the site yet', async () => {
+    const call = (path, options) => web.evaluate(([to, what]) => fetch(to, what).then((r) => r.status), [path, options])
+    const page = await context.newPage()
+    await page.goto(at('www.miruro.test', '/hidden/abc/mushishi?ep=7'))
+    const first = await playHidden(page, 200)
+    const item = await until('the episode', async () => ((i) => (i?.position_seconds === first ? i : null))(await find('Mushishi')))
+    await call(`/api/v1/items/${item.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"progress_episode":7}' })
+    assert.equal((await find('Mushishi')).resume_url, '')
+    const stopped = await playHidden(page, 280)
+    await until(`second ${stopped}`, async () => (await find('Mushishi'))?.position_seconds === stopped)
+    await page.close()
+
+    await worker.evaluate(() => chrome.storage.local.set({ sites: {} }))
+    await web.goto(server)
+    const label = `Resume at ${Math.floor(stopped / 60)}:${String(stopped % 60).padStart(2, '0')}`
+    const [asked] = await Promise.all([context.waitForEvent('page'), web.getByRole('link', { name: label }).click()])
+    await asked.getByText('miruro.test').waitFor()
+    await asked.screenshot({ path: join(shots, 'extension-resume.png') })
+    await asked.getByRole('button', { name: 'Allow, follow this site and continue' }).click()
+    await asked.waitForURL(/mushishi/)
+    const place = async (tab) => {
+      const frame = tab.frames().find((f) => f.url().includes('/component'))
+      return frame ? frame.evaluate(() => Math.floor(document.querySelector('x-video').shadowRoot.querySelector('video').currentTime)) : -1
+    }
+    await until('the jump', async () => (await place(asked)) === stopped)
+    await asked.close()
+    // From now on nothing is asked.
+    const [direct] = await Promise.all([context.waitForEvent('page'), web.getByRole('link', { name: label }).click()])
+    await until('the second jump', async () => direct.url().includes('mushishi') && (await place(direct)) === stopped)
+    await direct.close()
+    await call(`/api/v1/items/${item.id}`, { method: 'DELETE' })
+    await worker.evaluate(() => chrome.storage.local.set({ sites: { 'animesite.test': { add: true }, 'miruro.test': { add: true } } }))
+  })
+
   await step('reaching the end marks the episode as watched', async () => {
     const frame = await play(show, 1150)
     await until('episode 5', async () => (await find('Frieren')).progress_episode === 5, 20_000)
