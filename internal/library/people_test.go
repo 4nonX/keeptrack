@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,6 +22,18 @@ func everything(t *testing.T, l *Library) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A backup lists rows as PostgreSQL returns them, and that order can change by itself.
+	tables := map[string][]string{}
+	for name, data := range b.Tables {
+		var rows []json.RawMessage
+		if err := json.Unmarshal(data, &rows); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range rows {
+			tables[name] = append(tables[name], string(row))
+		}
+		slices.Sort(tables[name])
+	}
 	connections, err := l.Connections(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +46,7 @@ func everything(t *testing.T, l *Library) string {
 	if err := l.db.QueryRow(ctx, `SELECT coalesce(json_agg(s ORDER BY service, remote_key), '[]')::text FROM sync_state s WHERE person_id=$1`, l.person).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := json.Marshal([]any{b.Tables, b.Covers, b.Look, connections, handoffs, state})
+	raw, err := json.Marshal([]any{tables, b.Covers, b.Look, connections, handoffs, state})
 	if err != nil {
 		t.Fatal(err)
 	}
