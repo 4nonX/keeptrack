@@ -16,8 +16,18 @@ Settings has the download, the steps and the connection code. The quickest way t
 | Firefox, and Firefox for Android (142 or later) | Only keeps extensions signed by Mozilla. Upload the .xpi at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) with your own free account, choose “On your own”, and install the signed file you get back. Settings has the steps. |
 | Titanium on Android | Choose the .zip under “Install from file” in the options of its built-in extension. No signing needed. Not tested on a phone yet. |
 | Ladybird 2026.51 or later (macOS, Linux) | In `about:settings#advanced` turn on "Allow unsigned extensions". Then in `about:extensions`, "Install from file…", pick the .xpi, tick "I trust this extension" and choose "Add". If the file is not listed, rename it to end in `.zip`. |
-| Anything else, such as Chrome or Vanadium on Android | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, but can't follow a video. |
+| Anything else, such as Chrome or Vanadium on Android | Use the “Save to KeepTrack” bookmark from Settings. It saves the page and episode, and the time if it can see the player, but can't follow a video. |
 
 Every browser gets its own connection code, and all of them share one library.
 
+## On a phone
+
 On Android, Chrome can install KeepTrack as an app when it is served over HTTPS. It then appears in the share menu, so you can share a page or video to it. On GrapheneOS that is reported not to work; there, use Titanium with the extension.
+
+The installed app shows the same library and the same “Resume at 12:34” buttons, but it can't contain the extension. What a resume link does depends on the browser that opens it:
+
+- **YouTube, Twitch, Vimeo and Netflix:** the link carries the site's own start time, so no extension is needed.
+- **Other sites, in a browser with the extension:** the video jumps to the saved second if you follow the site there.
+- **Other sites, without the extension:** the page opens, but the video doesn't jump. Choose the “Save to KeepTrack” bookmark once on that page to jump, if it can see the player. Otherwise go to the time shown on the button yourself.
+
+Without the extension, nothing you watch on the phone is saved by itself. Share the page to KeepTrack to save it, or use the bookmark, which also saves the time if it can see the player.

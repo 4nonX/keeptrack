@@ -53,9 +53,15 @@ cp .env.example .env      # then set POSTGRES_PASSWORD in .env
 docker compose up -d --build
 ```
 
-Open `http://<server>:8080` and create your account straight away, because the first visitor gets to do that. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
+Open `http://<server>:8080` and create your account straight away. If port 8080 is taken, change `KEEPTRACK_PORT` in `.env`.
 
-[Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`. While the image is private, sign in first with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope.
+> [!IMPORTANT]
+> Until the account exists, anyone who can reach the port can create it, and Compose opens the port on all of the server's network addresses. If others can reach the server, set `KEEPTRACK_PORT=127.0.0.1:8080` before the first start. Only the server itself can then open KeepTrack. From your own computer, run `ssh -L 8080:localhost:8080 <server>` and create the account at `http://localhost:8080`. Afterwards, keep that setting if your reverse proxy runs directly on the server, or change it back and run `docker compose up -d`.
+
+[Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`.
+
+> [!NOTE]
+> Temporary, only while the image is private: sign in with `docker login ghcr.io` and a GitHub token that has the `read:packages` scope before you pull. A public image needs no sign-in.
 
 To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
 
@@ -66,7 +72,7 @@ To reach KeepTrack from outside your home, put it behind a reverse proxy with HT
 Your sites each have their own account, and most offer no way to read it from outside. KeepTrack therefore doesn't need those accounts. A browser extension reads the page you are on (title, season, episode) and the position of the video player, and reports that to your own server. It works the same on every site and never sees your passwords.
 
 - The exact second is saved when you pause, leave the page or close the tab, and every 10 seconds in between.
-- “Resume at 12:34” opens the page and jumps there. YouTube, Twitch, Vimeo and Netflix get their own start time links, which work on any device. On all other sites the extension moves the player, so the site has to be followed in the browser that opens the link.
+- “Resume at 12:34” opens the page and jumps there. YouTube, Twitch, Vimeo and Netflix get their own start time links, which work on any device. On all other sites the extension moves the player, so the site has to be followed in the browser that opens the link. Without the extension, as in most phone browsers, the link opens the right page but the video doesn't jump. [What works on a phone](docs/browsers.md#on-a-phone)
 - An episode counts as watched at 85% of its length. Its history entry still remembers where you stopped.
 - Being on episode 7 marks 1 to 6 as watched. Going back to an old episode never lowers your progress.
 - The same show on two sites is one item, with a link to each site.
@@ -102,7 +108,7 @@ The server sends these services the titles it looks up, and nothing else. Servic
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `POSTGRES_PASSWORD` | none | Database password, letters and digits |
+| `POSTGRES_PASSWORD` | none | Database password. Use only letters and digits: it becomes part of the database address as it is, where characters such as `@`, `/` or `%` stop KeepTrack from connecting |
 | `KEEPTRACK_PORT` | `8080` | Port on the host |
 | `KEEPTRACK_IMAGE` | `keeptrack:<version>`, built here | Uses a published image |
 | `TMDB_API_KEY` | empty | Uses TMDB for films |
