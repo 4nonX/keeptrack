@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Fixed
+
+- “Save open tabs” and the extension's description say again what the extension does: it saves your place on every site you allow, and no longer has to be turned on for each one.
+
 ## [1.9.0] - 2026-12-24
 
 **Before you update, use “Download backup” in Settings.** The first start changes the database, and older versions can't read it afterwards. Then load the new extension from Settings in each browser and choose “Allow all sites” once in its options.

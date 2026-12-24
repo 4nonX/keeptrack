@@ -113,7 +113,10 @@ The server sends these services the titles it looks up, and nothing else. Servic
 ## Look after it
 
 - **Back up:** Settings has “Download backup”. The file holds the whole library of the person who is signed in, and can also be restored into the library of somebody else.
-- **Update:** replace the files, then run `docker compose up -d --build`. The database is migrated on start.
+- **Update:** see in the [changelog](CHANGELOG.md) what to do first, such as a backup. Then:
+  1. Replace the files, with `git pull` if you cloned them.
+  2. Run `docker compose up -d --build`. If you use a published image, write the new version into `KEEPTRACK_IMAGE` in `.env` instead, then run `docker compose pull` and `docker compose up -d --no-build`. The database is migrated on start.
+  3. If the extension changed, load the new one from Settings in each browser. It doesn't update by itself.
 - **Forgot the password:** `docker compose exec app /keeptrack reset-password`. If several people use the server, add the user name at the end.
 - **Logs:** `docker compose logs app`
 
