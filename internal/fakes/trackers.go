@@ -20,11 +20,14 @@ type Listed struct {
 	Status   string
 	Progress int
 	Rating   int
-	Kind     string // "movies" or "shows", on Trakt and Simkl
-	Seen     map[[2]int]int
-	Title    string
-	Year     int
-	IDs      map[string]any
+	// Repeat and Again are how AniList and MyAnimeList keep what is watched again.
+	Repeat int
+	Again  bool
+	Kind   string // "movies" or "shows", on Trakt and Simkl
+	Seen   map[[2]int]int
+	Title  string
+	Year   int
+	IDs    map[string]any
 }
 
 // Accounts are the lists that a person has on the fake services.
@@ -152,7 +155,10 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 		limit, _ := strconv.Atoi(r.FormValue("limit"))
 		for _, id := range ids[min(from, len(ids)):min(from+limit, len(ids))] {
 			e := a.MAL[id]
-			rows = append(rows, object{"node": object{"id": id, "title": e.Title, "num_episodes": 0}, "list_status": object{"status": malNames[e.Status], "score": e.Rating, "num_episodes_watched": e.Progress, "is_rewatching": false}})
+			rows = append(rows, object{"node": object{"id": id, "title": e.Title, "num_episodes": 0}, "list_status": object{"status": malNames[e.Status], "score": e.Rating, "num_episodes_watched": e.Progress, "is_rewatching": e.Again}})
+			if strings.Contains(r.FormValue("fields"), "list_status{num_times_rewatched}") {
+				rows[len(rows)-1]["list_status"].(object)["num_times_rewatched"] = e.Repeat
+			}
 		}
 		paging := object{}
 		if from+limit < len(ids) {
@@ -180,8 +186,14 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 		if r.PostForm.Has("score") {
 			e.Rating, _ = strconv.Atoi(r.PostForm.Get("score"))
 		}
+		if r.PostForm.Has("num_times_rewatched") {
+			e.Repeat, _ = strconv.Atoi(r.PostForm.Get("num_times_rewatched"))
+		}
+		if r.PostForm.Has("is_rewatching") {
+			e.Again = r.PostForm.Get("is_rewatching") == "true"
+		}
 		a.Writes["myanimelist"]++
-		answer(w, 200, object{"status": malNames[e.Status], "score": e.Rating, "num_episodes_watched": e.Progress, "is_rewatching": false})
+		answer(w, 200, object{"status": malNames[e.Status], "score": e.Rating, "num_episodes_watched": e.Progress, "is_rewatching": e.Again, "num_times_rewatched": e.Repeat})
 	}))
 
 	// Trakt.
@@ -497,6 +509,7 @@ func (s *Services) sync(w http.ResponseWriter, r *http.Request, service string, 
 
 type aniVars struct {
 	ID, Progress, Score int
+	Repeat              *int
 	Status              string
 }
 
@@ -532,17 +545,28 @@ func (s *Services) aniAccount(w http.ResponseWriter, r *http.Request, query stri
 				e.Status = local
 			}
 		}
+		e.Again = vars.Status == "REPEATING"
+		if e.Again {
+			e.Status = Watching
+		}
+		if vars.Repeat != nil {
+			e.Repeat = *vars.Repeat
+		}
 		e.Progress = vars.Progress
 		if strings.Contains(query, "scoreRaw") {
 			e.Rating = vars.Score / 10
 		}
 		a.Writes["anilist"]++
-		answer(w, 200, object{"data": object{"SaveMediaListEntry": object{"status": vars.Status, "progress": e.Progress, "score": e.Rating}}})
+		answer(w, 200, object{"data": object{"SaveMediaListEntry": object{"status": vars.Status, "progress": e.Progress, "repeat": e.Repeat, "score": e.Rating}}})
 	case strings.Contains(query, "MediaListCollection"):
 		rows := []object{}
 		for _, id := range slices.Sorted(maps.Keys(a.AniList)) {
 			e := a.AniList[id]
-			rows = append(rows, object{"status": names[e.Status], "progress": e.Progress, "score": e.Rating, "notes": nil, "media": media(id)})
+			status := names[e.Status]
+			if e.Again {
+				status = "REPEATING"
+			}
+			rows = append(rows, object{"status": status, "progress": e.Progress, "repeat": e.Repeat, "score": e.Rating, "notes": nil, "media": media(id)})
 		}
 		answer(w, 200, object{"data": object{"MediaListCollection": object{"lists": []object{{"entries": rows}}}}})
 	default:

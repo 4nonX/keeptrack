@@ -75,9 +75,13 @@ Your sites each have their own account, and most offer no way to read it from ou
 - The exact second is saved when you pause, leave the page or close the tab, and every 10 seconds in between.
 - “Resume at 12:34” opens the page and jumps there. YouTube, Twitch, Vimeo and Netflix get their own start time links, which work on any device. On all other sites the extension moves the player, so it needs access to the site in the browser that opens the link. Without the extension, as in most phone browsers, the link opens the right page but the video doesn't jump. [What works on a phone](docs/browsers.md#on-a-phone)
 - An episode counts as watched at 85% of its length. Its history entry still remembers where you stopped.
+- If you watch an episode or film again, that gets a history entry of its own. “Watch again” starts a finished title over and counts how often you finished it.
 - Being on episode 7 marks 1 to 6 as watched. Going back to an old episode never lowers your progress.
 - The same show on two sites is one item, with a link to each site.
 - Each anime season is its own item, as on AniList. A TV show keeps all its seasons in one item.
+- Some sites count on through all seasons. KeepTrack compares that with the number of episodes in each season: episode 26 of an anime whose first season has 25 becomes episode 1 of the next one. Where that is not enough, correct the number once in the extension's window, and it applies to the later episodes of that title on that site.
+- Specials (season 0) and half episodes such as 12.5 are kept in the history and can be resumed. They don't move your place in the regular episodes.
+- A director's cut or another version of a film is its own item next to the usual one.
 
 ## Make it yours
 
@@ -127,6 +131,7 @@ The server sends these services the titles it looks up, and nothing else. Servic
 
 - Following a video needs the extension. The bookmark saves the page and the episode, but no position while you watch.
 - The extension reads what a page shows. A site with an unusual layout may need to be taught once where its title and episode are.
+- Connected services know less than KeepTrack. Specials, half episodes and single history entries stay here. Watching again reaches AniList and MyAnimeList, while Trakt and Simkl keep the first time. Of several versions of a film, only the usual one is sent, or the oldest if you don't have that one.
 
 ## Contributing
 

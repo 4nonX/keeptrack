@@ -15,10 +15,18 @@ import (
 	"keeptrack/internal/fetch"
 )
 
-const backupVersion = 1
+// backupVersion went to 2 when history began to keep every viewing.
+const backupVersion = 2
+
+// backupDefaults fill in what older backups lack.
+var backupDefaults = map[string]string{
+	"items":   `{"ids": {}, "version": "", "rewatches": 0, "rewatching": false}`,
+	"aliases": `{"version": ""}`,
+	"links":   `{"said": false}`,
+}
 
 // Tables in an order that satisfies their references.
-var backupTables = []string{"items", "episodes", "links", "aliases", "history", "site_rules"}
+var backupTables = []string{"items", "episodes", "links", "aliases", "history", "numbering", "site_rules"}
 
 // backupOwner is the condition for the rows t of a table that belong to the person $1.
 func backupOwner(table string) string {
@@ -119,10 +127,10 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 				SELECT e, old_id, CASE WHEN EXISTS (SELECT 1 FROM items WHERE id=own_id) OR EXISTS (SELECT 1 FROM items WHERE id=old_id AND person_id<>$2::uuid)
 					THEN own_id ELSE old_id END AS id FROM file
 			), added AS (
-				INSERT INTO items SELECT r.* FROM named n, jsonb_populate_record(NULL::items, '{"ids": {}}'::jsonb || n.e || jsonb_build_object('id', n.id, 'person_id', $2::uuid)) r
+				INSERT INTO items SELECT r.* FROM named n, jsonb_populate_record(NULL::items, $3::jsonb || n.e || jsonb_build_object('id', n.id, 'person_id', $2::uuid)) r
 				ON CONFLICT DO NOTHING RETURNING id
 			)
-			INSERT INTO restored SELECT n.old_id, a.id FROM added a JOIN named n USING (id) ON CONFLICT DO NOTHING`, string(b.Tables["items"]), l.person)
+			INSERT INTO restored SELECT n.old_id, a.id FROM added a JOIN named n USING (id) ON CONFLICT DO NOTHING`, string(b.Tables["items"]), l.person, backupDefaults["items"])
 		if err != nil {
 			return InputError("The items in that backup could not be read.")
 		}
@@ -142,11 +150,11 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 				from += ` JOIN restored m ON m.old_id = (e->>'item_id')::uuid`
 				set = `jsonb_build_object('person_id', $2::uuid, 'item_id', m.id)`
 			}
-			if t == "links" {
-				set += ` || jsonb_build_object('id', gen_random_uuid())` // nothing refers to the id of a link
+			if t == "links" || t == "history" || t == "numbering" {
+				set += ` || jsonb_build_object('id', gen_random_uuid())` // nothing refers to these ids
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO `+ident+` SELECT r.* FROM `+from+`, jsonb_populate_record(NULL::`+ident+`, e || `+set+`) r ON CONFLICT DO NOTHING`,
-				string(b.Tables[t]), l.person); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO `+ident+` SELECT r.* FROM `+from+`, jsonb_populate_record(NULL::`+ident+`, $3::jsonb || e || `+set+`) r ON CONFLICT DO NOTHING`,
+				string(b.Tables[t]), l.person, or(backupDefaults[t], "{}")); err != nil {
 				return InputError("The " + t + " in that backup could not be read.")
 			}
 		}
@@ -158,6 +166,12 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 				return err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO look (person_id, data) VALUES ($1,$2) ON CONFLICT DO NOTHING`, l.person, data); err != nil {
+				return err
+			}
+		}
+		if b.Version < 2 {
+			// Season 0 stood for an unknown one then, and means a special now.
+			if _, err := tx.Exec(ctx, `UPDATE links SET season=1 WHERE item_id IN (SELECT id FROM restored) AND season=0 AND episode>0`); err != nil {
 				return err
 			}
 		}

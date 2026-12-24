@@ -4,13 +4,20 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
-Update the server, then load the new extension from Settings in each browser and choose “Allow all sites” once in its options.
+## [1.9.0] - 2026-12-24
+
+**Before you update, use “Download backup” in Settings.** The first start changes the database, and older versions can't read it afterwards. Then load the new extension from Settings in each browser and choose “Allow all sites” once in its options.
 
 ### Added
 
 - Your place in videos is saved from the start on every site KeepTrack may see, for titles in your library. You can turn off single sites or all of them. Before, every site had to be turned on by hand.
 - The extension finds players that sites hide: in closed web components, in frames without an address of their own, and videos that are never put into the page.
 - If a page doesn't say which episode is playing, the name in the browser's media controls is used.
+- **Watching again:** every viewing has its own entry in the history. “Watch again” on a finished title starts it over and counts the round, and you can stop halfway without losing anything. AniList and MyAnimeList are told about it.
+- History entries can be added for any day, and removed.
+- **Specials and half episodes:** season 0 and numbers such as 12.5 are recognised, saved and resumed without moving your place in the regular episodes.
+- **Versions of a film:** a director's cut or an extended edition is its own item, with its own progress and rating, next to the usual one. KeepTrack reads the version from the page, and you can also add one yourself.
+- **Sites that number episodes differently:** if a site counts on through all seasons, KeepTrack finds the right season by itself. If a number is still wrong, correct it once in the extension's window. That title's later episodes on that site then follow, and the item page lists the correction so that you can remove it.
 
 ### Changed
 

@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api } from '../api'
-import { kindNames, kinds } from '../format'
+import { kindNames, kinds, nameOf } from '../format'
 import { useAction, useTitle } from '../hooks'
 import type { ImportEntry, ImportSummary, Kind } from '../types'
 
@@ -11,9 +11,14 @@ interface Row {
   keep: boolean
   title: string
   kind: Kind
-  season: number
-  episode: number
+  /** null when it is not known. Season 0 holds the specials. */
+  season: number | null
+  episode: number | null
 }
+
+const seasonOf = (entry: ImportEntry) => (entry.detection.special ? 0 : entry.detection.season || null)
+const episodeOf = (entry: ImportEntry) => entry.detection.episode || null
+const numberIn = (field: HTMLInputElement) => (field.value === '' ? null : Number(field.value))
 
 const said = (s: ImportSummary) =>
   [`${s.added} added`, s.updated ? `${s.updated} updated` : '', s.skipped ? `${s.skipped} skipped` : ''].filter(Boolean).join(', ')
@@ -35,8 +40,8 @@ export function ImportPage() {
           keep: true,
           title: entry.detection.title,
           kind: entry.detection.kind,
-          season: entry.detection.season,
-          episode: entry.detection.episode,
+          season: seasonOf(entry),
+          episode: episodeOf(entry),
         })),
       )
     },
@@ -55,8 +60,10 @@ export function ImportPage() {
             page: { url: r.entry.url, title: r.entry.page_title },
             title: r.title === r.entry.detection.title ? '' : r.title,
             kind: r.kind === r.entry.detection.kind ? '' : r.kind,
-            season: r.season,
-            episode: r.episode,
+            season: r.season ?? 0,
+            episode: r.episode ?? 0,
+            special: r.season === 0,
+            corrected: r.season !== seasonOf(r.entry) || r.episode !== episodeOf(r.entry),
           })),
       }),
     onDone: finish,
@@ -76,7 +83,7 @@ export function ImportPage() {
     return (
       <section>
         <h1>Check what was found</h1>
-        <p className="muted">Fix anything that was read wrong. Tabs of the same show become one item at the latest episode.</p>
+        <p className="muted">Fix anything that was read wrong. Season 0 is for specials. Tabs of the same show become one item at the latest episode.</p>
         <ul className="review">
           {rows.map((row, i) => {
             const episodic = row.kind === 'anime' || row.kind === 'tv'
@@ -88,7 +95,7 @@ export function ImportPage() {
                   <a className="muted" href={row.entry.url} target="_blank" rel="noreferrer" title={row.entry.page_title}>
                     {row.entry.url}
                   </a>
-                  {row.entry.known && <span className="known">Already in your library as {row.entry.known.title}</span>}
+                  {row.entry.known && <span className="known">Already in your library as {nameOf(row.entry.known)}</span>}
                 </div>
                 <select value={row.kind} aria-label="Type" onChange={(e) => change(i, { kind: e.target.value as Kind })}>
                   {kinds.map((k) => (
@@ -101,11 +108,11 @@ export function ImportPage() {
                   <span className="review-numbers">
                     <label>
                       S<span className="visually-hidden">eason</span>
-                      <input type="number" min={0} value={row.season || ''} onChange={(e) => change(i, { season: Number(e.target.value) })} />
+                      <input type="number" min={0} value={row.season ?? ''} title="0 for specials" onChange={(e) => change(i, { season: numberIn(e.target) })} />
                     </label>
                     <label>
                       E<span className="visually-hidden">pisode</span>
-                      <input type="number" min={0} value={row.episode || ''} onChange={(e) => change(i, { episode: Number(e.target.value) })} />
+                      <input type="number" min={0} step="any" value={row.episode ?? ''} onChange={(e) => change(i, { episode: numberIn(e.target) })} />
                     </label>
                   </span>
                 )}

@@ -41,7 +41,7 @@ export function LibraryPage() {
       if (status === 'favorite' ? !i.favorite : status && i.status !== status) return false
       if (tag && !i.tags.includes(tag)) return false
       if (site && !i.sites.includes(site)) return false
-      const text = `${i.title} ${i.original_title} ${i.sites.join(' ')} ${i.genres.join(' ')} ${i.tags.join(' ')} ${i.year}`.toLowerCase()
+      const text = `${i.title} ${i.version} ${i.original_title} ${i.sites.join(' ')} ${i.genres.join(' ')} ${i.tags.join(' ')} ${i.year}`.toLowerCase()
       return words.every((w) => text.includes(w))
     })
     return matches.sort((sorts[sort] ?? sorts.recent!).compare)

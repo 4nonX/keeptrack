@@ -157,7 +157,7 @@ func TestAnimeSeasonsAreSeparate(t *testing.T) {
 	capture(t, l, Capture{Mode: ModeSave, Page: page("Hero Story Season 2 Episode 4")}) // only reachable through the sequel relation
 	settle(t, l)
 	items, _ := l.List(context.Background())
-	got := map[string]int{}
+	got := map[string]float64{}
 	for _, i := range items {
 		got[i.ProviderID] = i.CurrentEpisode
 		if i.ProgressSeason != 1 {
@@ -301,6 +301,22 @@ func TestTrailersDoNotCount(t *testing.T) {
 	}
 	if got := capture(t, l, Capture{Mode: ModeAuto, Page: page, Position: 3000, Duration: 8160}); got.PositionSeconds != 3000 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestShortSpecialsCount(t *testing.T) {
+	l, _ := setup(t)
+	it := capture(t, l, Capture{Mode: ModeSave, Kind: detect.KindTV, Page: detect.Page{URL: "https://shows.example/dark/1", Title: "Dark S01E01"}})
+	settle(t, l)
+	auto := func(title string) (*Item, error) {
+		got, _, err := l.Capture(context.Background(), Capture{Mode: ModeAuto, Position: 200, Duration: 300, Page: detect.Page{URL: "https://shows.example/dark/x", Title: title}})
+		return got, err
+	}
+	if got, err := auto("Dark S00E01"); err != nil || got.ID != it.ID || got.CurrentSeason != 0 || got.PositionSeconds != 200 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := auto("Dark S01E02"); err != ErrNotTracked {
+		t.Fatalf("got %v", err)
 	}
 }
 

@@ -1,23 +1,23 @@
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Heart, Minus, Plus, Trash2 } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Heart, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError, api, messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { Dialog } from '../components/dialog'
 import { progressText, Ticks } from '../components/progress'
 import { TitleSearch } from '../components/title-search'
-import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, onDate, openTarget, statuses, statusName } from '../format'
+import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, nameOf, nth, onDate, openTarget, statuses, statusName } from '../format'
 import { useAction, useItem, useItems, useTitle } from '../hooks'
-import type { Detail, Episode, Item, Kind, Status } from '../types'
+import type { Detail, Episode, Item, Kind, Numbering, Status, Watch } from '../types'
 
-type Patch = Partial<Pick<Item, 'title' | 'kind' | 'status' | 'favorite' | 'notes' | 'tags' | 'total_episodes' | 'progress_season' | 'progress_episode'>> & { rating?: number }
-type Panel = '' | 'match' | 'cover' | 'merge' | 'delete' | 'edit'
+type Patch = Partial<Pick<Item, 'title' | 'version' | 'kind' | 'status' | 'favorite' | 'notes' | 'tags' | 'total_episodes' | 'progress_season' | 'progress_episode'>> & { rating?: number }
+type Panel = '' | 'match' | 'cover' | 'merge' | 'delete' | 'edit' | 'viewing' | 'version'
 
 export function ItemPage() {
   const { id = '' } = useParams()
   const item = useItem(id)
-  useTitle(item.data?.title ?? '')
+  useTitle(item.data ? nameOf(item.data) : '')
   if (item.isPending) return null
   if (item.isError)
     return <p className="problem">{item.error instanceof ApiError && item.error.status === 404 ? 'This item is no longer in your library.' : messageOf(item.error)}</p>
@@ -31,17 +31,23 @@ function ItemView({ item }: { item: Detail }) {
   const update = useAction({ run: (patch: Patch) => api<Item>('PATCH', `/items/${item.id}`, patch) })
   const advance = useAction({ run: (delta: 1 | -1) => api<Item>('POST', `/items/${item.id}/advance`, { delta }) })
   const refresh = useAction({ run: () => api<Item>('POST', `/items/${item.id}/refresh`), done: 'Looking it up again' })
+  const rewatch = useAction({ run: (start: boolean) => api<Item>(start ? 'POST' : 'DELETE', `/items/${item.id}/rewatch`) })
+  const library = useItems()
+  const cuts = item.kind === 'movie' && item.provider ? (library.data ?? []).filter((i) => i.id !== item.id && i.provider === item.provider && i.provider_id === item.provider_id) : []
   const target = openTarget(item)
+  const again = item.kind === 'book' ? 'Read again' : 'Watch again'
   const facts = [
     kindNames[item.kind],
     item.year || '',
     item.kind === 'book' && item.total_episodes ? `${item.total_episodes} pages` : '',
     item.runtime_minutes ? `${item.runtime_minutes} min` : '',
     item.score ? `rated ${(item.score / 10).toFixed(1)}` : '',
+    item.rewatches > 0 ? `${item.kind === 'book' ? 'read' : 'watched'} ${item.rewatches + 1} times` : '',
   ].filter(Boolean)
   const links = item.links ?? []
   const history = item.history ?? []
   const episodes = item.episodes ?? []
+  const numbering = item.numbering ?? []
 
   return (
     <article className="item">
@@ -53,10 +59,24 @@ function ItemView({ item }: { item: Detail }) {
       <div className="item-top">
         <Cover item={item} className="item-cover" />
         <header className="item-head">
-          <h1>{item.title}</h1>
+          <h1>
+            {item.title}
+            {item.version && <span className="version"> {item.version}</span>}
+          </h1>
           {item.original_title && item.original_title !== item.title && <p className="muted">{item.kind === 'book' ? `by ${item.original_title}` : item.original_title}</p>}
           <p>{facts.join(', ')}</p>
           {item.genres.length > 0 && <p className="muted">{item.genres.join(', ')}</p>}
+          {cuts.length > 0 && (
+            <p>
+              Other versions:{' '}
+              {cuts.map((cut, i) => (
+                <span key={cut.id}>
+                  {i > 0 && ', '}
+                  <Link to={`/item/${cut.id}`}>{cut.version || 'Usual version'}</Link>
+                </span>
+              ))}
+            </p>
+          )}
           <div className="item-actions">
             {target && (
               <a className="button button-main" href={target.url} target="_blank" rel="noreferrer">
@@ -79,10 +99,23 @@ function ItemView({ item }: { item: Detail }) {
             >
               <Heart aria-hidden />
             </button>
+            {item.status === 'completed' && item.kind !== 'link' && (
+              <button type="button" className="button" disabled={rewatch.isPending} onClick={() => rewatch.mutate(true)}>
+                <RotateCcw aria-hidden /> {again}
+              </button>
+            )}
           </div>
         </header>
       </div>
 
+      {item.rewatching && (
+        <p className="notice">
+          You are {item.kind === 'book' ? 'reading' : 'watching'} this for the {nth(item.rewatches + 2)} time. What you {item.kind === 'book' ? 'read' : 'watched'} before is still in the history.{' '}
+          <button type="button" className="link" disabled={rewatch.isPending} onClick={() => rewatch.mutate(false)}>
+            Stop, and mark it as completed again
+          </button>
+        </p>
+      )}
       {item.meta_state === 'pending' && (
         <p className="notice">
           {item.meta_error ? `The title database did not answer, so this will be retried. Reason: ${item.meta_error}.` : 'Looking up cover art and details…'}
@@ -150,34 +183,12 @@ function ItemView({ item }: { item: Detail }) {
               )}
             </section>
           )}
-          {history.length > 0 && (
-            <section>
-              <h2>History</h2>
-              <ul className="history">
-                {history.slice(0, 30).map((w) => (
-                  <li key={`${w.season}/${w.episode}`}>
-                    <span>
-                      {w.episode > 0 ? episodeLabel(item, w.season, w.episode) : item.title}
-                      {!w.finished && w.duration_seconds > 0 && <span className="muted nums"> stopped at {clock(w.position_seconds)}</span>}
-                    </span>
-                    {w.resume_url && (
-                      <a className="nums" href={w.resume_url} target="_blank" rel="noreferrer">
-                        Resume at {clock(w.position_seconds)}
-                      </a>
-                    )}
-                    <span className="muted">
-                      {w.site && `${w.site}, `}
-                      {ago(w.last_at)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {item.kind !== 'link' && <History item={item} history={history} onAdd={() => setPanel('viewing')} />}
         </div>
 
         <aside>
           <Links item={item} links={links} />
+          {numbering.length > 0 && <Counting item={item} rules={numbering} />}
           <section>
             <h2 id="rating-label">Your rating</h2>
             <div className="rating" role="group" aria-labelledby="rating-label">
@@ -195,6 +206,11 @@ function ItemView({ item }: { item: Detail }) {
               <button type="button" className="button" onClick={() => setPanel('edit')}>
                 Edit title and type
               </button>
+              {item.kind === 'movie' && item.provider && (
+                <button type="button" className="button" onClick={() => setPanel('version')}>
+                  Add another version
+                </button>
+              )}
               {item.kind !== 'link' && item.kind !== 'video' && (
                 <button type="button" className="button" onClick={() => setPanel('match')}>
                   {item.kind === 'book' ? 'Wrong book? Match again' : 'Wrong show? Match again'}
@@ -218,6 +234,8 @@ function ItemView({ item }: { item: Detail }) {
       </div>
 
       {panel === 'edit' && <EditDialog item={item} onClose={close} save={(patch) => update.mutate(patch, { onSuccess: close })} />}
+      {panel === 'viewing' && <ViewingDialog item={item} onClose={close} />}
+      {panel === 'version' && <VersionDialog item={item} onClose={close} onDone={(id) => void navigate(`/item/${id}`)} />}
       {panel === 'match' && <MatchDialog item={item} onClose={close} onDone={(id) => (id === item.id ? close() : void navigate(`/item/${id}`, { replace: true }))} />}
       {panel === 'cover' && <CoverDialog item={item} onClose={close} />}
       {panel === 'merge' && <MergeDialog item={item} onClose={close} onDone={(id) => void navigate(`/item/${id}`, { replace: true })} />}
@@ -307,7 +325,7 @@ function Links({ item, links }: { item: Detail; links: NonNullable<Detail['links
               {link.site}
             </a>
             <span className="muted">
-              {link.episode > 0 && `ep. ${link.episode}, `}
+              {link.episode > 0 && (link.season === 0 ? `special ${link.episode}, ` : `ep. ${link.episode}, `)}
               {ago(link.visited_at)}
             </span>
             <button type="button" className="icon-button" aria-label={`Remove ${link.site}`} onClick={() => remove.mutate(link.id)}>
@@ -329,6 +347,160 @@ function Links({ item, links }: { item: Detail; links: NonNullable<Detail['links
         </button>
       </form>
     </section>
+  )
+}
+
+function History({ item, history, onAdd }: { item: Item; history: Watch[]; onAdd: () => void }) {
+  const [all, setAll] = useState(false)
+  const remove = useAction({ run: (w: Watch) => api<Item>('DELETE', `/items/${item.id}/history/${w.id}`), done: 'Removed from the history' })
+  const name = (w: Watch) => {
+    if (w.episode > 0) return episodeLabel(item, w.season, w.episode)
+    return isEpisodic(item) ? 'Finished' : item.title
+  }
+  const shown = all ? history : history.slice(0, 30)
+  return (
+    <section>
+      <header className="section-head">
+        <h2>History</h2>
+        <button type="button" className="link" onClick={onAdd}>
+          Add an entry
+        </button>
+      </header>
+      {history.length === 0 && <p className="muted">{item.kind === 'book' ? 'No days are noted yet.' : 'Nothing has been watched yet.'}</p>}
+      <ul className="history">
+        {shown.map((w) => (
+          <li key={w.id}>
+            <span>
+              {name(w)}
+              {w.times > 1 && <span className="muted">, {nth(w.times)} time</span>}
+              {!w.finished && w.duration_seconds > 0 && <span className="muted nums"> stopped at {clock(w.position_seconds)}</span>}
+            </span>
+            {w.resume_url && (
+              <a className="nums" href={w.resume_url} target="_blank" rel="noreferrer">
+                Resume at {clock(w.position_seconds)}
+              </a>
+            )}
+            <span className="muted">
+              {w.site && `${w.site}, `}
+              {ago(w.last_at)}
+            </span>
+            <button type="button" className="icon-button" aria-label={`Remove ${name(w)} from the history`} disabled={remove.isPending} onClick={() => remove.mutate(w)}>
+              <Minus aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {shown.length < history.length && (
+        <button type="button" className="button" onClick={() => setAll(true)}>
+          Show all {history.length}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** What was learnt about the numbers of a site, in words. */
+function counting(item: Item, rule: Numbering): string {
+  const seen = rule.season > 1 ? `Season ${rule.season}, episode ${rule.from}` : `Episode ${rule.from}`
+  if (rule.shift === 0 && Math.max(rule.season, 1) === rule.to_season) return 'The site’s own numbers are right'
+  return `${seen} there is ${episodeLabel(item, rule.to_season, rule.from + rule.shift).toLowerCase()} here, and so on`
+}
+
+/** The corrections that KeepTrack applies to the episode numbers of a site. */
+function Counting({ item, rules }: { item: Item; rules: Numbering[] }) {
+  const forget = useAction({ run: (rule: Numbering) => api('DELETE', `/items/${item.id}/numbering/${rule.id}`), done: 'Forgotten' })
+  return (
+    <section>
+      <h2>Episode numbers</h2>
+      <p className="muted">Learnt from your corrections.</p>
+      <ul className="history">
+        {rules.map((rule) => (
+          <li key={rule.id}>
+            <span>
+              {rule.site}
+              <span className="muted counting">{counting(item, rule)}</span>
+            </span>
+            <button type="button" className="icon-button" aria-label={`Forget the correction for ${rule.site}`} disabled={forget.isPending} onClick={() => forget.mutate(rule)}>
+              <Minus aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function ViewingDialog({ item, onClose }: { item: Item; onClose: () => void }) {
+  const today = new Date()
+  const day = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-')
+  const add = useAction({
+    run: (viewing: { season: number; episode: number; at: string }) => api<Item>('POST', `/items/${item.id}/history`, viewing),
+    onDone: onClose,
+    done: 'Added to the history',
+  })
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const chosen = String(form.get('day'))
+    add.mutate({
+      season: item.kind === 'tv' ? Number(form.get('season')) : form.has('special') ? 0 : 1,
+      episode: Number(form.get('episode') ?? 0),
+      at: (chosen === day ? new Date() : new Date(`${chosen}T12:00`)).toISOString(),
+    })
+  }
+  return (
+    <Dialog title="Add to the history" onClose={onClose}>
+      <form className="fields" onSubmit={submit}>
+        {item.kind === 'tv' && (
+          <label>
+            Season, 0 for specials
+            <input name="season" type="number" min={0} max={200} required defaultValue={item.next_season || item.progress_season} />
+          </label>
+        )}
+        {isEpisodic(item) && (
+          <label>
+            Episode
+            <input name="episode" type="number" min={0.1} max={10000} step="any" required defaultValue={item.next_episode || ''} />
+          </label>
+        )}
+        {item.kind === 'anime' && (
+          <label className="check">
+            <input name="special" type="checkbox" /> It is a special
+          </label>
+        )}
+        <label>
+          Day
+          <input name="day" type="date" min="1900-01-01" max={day} required defaultValue={day} />
+        </label>
+        <button type="submit" className="button button-main" disabled={add.isPending}>
+          Add
+        </button>
+      </form>
+    </Dialog>
+  )
+}
+
+function VersionDialog({ item, onClose, onDone }: { item: Item; onClose: () => void; onDone: (id: string) => void }) {
+  const add = useAction({ run: (version: string) => api<Item>('POST', `/items/${item.id}/versions`, { version }), onDone: (added) => onDone(added.id), done: 'Version added' })
+  return (
+    <Dialog title="Add another version" onClose={onClose}>
+      <form
+        className="fields"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add.mutate(String(new FormData(e.currentTarget).get('version')))
+        }}
+      >
+        <p>It gets its own progress, rating and history, next to {item.version ? `the ${item.version} version` : 'this one'}.</p>
+        <label>
+          Version
+          <input name="version" required maxLength={100} placeholder="Director’s Cut" />
+        </label>
+        <button type="submit" className="button button-main" disabled={add.isPending}>
+          Add
+        </button>
+      </form>
+    </Dialog>
   )
 }
 
@@ -361,6 +533,7 @@ function EditDialog({ item, onClose, save }: { item: Item; onClose: () => void; 
     const patch: Patch = { title: String(form.get('title')) }
     const kind = String(form.get('kind')) as Kind
     if (kind !== item.kind) patch.kind = kind
+    if (form.has('version') && form.get('version') !== item.version) patch.version = String(form.get('version'))
     if (form.has('total')) patch.total_episodes = Number(form.get('total'))
     if (form.has('episode')) {
       const season = Number(form.get('season') ?? item.progress_season)
@@ -379,6 +552,12 @@ function EditDialog({ item, onClose, save }: { item: Item; onClose: () => void; 
           Title
           <input name="title" defaultValue={item.title} required />
         </label>
+        {item.kind === 'movie' && (
+          <label>
+            Version, empty for the usual one
+            <input name="version" defaultValue={item.version} maxLength={100} placeholder="Director’s Cut" />
+          </label>
+        )}
         <label>
           Type
           <select name="kind" defaultValue={item.kind}>
@@ -502,16 +681,16 @@ function MergeDialog({ item, onClose, onDone }: { item: Item; onClose: () => voi
   const [filter, setFilter] = useState('')
   const merge = useAction({ run: (into: string) => api<Item>('POST', `/items/${item.id}/merge`, { into }), onDone: (result) => onDone(result.id), done: 'Merged' })
   const words = filter.toLowerCase()
-  const others = (items.data ?? []).filter((i) => i.id !== item.id && i.title.toLowerCase().includes(words)).slice(0, 30)
+  const others = (items.data ?? []).filter((i) => i.id !== item.id && nameOf(i).toLowerCase().includes(words)).slice(0, 30)
   return (
     <Dialog title="Merge with another item" onClose={onClose}>
-      <p>The links, history and furthest progress of “{item.title}” move to the item you choose. This can’t be undone.</p>
+      <p>The links, history and furthest progress of “{nameOf(item)}” move to the item you choose. This can’t be undone.</p>
       <input type="search" aria-label="Filter" placeholder="Filter by title" value={filter} onChange={(e) => setFilter(e.target.value)} />
       <ul className="hits">
         {others.map((o) => (
           <li key={o.id}>
             <span className="hit-text">
-              <strong>{o.title}</strong>
+              <strong>{nameOf(o)}</strong>
               <span className="muted">{kindNames[o.kind]}</span>
             </span>
             <button type="button" className="button" disabled={merge.isPending} onClick={() => merge.mutate(o.id)}>
@@ -527,7 +706,7 @@ function MergeDialog({ item, onClose, onDone }: { item: Item; onClose: () => voi
 function DeleteDialog({ item, onClose, onDone }: { item: Item; onClose: () => void; onDone: () => void }) {
   const remove = useAction({ run: () => api('DELETE', `/items/${item.id}`), onDone, done: 'Deleted' })
   return (
-    <Dialog title={`Delete “${item.title}”?`} onClose={onClose}>
+    <Dialog title={`Delete “${nameOf(item)}”?`} onClose={onClose}>
       <p>Its progress, history, notes and links go with it. This can’t be undone.</p>
       <div className="dialog-actions">
         <button type="button" className="button" onClick={onClose}>

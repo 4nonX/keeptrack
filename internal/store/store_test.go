@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // A library from 1.7.0, when a server had one account and no table said whose a row is.
@@ -28,7 +29,9 @@ INSERT INTO sync_state (service, remote_key, item_id) VALUES ('trakt', '1', '000
 INSERT INTO handoffs (service, list, item_id, state, sent_at) VALUES ('goodreads', 'books', '00000000-0000-0000-0000-000000000002', 'x', now());
 `
 
-func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
+// upgrade fills a database as it was before a migration, and opens it with this version.
+func upgrade(t *testing.T, until, rows string) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("KEEPTRACK_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("KEEPTRACK_TEST_DATABASE_URL is not set")
@@ -48,7 +51,7 @@ func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range files {
-		if strings.Contains(f, "006_") {
+		if strings.Contains(f, until) {
 			break
 		}
 		sql, err := migrations.ReadFile(f)
@@ -62,10 +65,9 @@ func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := base.Exec(ctx, before); err != nil {
+	if _, err := base.Exec(ctx, rows); err != nil {
 		t.Fatal(err)
 	}
-
 	sep := "?"
 	if strings.Contains(dsn, "?") {
 		sep = "&"
@@ -74,7 +76,13 @@ func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	t.Cleanup(db.Close)
+	return db
+}
+
+func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
+	ctx := context.Background()
+	db := upgrade(t, "006_", before)
 	var owner string
 	if err := db.QueryRow(ctx, `SELECT id::text FROM people WHERE username='Sam' AND password_hash='hash' AND is_owner`).Scan(&owner); err != nil {
 		t.Fatal(err)
@@ -119,5 +127,59 @@ func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: %d rows are left (%v)", table, n, err)
 		}
+	}
+}
+
+// A library from 1.8.2, which kept one entry per episode and wrote 0 for a season it did not know.
+const single = `
+INSERT INTO people (id, username, password_hash, is_owner) VALUES ('00000000-0000-0000-0000-0000000000aa', 'Sam', 'hash', true);
+INSERT INTO items (id, person_id, kind, title, status, provider, provider_id, progress_season, progress_episode, current_season, current_episode, position_seconds, duration_seconds, completed_at) VALUES
+  ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000aa', 'anime', 'Mushishi', 'watching', 'anilist', '3', 1, 6, 1, 7, 284, 1400, NULL),
+  ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000aa', 'movie', 'The Matrix', 'completed', 'cinemeta', 'tt0133093', 1, 0, 0, 0, 0, 0, '2026-12-01T20:00:00Z'),
+  ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000aa', 'book', 'Dune', 'watching', '', '', 1, 120, 0, 0, 0, 0, NULL);
+INSERT INTO history (item_id, season, episode, site, url, position_seconds, duration_seconds, finished, first_at, last_at) VALUES
+  ('00000000-0000-0000-0000-000000000001', 1, 6, 'anime.example', 'https://anime.example/6', 1390, 1400, true, '2026-12-20T18:00:00Z', '2026-12-20T18:24:00Z'),
+  ('00000000-0000-0000-0000-000000000001', 0, 7, 'anime.example', 'https://anime.example/7', 284, 1400, false, '2026-12-21T18:00:00Z', '2026-12-21T18:05:00Z'),
+  ('00000000-0000-0000-0000-000000000002', 0, 0, 'films.example', 'https://films.example/m', 8000, 8100, true, '2026-12-01T18:00:00Z', '2026-12-01T20:00:00Z');
+INSERT INTO links (item_id, site, url, url_key, season, episode) VALUES
+  ('00000000-0000-0000-0000-000000000001', 'anime.example', 'https://anime.example/7', 'anime.example/7', 0, 7),
+  ('00000000-0000-0000-0000-000000000001', 'site.example', 'https://site.example/m', 'site.example/m', 0, 0),
+  ('00000000-0000-0000-0000-000000000002', 'films.example', 'https://films.example/m', 'films.example/m', 0, 0);
+INSERT INTO aliases (person_id, title_key, season, item_id) VALUES ('00000000-0000-0000-0000-0000000000aa', 'the matrix', 0, '00000000-0000-0000-0000-000000000002');
+`
+
+func TestUpgradeKeepsProgressAndHistory(t *testing.T) {
+	ctx := context.Background()
+	db := upgrade(t, "007_", single)
+	for what, sql := range map[string]string{
+		"three items, as they were": `SELECT count(*)=3 AND bool_and(rewatches=0 AND NOT rewatching AND version='' AND sequel_id IS NULL) FROM items`,
+		"the paused episode":        `SELECT progress_season=1 AND progress_episode=6 AND current_season=1 AND current_episode=7 AND position_seconds=284 FROM items WHERE title='Mushishi'`,
+		"the pages":                 `SELECT progress_episode=120 FROM items WHERE title='Dune'`,
+		"the day of the film":       `SELECT status='completed' AND completed_at='2026-12-01T20:00:00Z' FROM items WHERE title='The Matrix'`,
+		"every viewing":             `SELECT count(*)=3 AND count(DISTINCT id)=3 FROM history`,
+		"a known season":            `SELECT finished AND season=1 AND first_at='2026-12-20T18:00:00Z' AND last_at='2026-12-20T18:24:00Z' FROM history WHERE episode=6`,
+		"an unknown season":         `SELECT season=1 AND position_seconds=284 FROM history WHERE episode=7`,
+		"a film's viewing":          `SELECT season=0 AND finished FROM history WHERE episode=0`,
+		"the links":                 `SELECT count(*)=3 AND count(*) FILTER (WHERE season=1)=1 FROM links`,
+		"the names":                 `SELECT count(*)=1 AND bool_and(version='') FROM aliases`,
+	} {
+		var ok bool
+		if err := db.QueryRow(ctx, sql).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s did not survive (%v)", what, err)
+		}
+	}
+	// What the old version had no room for.
+	for what, sql := range map[string]string{
+		"a second viewing": `INSERT INTO history (item_id, season, episode) VALUES ('00000000-0000-0000-0000-000000000001', 1, 6)`,
+		"half an episode":  `INSERT INTO history (item_id, season, episode) VALUES ('00000000-0000-0000-0000-000000000001', 1, 6.5)`,
+		"another cut": `INSERT INTO items (person_id, kind, title, provider, provider_id, version)
+			SELECT person_id, kind, title, provider, provider_id, 'Extended' FROM items WHERE title='The Matrix'`,
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Errorf("%s was refused: %v", what, err)
+		}
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO items (person_id, kind, title, provider, provider_id) SELECT person_id, kind, title, provider, provider_id FROM items WHERE title='Mushishi'`); err == nil {
+		t.Error("the same title was added twice")
 	}
 }

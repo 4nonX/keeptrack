@@ -605,9 +605,10 @@ func (l *Library) send(ctx context.Context, book *syncBook, w trackers.Writer, a
 		return 0, err
 	}
 	n := 0
+	leads := leading(items)
 	for _, it := range items {
 		key, ok := w.Key(it.Kind, it.IDs)
-		if !ok {
+		if !ok || !leads[it.ID] {
 			continue
 		}
 		row, known := book.byItem[it.ID]
@@ -637,7 +638,7 @@ func (l *Library) send(ctx context.Context, book *syncBook, w trackers.Writer, a
 		}
 		row.ItemID = &it.ID
 		after := before
-		if before.Status != now.Status || before.Rating != now.Rating || (it.Episodic() && (before.Season != now.Season || before.Episode != now.Episode)) {
+		if before.Status != now.Status || before.Rewatches != now.Rewatches || before.Rewatching != now.Rewatching || before.Rating != now.Rating || (it.Episodic() && (before.Season != now.Season || before.Episode != now.Episode)) {
 			ch := trackers.Change{Kind: it.Kind, IDs: it.IDs, Title: it.Title, Year: it.Year, Now: now, Before: before, SeenAt: it.LastWatchedAt}
 			if it.Episodic() && now.Further(before) {
 				if ch.Episodes, err = l.episodesBetween(ctx, it, before, now); err != nil {
@@ -664,6 +665,27 @@ func (l *Library) send(ctx context.Context, book *syncBook, w trackers.Writer, a
 		}
 	}
 	return n, nil
+}
+
+// leading picks the item that stands for each title. The services know no versions of a
+// film, so only one of them is sent: the usual one, or else the one that was here first.
+func leading(items []*Item) map[string]bool {
+	first := map[string]*Item{}
+	out := map[string]bool{}
+	for _, it := range items {
+		if it.Provider == "" {
+			out[it.ID] = true
+			continue
+		}
+		key := it.Provider + "/" + it.ProviderID
+		if o := first[key]; o == nil || (o.Version != "" && (it.Version == "" || it.CreatedAt.Before(o.CreatedAt))) {
+			first[key] = it
+		}
+	}
+	for _, it := range first {
+		out[it.ID] = true
+	}
+	return out
 }
 
 const maxSent = 2000

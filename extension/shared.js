@@ -175,3 +175,6 @@ export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Boo
 export function kindOptions(select, value) {
   select.replaceChildren(...Object.entries(kinds).map(([key, name]) => new Option(name, key, false, key === value)))
 }
+
+/** The title together with its version, which tells two cuts of a film apart. */
+export const nameOf = (item) => (item.version ? `${item.title} (${item.version})` : item.title)

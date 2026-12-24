@@ -52,6 +52,10 @@ type State struct {
 	Season  int    `json:"season"`
 	Episode int    `json:"episode"`
 	Rating  int    `json:"rating"` // 0 means none
+	// Rewatches counts how often the title was finished again after the first time.
+	Rewatches int `json:"rewatches,omitempty"`
+	// Rewatching means that the progress belongs to another round, and the title was finished before.
+	Rewatching bool `json:"rewatching,omitempty"`
 }
 
 // Further reports whether s is at a later episode than o.

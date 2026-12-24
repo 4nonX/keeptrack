@@ -40,7 +40,17 @@ export function clock(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
 }
 
+/** The title together with its version, which tells two cuts of a film apart. */
+export const nameOf = (item: { title: string; version: string }) => (item.version ? `${item.title} (${item.version})` : item.title)
+
+const ordinal = new Intl.PluralRules('en', { type: 'ordinal' })
+const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
+
+/** 1st, 2nd, 3rd and so on. */
+export const nth = (n: number) => `${n}${endings[ordinal.select(n)] ?? 'th'}`
+
 export function episodeLabel(item: { kind: Kind }, season: number, episode: number): string {
+  if (season === 0) return `Special ${episode}`
   return item.kind === 'tv' ? `Season ${season}, episode ${episode}` : `Episode ${episode}`
 }
 

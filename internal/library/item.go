@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/url"
 	"slices"
 	"strings"
@@ -40,29 +41,31 @@ func (e InputError) Error() string { return string(e) }
 
 // Item is one title or bookmark, with the values worked out from its episodes and links.
 type Item struct {
-	ID            string   `json:"id" db:"id"`
-	Kind          string   `json:"kind" db:"kind"`
-	KindSure      bool     `json:"kind_sure" db:"kind_sure"`
-	Title         string   `json:"title" db:"title"`
-	TitleEdited   bool     `json:"title_edited" db:"title_edited"`
-	OriginalTitle string   `json:"original_title" db:"original_title"`
-	Status        string   `json:"status" db:"status"`
-	Favorite      bool     `json:"favorite" db:"favorite"`
-	Rating        *int     `json:"rating" db:"rating"`
-	Notes         string   `json:"notes" db:"notes"`
-	Tags          []string `json:"tags" db:"tags"`
-	Genres        []string `json:"genres" db:"genres"`
-	Description   string   `json:"description" db:"description"`
-	Year          int      `json:"year" db:"year"`
-	Score         int      `json:"score" db:"score"`
-	Cover         string   `json:"cover" db:"cover"`
-	CoverSource   string   `json:"-" db:"cover_source"`
-	CoverEdited   bool     `json:"cover_edited" db:"cover_edited"`
-	Banner        string   `json:"banner" db:"banner"`
-	BannerSource  string   `json:"-" db:"banner_source"`
-	Provider      string   `json:"provider" db:"provider"`
-	ProviderID    string   `json:"provider_id" db:"provider_id"`
-	ProviderURL   string   `json:"provider_url" db:"provider_url"`
+	ID            string `json:"id" db:"id"`
+	Kind          string `json:"kind" db:"kind"`
+	KindSure      bool   `json:"kind_sure" db:"kind_sure"`
+	Title         string `json:"title" db:"title"`
+	TitleEdited   bool   `json:"title_edited" db:"title_edited"`
+	OriginalTitle string `json:"original_title" db:"original_title"`
+	// Version names a cut of a film that is kept apart from the usual one, which has "".
+	Version      string   `json:"version" db:"version"`
+	Status       string   `json:"status" db:"status"`
+	Favorite     bool     `json:"favorite" db:"favorite"`
+	Rating       *int     `json:"rating" db:"rating"`
+	Notes        string   `json:"notes" db:"notes"`
+	Tags         []string `json:"tags" db:"tags"`
+	Genres       []string `json:"genres" db:"genres"`
+	Description  string   `json:"description" db:"description"`
+	Year         int      `json:"year" db:"year"`
+	Score        int      `json:"score" db:"score"`
+	Cover        string   `json:"cover" db:"cover"`
+	CoverSource  string   `json:"-" db:"cover_source"`
+	CoverEdited  bool     `json:"cover_edited" db:"cover_edited"`
+	Banner       string   `json:"banner" db:"banner"`
+	BannerSource string   `json:"-" db:"banner_source"`
+	Provider     string   `json:"provider" db:"provider"`
+	ProviderID   string   `json:"provider_id" db:"provider_id"`
+	ProviderURL  string   `json:"provider_url" db:"provider_url"`
 	// IDs holds what other services call this title, keyed like meta.Result.IDs.
 	IDs             map[string]string `json:"-" db:"ids"`
 	AirStatus       string            `json:"air_status" db:"air_status"`
@@ -73,18 +76,26 @@ type Item struct {
 	ProgressSeason  int               `json:"progress_season" db:"progress_season"`
 	ProgressEpisode int               `json:"progress_episode" db:"progress_episode"`
 	CurrentSeason   int               `json:"current_season" db:"current_season"`
-	CurrentEpisode  int               `json:"current_episode" db:"current_episode"`
-	PositionSeconds int               `json:"position_seconds" db:"position_seconds"`
-	DurationSeconds int               `json:"duration_seconds" db:"duration_seconds"`
-	SeasonHint      int               `json:"-" db:"season_hint"`
-	MetaState       string            `json:"meta_state" db:"meta_state"`
-	MetaError       string            `json:"meta_error" db:"meta_error"`
-	MetaAttempts    int               `json:"-" db:"meta_attempts"`
-	ArtAttempts     int               `json:"-" db:"art_attempts"`
-	CreatedAt       time.Time         `json:"created_at" db:"created_at"`
-	UpdatedAt       time.Time         `json:"updated_at" db:"updated_at"`
-	LastWatchedAt   *time.Time        `json:"last_watched_at" db:"last_watched_at"`
-	CompletedAt     *time.Time        `json:"completed_at" db:"completed_at"`
+	// CurrentEpisode can lie between two regular ones, such as 12.5. In season 0 it is a special.
+	CurrentEpisode  float64    `json:"current_episode" db:"current_episode"`
+	PositionSeconds int        `json:"position_seconds" db:"position_seconds"`
+	DurationSeconds int        `json:"duration_seconds" db:"duration_seconds"`
+	SeasonHint      int        `json:"-" db:"season_hint"`
+	MetaState       string     `json:"meta_state" db:"meta_state"`
+	MetaError       string     `json:"meta_error" db:"meta_error"`
+	MetaAttempts    int        `json:"-" db:"meta_attempts"`
+	ArtAttempts     int        `json:"-" db:"art_attempts"`
+	CreatedAt       time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at" db:"updated_at"`
+	LastWatchedAt   *time.Time `json:"last_watched_at" db:"last_watched_at"`
+	CompletedAt     *time.Time `json:"completed_at" db:"completed_at"`
+	// Rewatches counts how often the whole title was watched again after the first time.
+	Rewatches int `json:"rewatches" db:"rewatches"`
+	// Rewatching means that the progress belongs to another round. RoundSince is when the newest one began.
+	Rewatching bool       `json:"rewatching" db:"rewatching"`
+	RoundSince *time.Time `json:"-" db:"round_since"`
+	// SequelID is the next anime entry at the provider, nil while nobody asked and "" when there is none.
+	SequelID *string `json:"-" db:"sequel_id"`
 
 	// Worked out when the item is read.
 	WatchedCount    int    `json:"watched_count" db:"watched_count"`
@@ -97,7 +108,7 @@ type Item struct {
 	// Sites are all the websites the item has a page on, latest first.
 	Sites       []string `json:"sites" db:"sites"`
 	LinkSeason  int      `json:"link_season" db:"link_season"`
-	LinkEpisode int      `json:"link_episode" db:"link_episode"`
+	LinkEpisode float64  `json:"link_episode" db:"link_episode"`
 	NextURL     string   `json:"next_url" db:"-"`
 	// ResumeURL opens the unfinished video at PositionSeconds.
 	ResumeURL string `json:"resume_url" db:"resume_url"`
@@ -114,7 +125,7 @@ SELECT i.id::text, i.kind, i.kind_sure, i.title, i.title_edited, i.original_titl
   i.description, i.year, i.score, i.cover, i.cover_source, i.cover_edited, i.banner, i.banner_source, i.provider, i.provider_id, i.provider_url, i.ids,
   i.air_status, i.runtime_minutes, i.total_episodes, i.next_airs_at, i.next_air_episode, i.progress_season, i.progress_episode,
   i.current_season, i.current_episode, i.position_seconds, i.duration_seconds, i.season_hint, i.meta_state, i.meta_error, i.meta_attempts,
-  i.art_attempts, i.created_at, i.updated_at, i.last_watched_at, i.completed_at,
+  i.art_attempts, i.created_at, i.updated_at, i.last_watched_at, i.completed_at, i.version, i.rewatches, i.rewatching, i.round_since, i.sequel_id,
   CASE WHEN ep.total > 0 THEN ep.watched ELSE i.progress_episode END::int AS watched_count,
   CASE WHEN ep.total > 0 THEN ep.aired ELSE i.aired_episodes + (i.next_airs_at IS NOT NULL AND i.next_airs_at <= now())::int END::int AS aired_count,
   coalesce(nx.season, i.progress_season)::int AS next_season,
@@ -132,7 +143,7 @@ LEFT JOIN LATERAL (
   SELECT e.season, e.number, e.name FROM episodes e
   WHERE e.item_id = i.id AND (e.season, e.number) > (i.progress_season, i.progress_episode) ORDER BY e.season, e.number LIMIT 1) nx ON true
 LEFT JOIN LATERAL (SELECT * FROM links WHERE item_id = i.id ORDER BY visited_at DESC LIMIT 1) l ON true
-LEFT JOIN history h ON h.item_id = i.id AND h.season = i.current_season AND h.episode = i.current_episode `
+LEFT JOIN LATERAL (SELECT url FROM history WHERE item_id = i.id AND season = i.current_season AND episode = i.current_episode ORDER BY last_at DESC LIMIT 1) h ON true `
 
 type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
@@ -161,13 +172,21 @@ func (i *Item) finish() {
 	} else {
 		i.ResumeURL = ""
 	}
-	if i.Episodic() && i.LinkEpisode > 0 && !after(i.LinkSeason, i.LinkEpisode, i.ProgressSeason, i.ProgressEpisode) {
-		i.NextURL = detect.NextEpisodeURL(i.LinkURL, i.LinkEpisode)
+	if i.Episodic() && i.LinkEpisode > 0 && !extra(i.LinkSeason, i.LinkEpisode) && !after(i.LinkSeason, i.LinkEpisode, i.ProgressSeason, i.ProgressEpisode) {
+		i.NextURL = detect.NextEpisodeURL(i.LinkURL, int(i.LinkEpisode))
 	}
 }
 
 // after reports whether season/episode a comes later than b.
-func after(as, ae, bs, be int) bool { return as > bs || (as == bs && ae > be) }
+func after[A, B int | float64](as int, ae A, bs int, be B) bool {
+	return as > bs || (as == bs && float64(ae) > float64(be))
+}
+
+// extra reports whether an episode stands outside the regular count: a special, or one such as 12.5.
+// Extras have viewings and a place to resume, but progress never rests on them.
+func extra(season int, episode float64) bool {
+	return episode > 0 && (season == 0 || episode != math.Trunc(episode))
+}
 
 // Link is the latest page of an item on one site.
 type Link struct {
@@ -176,20 +195,23 @@ type Link struct {
 	URL       string    `json:"url" db:"url"`
 	PageTitle string    `json:"page_title" db:"page_title"`
 	Season    int       `json:"season" db:"season"`
-	Episode   int       `json:"episode" db:"episode"`
+	Episode   float64   `json:"episode" db:"episode"`
 	VisitedAt time.Time `json:"visited_at" db:"visited_at"`
 }
 
-// Watch is one entry of an item's history.
+// Watch is one viewing in an item's history.
 type Watch struct {
+	ID              string    `json:"id" db:"id"`
 	Season          int       `json:"season" db:"season"`
-	Episode         int       `json:"episode" db:"episode"`
+	Episode         float64   `json:"episode" db:"episode"`
 	Site            string    `json:"site" db:"site"`
 	URL             string    `json:"url" db:"url"`
 	PositionSeconds int       `json:"position_seconds" db:"position_seconds"`
 	DurationSeconds int       `json:"duration_seconds" db:"duration_seconds"`
 	Finished        bool      `json:"finished" db:"finished"`
 	LastAt          time.Time `json:"last_at" db:"last_at"`
+	// Times is how often the episode or film had been seen to the end by then.
+	Times int `json:"times" db:"times"`
 	// ResumeURL opens the video where it was stopped, unless that was the very end.
 	ResumeURL string `json:"resume_url" db:"-"`
 }
@@ -204,6 +226,8 @@ type Detail struct {
 	History  []Watch        `json:"history"`
 	Episodes []meta.Episode `json:"episodes"`
 	SimklURL string         `json:"simkl_url"`
+	// Numbering is what was learnt about sites that count its episodes in another way.
+	Numbering []Numbering `json:"numbering"`
 }
 
 // Library is one person's library. Its methods are safe for concurrent use, and
@@ -285,7 +309,9 @@ func (l *Library) Detail(ctx context.Context, id string) (*Detail, error) {
 	if d.Links, err = pgx.CollectRows(rows, pgx.RowToStructByName[Link]); err != nil {
 		return nil, err
 	}
-	rows, _ = l.db.Query(ctx, `SELECT season, episode, site, url, position_seconds, duration_seconds, finished, last_at FROM history WHERE item_id = $1 ORDER BY last_at DESC, season DESC, episode DESC LIMIT 200`, id)
+	rows, _ = l.db.Query(ctx, `SELECT id::text, season, episode, site, url, position_seconds, duration_seconds, finished, last_at,
+		(count(*) FILTER (WHERE finished) OVER (PARTITION BY season, episode ORDER BY last_at, id))::int AS times
+		FROM history WHERE item_id = $1 ORDER BY last_at DESC, season DESC, episode DESC LIMIT 200`, id)
 	if d.History, err = pgx.CollectRows(rows, pgx.RowToStructByName[Watch]); err != nil {
 		return nil, err
 	}
@@ -300,6 +326,9 @@ func (l *Library) Detail(ctx context.Context, id string) (*Detail, error) {
 		return e, err
 	})
 	if err != nil {
+		return nil, err
+	}
+	if d.Numbering, err = l.numberingOf(ctx, id); err != nil {
 		return nil, err
 	}
 	d.SimklURL, err = l.simklURL(ctx, id)
@@ -328,6 +357,7 @@ func (l *Library) simklURL(ctx context.Context, id string) (string, error) {
 type Patch struct {
 	Title           *string   `json:"title"`
 	Kind            *string   `json:"kind"`
+	Version         *string   `json:"version"` // of a film; "" is the usual one
 	Status          *string   `json:"status"`
 	Favorite        *bool     `json:"favorite"`
 	Rating          *int      `json:"rating"` // 0 clears it
@@ -356,6 +386,11 @@ func (l *Library) Update(ctx context.Context, id string, p Patch) (*Item, error)
 			}
 			// A match belongs to one kind, so look the title up again.
 			if err := l.clearMatch(ctx, tx, it, *p.Kind); err != nil {
+				return err
+			}
+		}
+		if p.Version != nil {
+			if err := l.setVersion(ctx, tx, it, *p.Version); err != nil {
 				return err
 			}
 		}
@@ -456,10 +491,10 @@ func (l *Library) change(ctx context.Context, id string, fn func(pgx.Tx, *Item) 
 func save(ctx context.Context, tx pgx.Tx, it *Item) error {
 	_, err := tx.Exec(ctx, `UPDATE items SET kind=$2, kind_sure=$3, title=$4, title_edited=$5, status=$6, favorite=$7, rating=$8, notes=$9, tags=$10,
 		total_episodes=$11, progress_season=$12, progress_episode=$13, current_season=$14, current_episode=$15, position_seconds=$16, duration_seconds=$17,
-		last_watched_at=$18, completed_at=$19, updated_at=now() WHERE id=$1`,
+		last_watched_at=$18, completed_at=$19, version=$20, rewatches=$21, rewatching=$22, round_since=$23, updated_at=now() WHERE id=$1`,
 		it.ID, it.Kind, it.KindSure, it.Title, it.TitleEdited, it.Status, it.Favorite, it.Rating, it.Notes, it.Tags,
 		it.TotalEpisodes, it.ProgressSeason, it.ProgressEpisode, it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds,
-		it.LastWatchedAt, it.CompletedAt)
+		it.LastWatchedAt, it.CompletedAt, it.Version, it.Rewatches, it.Rewatching, it.RoundSince)
 	return err
 }
 
@@ -488,13 +523,14 @@ func (l *Library) setProgress(ctx context.Context, tx pgx.Tx, it *Item, season, 
 			it.Status = Watching
 		}
 		if episode > 0 {
-			if _, err := tx.Exec(ctx, `INSERT INTO history (item_id, season, episode, finished) VALUES ($1,$2,$3,true)
-				ON CONFLICT (item_id, season, episode) DO UPDATE SET finished=true, last_at=now()`, it.ID, season, episode); err != nil {
+			if err := tick(ctx, tx, it, season, episode); err != nil {
 				return err
 			}
 		}
 	} else {
-		if _, err := tx.Exec(ctx, `UPDATE history SET finished=false WHERE item_id=$1 AND (season, episode) > ($2::int, $3::int)`, it.ID, season, episode); err != nil {
+		// Viewings from an earlier round happened all the same.
+		if _, err := tx.Exec(ctx, `UPDATE history SET finished=false WHERE item_id=$1 AND (season, episode) > ($2::int, $3::int) AND ($4::timestamptz IS NULL OR last_at >= $4)`,
+			it.ID, season, episode, it.RoundSince); err != nil {
 			return err
 		}
 	}
@@ -510,6 +546,7 @@ func (l *Library) settleCompletion(ctx context.Context, tx pgx.Tx, it *Item, reo
 	if done && it.Status != Completed && it.Status != Dropped {
 		now := time.Now()
 		it.Status, it.CompletedAt = Completed, &now
+		it.endRound()
 	} else if !done && reopen && it.Status == Completed {
 		it.Status, it.CompletedAt = Watching, nil
 	}
@@ -547,6 +584,7 @@ func (l *Library) setStatus(ctx context.Context, tx pgx.Tx, it *Item, status str
 		if it.CompletedAt == nil {
 			it.CompletedAt = &now
 		}
+		it.endRound()
 		it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = 0, 0, 0, 0
 		if it.Kind == detect.KindBook {
 			it.ProgressEpisode = max(it.ProgressEpisode, it.TotalEpisodes)
@@ -642,8 +680,11 @@ func (l *Library) AddLink(ctx context.Context, id, raw string) error {
 		return err
 	}
 	d := detect.Detect(detect.Page{URL: u.String()})
-	_, err = l.db.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, season, episode) VALUES ($1,$2,$3,$4,$5,$6)
-		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, season=excluded.season, episode=excluded.episode, page_title='', visited_at=now()`,
+	if d.Episode > 0 && d.Season == 0 && !d.Special {
+		d.Season = 1
+	}
+	_, err = l.db.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, season, episode, said) VALUES ($1,$2,$3,$4,$5,$6,true)
+		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, season=excluded.season, episode=excluded.episode, page_title='', visited_at=now(), said=true`,
 		id, d.Site, u.String(), detect.URLKey(u.String()), d.Season, d.Episode)
 	if err == nil {
 		l.notify(id)

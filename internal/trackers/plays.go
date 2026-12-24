@@ -405,7 +405,8 @@ func (c simkl) Pull(ctx context.Context, a *Account, cursor string) ([]Entry, st
 				put(e.IDs, "tvdb", string(m.IDs.TVDB))
 			}
 			if ep := reSimklEpisode.FindStringSubmatch(r.LastWatched); ep != nil && kind != detect.KindMovie {
-				if at := (State{Season: max(number(ep[1]), 1), Episode: number(ep[2])}); at.Further(e.State) {
+				special := ep[1] != "" && number(ep[1]) == 0
+				if at := (State{Season: max(number(ep[1]), 1), Episode: number(ep[2])}); !special && at.Further(e.State) {
 					e.Season, e.Episode = at.Season, at.Episode
 				}
 			}
@@ -434,6 +435,10 @@ func (c simkl) Push(ctx context.Context, a *Account, ch Change) (State, error) {
 		list = "movies"
 	case detect.KindAnime:
 		keys = []string{"mal", "anilist"}
+	}
+	if ch.Now.Rewatching {
+		// Simkl keeps one round, and "watching" would take the title off the list of finished ones.
+		ch.Now.Status, ch.Episodes = ch.Before.Status, nil
 	}
 	after := ch.Before
 	send := func(path string, extra map[string]any) (string, error) {

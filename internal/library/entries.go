@@ -20,7 +20,7 @@ import (
 // a trackers.Entry and is brought in here.
 
 func stateOf(it *Item) trackers.State {
-	s := trackers.State{Status: it.Status, Season: it.ProgressSeason, Episode: it.ProgressEpisode}
+	s := trackers.State{Status: it.Status, Season: it.ProgressSeason, Episode: it.ProgressEpisode, Rewatches: it.Rewatches, Rewatching: it.Rewatching}
 	if it.Rating != nil {
 		s.Rating = *it.Rating
 	}
@@ -134,7 +134,7 @@ func (l *Library) mergeEntry(ctx context.Context, e trackers.Entry) (id string, 
 				return err
 			}
 		}
-		if err := addAlias(ctx, tx, it, e.Title, 0); err != nil {
+		if err := addAlias(ctx, tx, it, e.Title, 0, ""); err != nil {
 			return err
 		}
 		if len(e.IDs) > 0 && (it.Kind == e.Kind) {
@@ -165,6 +165,16 @@ func (l *Library) absorb(ctx context.Context, tx pgx.Tx, it *Item, e trackers.En
 		it.TotalEpisodes = e.Total
 	}
 	before := it.Status
+	if it.Rewatching && !e.Rewatching {
+		// The entry tells of the first time, which is not where this round stands.
+		e.Status, e.Season, e.Episode = it.Status, 0, 0
+	}
+	if created || (before == Completed && e.Status == Completed) {
+		it.Rewatches = max(it.Rewatches, e.Rewatches)
+	}
+	if created {
+		it.Rewatching = e.Rewatching
+	}
 	if created || (rank(e.Status) > rank(it.Status) && (e.Status == Completed || it.Status == Planned)) {
 		if err := l.setStatus(ctx, tx, it, e.Status); err != nil {
 			return err
@@ -214,7 +224,7 @@ func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (s
 		return l.getItem(ctx, tx, id, false)
 	}
 	if e.Media != nil {
-		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3`, e.Media.Provider, e.Media.ID); err != nil || it != nil {
+		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND provider=$2 AND provider_id=$3 ORDER BY version<>'', created_at LIMIT 1`, e.Media.Provider, e.Media.ID); err != nil || it != nil {
 			return idOf(it), err
 		}
 	}
@@ -223,7 +233,7 @@ func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (s
 		if err != nil {
 			return "", err
 		}
-		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND kind=$2 AND ids @> $3::jsonb ORDER BY created_at LIMIT 1`, e.Kind, string(one)); err != nil || it != nil {
+		if it, err := find(`SELECT id::text FROM items WHERE person_id=$1 AND kind=$2 AND ids @> $3::jsonb ORDER BY version<>'', created_at LIMIT 1`, e.Kind, string(one)); err != nil || it != nil {
 			return idOf(it), err
 		}
 	}
@@ -240,8 +250,8 @@ func (l *Library) findEntry(ctx context.Context, tx pgx.Tx, e trackers.Entry) (s
 		args []any
 	}{
 		{`SELECT id::text FROM items WHERE person_id=$1 AND kind=$2 AND (lower(title)=lower($3) OR ($2<>'book' AND lower(original_title)=lower($3)))
-			AND ($4=0 OR year=0 OR $2='book' OR abs(year-$4)<=1) ORDER BY abs(year-$4), created_at LIMIT 1`, []any{e.Kind, e.Title, e.Year}},
-		{`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0`, []any{aliasKey(e.Kind, e.Title)}},
+			AND ($4=0 OR year=0 OR $2='book' OR abs(year-$4)<=1) ORDER BY version<>'', abs(year-$4), created_at LIMIT 1`, []any{e.Kind, e.Title, e.Year}},
+		{`SELECT item_id::text FROM aliases WHERE person_id=$1 AND title_key=$2 AND season=0 AND version=''`, []any{aliasKey(e.Kind, e.Title)}},
 	} {
 		it, err := find(q.sql, q.args...)
 		if err != nil {
@@ -291,8 +301,29 @@ func (l *Library) adopt(ctx context.Context, id string, was syncRow, want tracke
 		if was.Remote != nil {
 			remote = *was.Remote
 		}
+		if goesBack && was.Local != nil && cur.Rewatches == local.Rewatches && cur.Rewatching == local.Rewatching {
+			if want.Rewatching && !it.Rewatching {
+				// It is being watched again there.
+				if it.Status == Completed {
+					if err := l.startOver(ctx, tx, it); err != nil {
+						return err
+					}
+				}
+				it.Rewatching = true
+			}
+			if want.Rewatches > it.Rewatches && want.Rewatches != remote.Rewatches {
+				it.Rewatches = want.Rewatches
+				if want.Status == Completed {
+					it.Rewatching = false // counted there already
+				}
+			}
+		}
 		untouched := was.Local != nil && cur.Season == local.Season && cur.Episode == local.Episode
 		moved := want.Season != remote.Season || want.Episode != remote.Episode
+		if it.Rewatching && !want.Rewatching && !goesBack {
+			moved = false // plays that a service collected say nothing about this round
+			remote.Status = want.Status
+		}
 		if fitsProgress(it, want) && moved && (want.Further(cur) || (goesBack && untouched && cur.Further(want))) {
 			if err := l.setProgress(ctx, tx, it, max(want.Season, 1), want.Episode); err != nil {
 				return err

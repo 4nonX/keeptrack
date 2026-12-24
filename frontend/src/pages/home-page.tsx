@@ -5,7 +5,7 @@ import { api, messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
-import { airs, caughtUp, clock, episodeLabel, isEpisodic, openTarget, stoppedIn } from '../format'
+import { airs, caughtUp, clock, episodeLabel, isEpisodic, nameOf, openTarget, stoppedIn } from '../format'
 import { useAction, useItems, useTitle } from '../hooks'
 import { sectionNames, useLook } from '../look'
 import type { Item } from '../types'
@@ -123,7 +123,7 @@ function ResumeCard({ item }: { item: Item }) {
       </Link>
       <div className="resume-body">
         <h3>
-          <Link to={`/item/${item.id}`}>{item.title}</Link>
+          <Link to={`/item/${item.id}`}>{nameOf(item)}</Link>
         </h3>
         {isEpisodic(item) && episode.episode > 0 && (
           <p>
