@@ -1,9 +1,18 @@
 // Reads what a page says about itself, and finds its video players.
 
+/** The inside of a web component, also when the site closed it to its own scripts. Browsers let extensions look there. */
+globalThis.keeptrackInside = (element) => {
+  if (element.shadowRoot || !(element instanceof HTMLElement)) return element.shadowRoot
+  return globalThis.chrome?.dom?.openOrClosedShadowRoot?.(element) ?? element.openOrClosedShadowRoot ?? null
+}
+
 /** Like querySelectorAll, but also looks inside web components, where some sites put their player. */
 globalThis.keeptrackFind = (selector, root = document) => [
   ...root.querySelectorAll(selector),
-  ...[...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot ? globalThis.keeptrackFind(selector, element.shadowRoot) : [])),
+  ...[...root.querySelectorAll('*')].flatMap((element) => {
+    const inside = globalThis.keeptrackInside(element)
+    return inside ? globalThis.keeptrackFind(selector, inside) : []
+  }),
 ]
 
 /** Players often come from another address, which needs its own permission. Returns those addresses for this frame. */

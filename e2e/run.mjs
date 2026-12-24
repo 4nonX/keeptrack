@@ -78,8 +78,10 @@ try {
     await popup.locator('#save').waitFor()
     assert.equal(await popup.locator('#title').inputValue(), 'Sousou no Frieren')
     assert.equal(await popup.locator('#episode').inputValue(), '5')
-    await popup.getByLabel('Follow my progress on animesite.test').check()
-    await popup.locator('#add-field').waitFor()
+    // It is on from the start, but only for titles in the library.
+    assert.ok(await popup.getByLabel('Follow my progress on animesite.test').isChecked())
+    assert.equal(await popup.getByLabel('Add new titles by itself').isChecked(), false)
+    await popup.getByLabel('Add new titles by itself').check()
     await popup.setViewportSize({ width: 368, height: 520 })
     await popup.screenshot({ path: join(shots, 'extension-popup.png') })
     await popup.close()
@@ -165,8 +167,7 @@ try {
     const popup = await popupFor(page)
     await popup.locator('#save').waitFor()
     assert.deepEqual([await popup.locator('#title').inputValue(), await popup.locator('#episode').inputValue()], ['Mushishi', '7'])
-    await popup.getByLabel('Follow my progress on miruro.test').check()
-    await popup.locator('#add-field').waitFor()
+    await popup.getByLabel('Add new titles by itself').check()
     await popup.close()
     await page.bringToFront()
     const stopped = await playHidden(page, 700)
@@ -270,7 +271,7 @@ try {
     await until(`second ${stopped}`, async () => (await find('Mushishi'))?.position_seconds === stopped)
     await page.close()
 
-    await worker.evaluate(() => chrome.storage.local.set({ sites: {} }))
+    await worker.evaluate(() => chrome.storage.local.set({ sites: { 'miruro.test': { off: true } } }))
     await web.goto(server)
     const label = `Resume at ${Math.floor(stopped / 60)}:${String(stopped % 60).padStart(2, '0')}`
     const [asked] = await Promise.all([context.waitForEvent('page'), web.getByRole('link', { name: label }).click()])
@@ -290,6 +291,61 @@ try {
     await direct.close()
     await call(`/api/v1/items/${item.id}`, { method: 'DELETE' })
     await worker.evaluate(() => chrome.storage.local.set({ sites: { 'animesite.test': { add: true }, 'miruro.test': { add: true } } }))
+  })
+
+  await step('any site is followed for titles in the library, however it plays its video, and continues at the saved time', async () => {
+    const send = (path, method, body) => web.evaluate(([to, how, what]) => fetch(to, { method: how, headers: { 'Content-Type': 'application/json' }, body: what && JSON.stringify(what) }).then((r) => r.status), [path, method, body])
+    const start = async (page, from) => {
+      const frame = await until('the player', async () => {
+        for (const f of page.frames()) if (await f.evaluate(() => globalThis.player?.readyState > 0).catch(() => false)) return f
+      })
+      return frame.evaluate(async (second) => {
+        if (second) player.currentTime = second
+        await player.play()
+      }, from)
+    }
+    const place = async (page) => {
+      for (const f of page.frames()) {
+        const second = await f.evaluate(() => (globalThis.player ? Math.floor(player.currentTime) : -1)).catch(() => -1)
+        if (second >= 0) return second
+      }
+      return -1
+    }
+    const stop = async (page) => {
+      for (const f of page.frames()) await f.evaluate(() => globalThis.player?.pause())
+      return place(page)
+    }
+    const title = 'Mushishi'
+    for (const way of ['closed', 'loose', 'inline', 'tidy', 'jumpy']) {
+      const address = at(`${way}.test`, `/any/${way}/mushishi?t=${title}&ep=4`)
+      const page = await context.newPage()
+      // Nothing is saved for a title that is not in the library.
+      await page.goto(address)
+      if (way === 'closed') {
+        await start(page, 640)
+        await page.waitForTimeout(3500)
+        await stop(page)
+        await page.waitForTimeout(700)
+        assert.equal(await find(title), undefined)
+      }
+      await send('/api/v1/capture', 'POST', { mode: 'save', kind: 'anime', title, page: { url: address, title: `${title} Episode 4` } })
+      await start(page, 800)
+      await page.waitForTimeout(3500)
+      const stopped = await stop(page)
+      const item = await until(`${way}: second ${stopped}`, async () => ((i) => (i?.position_seconds === stopped ? i : null))(await find(title)), 5000)
+      assert.equal(item.current_episode, 4)
+      await page.close()
+
+      await web.goto(server)
+      const label = `Resume at ${Math.floor(stopped / 60)}:${String(stopped % 60).padStart(2, '0')}`
+      const [resumed] = await Promise.all([context.waitForEvent('page'), web.getByRole('link', { name: label }).click()])
+      await start(resumed, 0)
+      await resumed.waitForTimeout(5000)
+      const now = await place(resumed)
+      assert.ok(now >= stopped && now < stopped + 12, `${way}: continued at ${now} instead of ${stopped}`)
+      await resumed.close()
+      await send(`/api/v1/items/${item.id}`, 'DELETE')
+    }
   })
 
   await step('reaching the end marks the episode as watched', async () => {

@@ -3,7 +3,10 @@
 Settings has the download, the steps and the connection code. The quickest way to connect: create the code in the browser you want to connect, leave that page open, open KeepTrack from the toolbar or the browser’s menu and choose “Connect”. Then:
 
 - **Save your open tabs:** click the KeepTrack button, then “Save open tabs…”. Check the list and choose “Save and close tabs”.
-- **Follow a site:** open an episode there, click the button and turn on “Follow my progress”. The browser asks for access to that site and its player. From then on, KeepTrack saves your place whenever you pause or leave. If the toolbar button shows “!”, the player moved to an address KeepTrack may not see: choose “Allow it” there, or “Allow all sites” once in the extension’s options.
+- **Save your place in videos:** choose “Allow all sites” once in the extension’s options. From then on, KeepTrack saves your place whenever you pause or leave, on every site, for titles in your library. Trailers and other videos are left out.
+- **Let a site add titles:** open an episode there, click the button and turn on “Add new titles by itself”. New shows from that site then appear in your library once you watch them.
+- **Turn it off:** untick “Follow my progress” in the same window for one site, or “Save my place on every site” in the extension’s options for all sites you didn’t choose yourself.
+- **Allow single sites only:** instead of allowing all sites, open an episode and turn on “Follow my progress”. The browser asks for access to that site and its player. If the toolbar button later shows “!”, the player moved to an address KeepTrack may not see: choose “Allow it” there.
 - **Correct a site that is read wrong:** in the same window, choose title, season or episode and click it on the page. KeepTrack remembers the spot for that site.
 
 ## Which browsers
@@ -27,7 +30,7 @@ On Android, Chrome can install KeepTrack as an app when it is served over HTTPS.
 The installed app shows the same library and the same “Resume at 12:34” buttons, but it can't contain the extension. What a resume link does depends on the browser that opens it:
 
 - **YouTube, Twitch, Vimeo and Netflix:** the link carries the site's own start time, so no extension is needed.
-- **Other sites, in a browser with the extension:** the video jumps to the saved second if you follow the site there.
+- **Other sites, in a browser with the extension:** the video jumps to the saved second if KeepTrack may see the site and its player there.
 - **Other sites, without the extension:** the page opens, but the video doesn't jump. Choose the “Save to KeepTrack” bookmark once on that page to jump, if it can see the player. Otherwise go to the time shown on the button yourself.
 
 Without the extension, nothing you watch on the phone is saved by itself. Share the page to KeepTrack to save it, or use the bookmark, which also saves the time if it can see the player.

@@ -28,6 +28,17 @@ func nearlyDone(position, duration int) bool {
 	return duration > 0 && float64(position) >= finishedShare*float64(duration)
 }
 
+// tooShort reports whether a video is a trailer or clip rather than the title it was matched with.
+func tooShort(it *Item, duration int) bool {
+	switch {
+	case duration == 0:
+		return false
+	case it.RuntimeMinutes > 0 && (it.Kind == detect.KindMovie || it.Episodic()):
+		return duration < it.RuntimeMinutes*60/2
+	}
+	return it.Kind == detect.KindMovie && duration < 20*60
+}
+
 // Capture is a report from a browser about a page.
 type Capture struct {
 	Page detect.Page `json:"page"`
@@ -181,6 +192,10 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 		it, err := l.getItem(ctx, tx, id, true)
 		if err != nil {
 			return err
+		}
+		// The extension reports from every site, and pages about a title often show its trailer.
+		if c.Mode == ModeAuto && !created && tooShort(it, c.Duration) {
+			return ErrNotTracked
 		}
 		// A bookmark that turns out to be a film or show gets looked up.
 		if it.Kind == detect.KindLink && d.Kind != detect.KindLink {

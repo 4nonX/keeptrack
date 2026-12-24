@@ -21,6 +21,7 @@ if (site && at) {
       await ext.storage.local.set({ sites })
     }
     await ext.runtime.sendMessage({ type: 'finish-following' })
+    await ext.runtime.sendMessage({ type: 'resume-at', at: Number(at[1]), url: address })
     location.replace(address)
   })
 }

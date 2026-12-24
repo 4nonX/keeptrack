@@ -6,18 +6,19 @@ async function show() {
   const to = await connection()
   $('state').textContent = to ? `Connected to ${to.server}` : ''
   $('settings').hidden = !to
-  const { sites = {} } = await ext.storage.local.get('sites')
+  const { sites = {}, followAll = true } = await ext.storage.local.get(['sites', 'followAll'])
+  $('follow-all').checked = followAll
   $('sites').replaceChildren(
     ...Object.keys(sites)
       .sort()
       .map((site) => {
         const row = document.createElement('li')
         const name = document.createElement('strong')
-        name.textContent = site
+        name.textContent = sites[site].off ? `${site} (off)` : site
         const stop = document.createElement('button')
-        stop.textContent = 'Stop following'
+        stop.textContent = sites[site].off ? 'Turn on again' : 'Stop following'
         stop.addEventListener('click', async () => {
-          await ext.runtime.sendMessage({ type: 'unfollow', site })
+          await ext.runtime.sendMessage({ type: sites[site].off ? 'follow-again' : 'unfollow', site })
           await show()
         })
         row.append(name, stop)
@@ -54,6 +55,10 @@ $('connect').addEventListener('submit', async (event) => {
   }
 })
 
+$('follow-all').addEventListener('change', async () => {
+  await ext.storage.local.set({ followAll: $('follow-all').checked })
+  await ext.runtime.sendMessage({ type: 'finish-following' })
+})
 $('tabs').addEventListener('click', () => void ext.tabs.create({ url: ext.runtime.getURL('tabs.html') }))
 $('all-sites').addEventListener('click', async () => {
   await ext.permissions.request(everywhere)

@@ -94,7 +94,37 @@ const site = createServer((req, res) => {
       const show = () => (document.querySelector('x-video').attachShadow({ mode: 'open' }).innerHTML = '<video src="/video.webm" muted controls style="width:100%"></video>')
       if (!location.search) show()
     </script>`)
-  else if (url.pathname === '/odd')
+  else if (url.pathname.startsWith('/any/')) {
+    // One page for each way in which sites hide a player or lose the start time.
+    const way = url.pathname.split('/')[2]
+    const name = `<title>${url.searchParams.get('t')} Episode ${url.searchParams.get('ep')}</title>`
+    const player = `<video id="player" src="http://player.cdn.test:${site.address().port}/video.webm" muted style="width:100%"></video>`
+    res.end(name + {
+      closed: `<x-video></x-video><script>
+        const inside = document.querySelector('x-video').attachShadow({ mode: 'closed' })
+        inside.innerHTML = '${player}'
+        globalThis.player = inside.firstChild
+      </script>`,
+      // The video is only drawn, never part of the page.
+      loose: `<canvas></canvas><script>
+        globalThis.player = document.createElement('video')
+        player.muted = true
+        player.src = '/video.webm'
+        player.load()
+      </script>`,
+      inline: `<iframe width="800" height="450" allow="autoplay" srcdoc='${player}'></iframe>`,
+      tidy: `<script>history.replaceState(null, '', location.pathname + location.search + '&lang=sub')</script>${player}`,
+      // From the second visit on, it goes back to the start after a moment, and later loads the video again.
+      jumpy: `${player}<script>
+        const video = document.querySelector('video')
+        if (localStorage.visited) video.addEventListener('playing', () => {
+          setTimeout(() => (video.currentTime = 0), 1500)
+          setTimeout(() => { video.src = '/video.webm?again'; video.play() }, 3000)
+        }, { once: true })
+        localStorage.visited = true
+      </script>`,
+    }[way])
+  } else if (url.pathname === '/odd')
     res.end('<title>Player</title><meta name="viewport" content="width=device-width"><div class="crumbs"><b class="show-name">Mushishi</b></div><ul class="list"><li>1</li><li class="on">14</li></ul>')
   else res.end(`<title>${url.searchParams.get('t') ?? 'Page'}</title>`)
 })

@@ -10,13 +10,22 @@ if (!globalThis.keeptrackWatching) {
   const shortest = 120 // shorter videos are adverts and trailers
   const mark = /[#?&]keeptrack-t=(\d+)$/ // what the server adds to links that continue a video
 
-  let current = null
+  const between = 1000 // milliseconds between two tries to move the player
+  const guardFor = 10_000 // milliseconds in which a player that continued may not go back by itself
 
-  const send = (message) =>
-    ext.runtime.sendMessage(message).catch(() => {
+  let current = null
+  /** Videos that the page plays without having put them into the page. */
+  const loose = new Set()
+  let touched = 0 // when the person last clicked or pressed something in this frame
+
+  const send = async (message) => {
+    try {
+      return await ext.runtime.sendMessage(message)
+    } catch {
       // The extension was updated or removed. This copy has nothing left to talk to.
       clearInterval(timer)
-    })
+    }
+  }
 
   let line = null
   let told = -1
@@ -45,22 +54,66 @@ if (!globalThis.keeptrackWatching) {
     if (!enough || current.position === current.reported) return
     current.reported = current.position
     current.sinceReport = 0
-    void send({ type: 'playing', id: current.id, at: Date.now(), leaving, position: Math.floor(current.position), duration: Math.floor(current.duration) })
+    void send({ type: 'playing', id: current.id, at: Date.now(), leaving, position: Math.floor(current.position), duration: Math.floor(current.duration), names: nowPlaying() })
+  }
+
+  /** What the site tells the browser for its media controls: often the episode, sometimes the show. */
+  const nowPlaying = () => {
+    const { title = '', artist = '', album = '' } = navigator.mediaSession?.metadata ?? {}
+    return [title, album, artist].map((name) => name.trim().slice(0, 300)).filter(Boolean)
   }
 
   const keyOf = (video) => `${video.currentSrc}|${Math.round(video.duration)}|${location.pathname}${location.search}`
 
+  /** A video that was in the page and was taken out. One that never was in it can still be playing. */
+  const gone = (video) => current.attached && !video.isConnected
+
+  /** Whether the player could go to this second by now. */
+  const reaches = ({ seekable }, at) => Array.from({ length: seekable.length }, (_, i) => seekable.start(i) <= at && at <= seekable.end(i)).some(Boolean)
+
   /** Moves the player to where a link from KeepTrack points. Players may jump back while they load, so this insists for a while. */
   const resume = (video) => {
     if (!current?.resume || current.video !== video) return
-    const { at } = current.resume
-    if (Math.abs(video.currentTime - at) <= 3) return
-    if (current.resume.tries >= 5) {
+    const wanted = current.resume
+    if (Math.abs(video.currentTime - wanted.at) <= 3 || Date.now() - wanted.tried < between) return
+    if (!reaches(video, wanted.at)) {
+      // Trying now would end at the start. If the video plays on for a minute without getting ready, it never will.
+      wanted.since ||= video.paused ? 0 : Date.now()
+      if (wanted.since && Date.now() - wanted.since > 60_000) current.resume = null
+      return
+    }
+    if (wanted.tries >= 5) {
       current.resume = null
       return
     }
-    current.resume.tries += 1
-    video.currentTime = at
+    wanted.tries += 1
+    wanted.tried = Date.now()
+    video.currentTime = wanted.at
+  }
+
+  /** The video continued where it should. Players may still load again or apply a place of their own, so it is watched a little longer. */
+  const settle = (video) => {
+    current.resume = null
+    current.guard = { from: Date.now(), last: video.currentTime, undone: 0 }
+  }
+
+  /** Takes back a jump towards the start that the person did not make. Returns whether it did. */
+  const holdPlace = (video) => {
+    const { guard } = current
+    if (!guard) return false
+    const back = guard.last - video.currentTime > 5
+    if (Date.now() - guard.from > guardFor || touched > guard.from || (back && guard.undone >= 3)) {
+      current.guard = null
+      void send({ type: 'resumed' })
+      return false
+    }
+    if (!back) {
+      guard.last = video.currentTime
+      return false
+    }
+    guard.undone += 1
+    video.currentTime = guard.last
+    return true
   }
 
   /** Seconds that really played, up to now. */
@@ -73,6 +126,7 @@ if (!globalThis.keeptrackWatching) {
       id: `${Date.now()}-${Math.random()}`,
       key,
       video,
+      attached: video.isConnected,
       position: video.currentTime,
       checked: video.currentTime,
       duration: video.duration,
@@ -82,8 +136,9 @@ if (!globalThis.keeptrackWatching) {
       reported: -1,
       noted: false,
       resume: null,
+      guard: null,
     }
-    // Media events inside a web component don't reach the window.
+    // Media events inside a web component, or outside of the page, don't reach the window.
     if (video.getRootNode() !== document) {
       video.addEventListener('timeupdate', onTime)
       video.addEventListener('pause', onPause)
@@ -93,7 +148,7 @@ if (!globalThis.keeptrackWatching) {
     const started = current
     void send({ type: 'resume-point' }).then((answer) => {
       if (current !== started || !(answer?.at > 0) || answer.at >= video.duration) return
-      started.resume = { at: answer.at, tries: 0 }
+      started.resume = { at: answer.at, tries: 0, tried: 0, since: 0 }
       resume(video)
     })
   }
@@ -109,8 +164,8 @@ if (!globalThis.keeptrackWatching) {
 
   const check = () => {
     showPlayers()
-    const video = globalThis
-      .keeptrackFind('video')
+    for (const video of loose) if (video.isConnected) loose.delete(video) // the search finds it from now on
+    const video = [...globalThis.keeptrackFind('video'), ...loose]
       .filter((v) => Number.isFinite(v.duration) && v.duration >= shortest && v.readyState > 0)
       .sort((a, b) => Number(a.paused) - Number(b.paused) || b.duration - a.duration)[0]
     if (!video) return
@@ -120,6 +175,8 @@ if (!globalThis.keeptrackWatching) {
       begin(video, key)
       return
     }
+    current.attached ||= video.isConnected
+    if (holdPlace(video)) return
     const step = video.currentTime - current.checked
     current.position = current.checked = video.currentTime
     resume(video)
@@ -144,24 +201,25 @@ if (!globalThis.keeptrackWatching) {
       check()
       return
     }
+    if (holdPlace(video)) return
     current.position = video.currentTime
     if (!current.resume) tell()
+    else resume(video)
     if (current.resume && !video.paused && video.currentTime > current.resume.at + 1 && video.currentTime < current.resume.at + 30) {
       // It really continued there, so the position counts from now on.
-      current.resume = null
+      settle(video)
       current.played = Math.max(current.played, settleTime)
       if (!current.noted) {
         current.noted = true
         void send({ type: 'started', id: current.id })
       }
-      void send({ type: 'resumed' })
     }
   }
   const onPause = (event) => {
     if (current?.video !== event.target || current.resume) return
     if (current.key === keyOf(event.target)) current.position = event.target.currentTime
     // A player that is being taken away pauses too.
-    const leaving = !event.target.isConnected || current.key !== keyOf(event.target)
+    const leaving = gone(event.target) || current.key !== keyOf(event.target)
     if (!leaving) {
       // The checks may not have seen the last seconds yet.
       current.played = Math.max(current.played, playedSoFar(event.target) - current.before)
@@ -181,9 +239,19 @@ if (!globalThis.keeptrackWatching) {
   addEventListener('loadedmetadata', onLoad, true)
   addEventListener('playing', onLoad, true)
 
+  for (const name of ['pointerdown', 'keydown']) addEventListener(name, (event) => event.isTrusted && (touched = Date.now()), true)
+
+  addEventListener('keeptrack-player', ({ relatedTarget: video }) => {
+    if (!(video instanceof HTMLVideoElement) || video.isConnected || loose.has(video)) return
+    loose.add(video)
+    video.addEventListener('loadedmetadata', check, { once: true })
+    check()
+  })
+  dispatchEvent(new Event('keeptrack-players'))
+
   const timer = setInterval(check, checkEvery * 1000)
   const leave = () => {
-    if (current && current.video.isConnected && current.key === keyOf(current.video)) current.position = current.video.currentTime
+    if (current && !gone(current.video) && current.key === keyOf(current.video)) current.position = current.video.currentTime
     report(true)
   }
   addEventListener('pagehide', () => {

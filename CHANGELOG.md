@@ -4,6 +4,24 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+Update the server, then load the new extension from Settings in each browser and choose “Allow all sites” once in its options.
+
+### Added
+
+- Your place in videos is saved from the start on every site KeepTrack may see, for titles in your library. You can turn off single sites or all of them. Before, every site had to be turned on by hand.
+- The extension finds players that sites hide: in closed web components, in frames without an address of their own, and videos that are never put into the page.
+- If a page doesn't say which episode is playing, the name in the browser's media controls is used.
+
+### Changed
+
+- Trailers and clips no longer count for the film or show they belong to.
+- After an update of the extension, pages that are already open are followed again without a reload.
+
+### Fixed
+
+- “Resume at” started at the beginning on sites that rewrite their address while they load, such as aniwave.
+- A player that goes back to the start after the jump, or loads its video again, is brought back to the saved time.
+
 ## [1.8.2] - 2026-12-23
 
 Update the server, then load the new extension from Settings in each browser and reload the pages you have open.

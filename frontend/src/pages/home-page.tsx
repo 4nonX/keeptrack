@@ -164,7 +164,7 @@ function Welcome() {
       <p>Start with the tabs you have open right now, then close them.</p>
       <ol>
         <li>
-          <Link to="/settings#extension">Connect your browser</Link> with the extension. It saves all open tabs at once and follows your progress on any site you choose.
+          <Link to="/settings#extension">Connect your browser</Link> with the extension. It saves all open tabs at once and saves your place in the shows and films in your library, on every site you allow.
         </li>
         <li>
           Or <Link to="/import">paste a list of links</Link>, a bookmarks file, or an export from Goodreads, Letterboxd, IMDb or MyAnimeList.

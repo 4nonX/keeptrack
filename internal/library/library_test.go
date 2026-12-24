@@ -284,6 +284,26 @@ func TestAutoNeedsPermissionToAdd(t *testing.T) {
 	}
 }
 
+func TestTrailersDoNotCount(t *testing.T) {
+	l, _ := setup(t)
+	ctx := context.Background()
+	page := detect.Page{URL: "https://films.example/the-matrix", Title: "The Matrix (1999)", OGType: "video.movie"}
+	it := capture(t, l, Capture{Mode: ModeSave, Page: page})
+	if _, _, err := l.Capture(ctx, Capture{Mode: ModeAuto, Page: page, Position: 140, Duration: 150}); err != ErrNotTracked {
+		t.Fatalf("got %v", err)
+	}
+	settle(t, l) // from here on the running time is known
+	if _, _, err := l.Capture(ctx, Capture{Mode: ModeAuto, Page: page, Position: 1500, Duration: 1600}); err != ErrNotTracked {
+		t.Fatalf("got %v", err)
+	}
+	if got, err := l.Get(ctx, it.ID); err != nil || got.Status == Completed || got.PositionSeconds != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got := capture(t, l, Capture{Mode: ModeAuto, Page: page, Position: 3000, Duration: 8160}); got.PositionSeconds != 3000 {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestOutageKeepsTheItemAndRetries(t *testing.T) {
 	l, f := setup(t)
 	f.Down.Store(true)

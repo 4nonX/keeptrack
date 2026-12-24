@@ -3,6 +3,8 @@ import { api, belongsTo, connection, connectTo, everywhere, ext, originPattern, 
 const scriptId = 'keeptrack-watch'
 
 const linksId = 'keeptrack-links'
+const hookId = 'keeptrack-hook'
+const markId = 'keeptrack-mark'
 
 let lastRegister = Promise.resolve()
 /** Runs the scripts where they are needed, one change at a time. */
@@ -15,14 +17,18 @@ function register() {
 async function registerNow() {
   const { origins = [] } = await ext.permissions.getAll()
   const to = await connection()
-  const existing = await ext.scripting.getRegisteredContentScripts({ ids: [scriptId, linksId] })
+  const existing = await ext.scripting.getRegisteredContentScripts({ ids: [scriptId, linksId, hookId, markId] })
   if (existing.length > 0) await ext.scripting.unregisterContentScripts({ ids: existing.map((script) => script.id) })
   if (origins.length === 0) return
   const home = to && originPattern(to.server)
   const links = home && (await ext.permissions.contains({ origins: [home] })) ? [{ id: linksId, matches: [home], js: ['links.js'], runAt: 'document_start', persistAcrossSessions: true }] : []
+  // Players also sit in frames that a page fills itself. Those have no address of their own and count as part of that page.
+  const everyFrame = { matches: origins, allFrames: true, matchOriginAsFallback: true, persistAcrossSessions: true }
   await ext.scripting.registerContentScripts([
     ...links,
-    { id: scriptId, matches: origins, js: ['page.js', 'content.js'], allFrames: true, runAt: 'document_idle', persistAcrossSessions: true },
+    { id: markId, matches: origins, js: ['mark.js'], runAt: 'document_start', persistAcrossSessions: true },
+    { ...everyFrame, id: hookId, js: ['hook.js'], runAt: 'document_start', world: 'MAIN' },
+    { ...everyFrame, id: scriptId, js: ['page.js', 'content.js'], runAt: 'document_idle' },
   ])
 }
 
@@ -32,7 +38,7 @@ async function finishFollowing() {
   if (pending && (await ext.permissions.contains({ origins: sitePatterns(pending.url) }))) {
     const { sites = {} } = await ext.storage.local.get('sites')
     const site = siteKey(pending.url)
-    sites[site] ??= { add: pending.add }
+    if (!sites[site] || sites[site].off) sites[site] = { add: pending.add }
     await ext.storage.local.set({ sites })
     await ext.storage.local.remove('pending')
   }
@@ -46,6 +52,7 @@ async function watchOpenTabs() {
     (await ext.tabs.query({})).map(async (tab) => {
       if (tab.discarded || !tab.url || !(await followed(tab.url))) return
       await badge(tab.id, '', '#0c5f63', 'KeepTrack')
+      await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['hook.js'], world: 'MAIN' }).catch(() => undefined)
       await ext.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['page.js', 'content.js'] }).catch(() => undefined)
       // The page may have named its players before the site was followed.
       await onPlayers({ players: await missingPlayers(tab) }, { tab })
@@ -63,9 +70,17 @@ async function finishConnecting() {
 
 async function unfollow(site) {
   const { sites = {} } = await ext.storage.local.get('sites')
-  delete sites[site]
+  sites[site] = { off: true } // without this it would be followed again, like every other site
   await ext.storage.local.set({ sites })
   await register()
+}
+
+/** Forgets that a site was turned off, so that it is treated like every other site. */
+async function followAgain(site) {
+  const { sites = {} } = await ext.storage.local.get('sites')
+  delete sites[site]
+  await ext.storage.local.set({ sites })
+  await watchOpenTabs()
 }
 
 let lastChange = Promise.resolve()
@@ -161,26 +176,33 @@ async function onStarted({ id }, sender) {
 const withoutMark = (address) => address.replace(/#.*$/, '')
 const resumeKey = (tab) => `resume-${tab.id}`
 
+const startOf = (address) => Number(/[#?&]keeptrack-t=(\d+)$/.exec(address)?.[1] ?? 0)
+/** How long a page may take to settle on its address. Many sites rewrite it while they load. */
+const settlesFor = 20_000
+
 /** A link from KeepTrack was opened. The player that should jump may sit in another frame. */
 async function onResumeAt({ at, url }, sender) {
-  await ext.storage.session.set({ [resumeKey(sender.tab)]: { at, page: withoutMark(url) } })
+  await ext.storage.session.set({ [resumeKey(sender.tab)]: { at, page: withoutMark(url), until: Date.now() + settlesFor } })
 }
 
 async function onResumePoint(_message, sender) {
   const tab = sender.tab
   if (!tab?.url) return null
   // A player can be ready before the page around it has handed over the start time.
-  const inAddress = /[#?&]keeptrack-t=(\d+)$/.exec(tab.url)
-  if (inAddress) return { at: Number(inAddress[1]) }
+  const inAddress = startOf(tab.url)
+  if (inAddress) return { at: inAddress }
   const key = resumeKey(tab)
   const { [key]: wanted } = await ext.storage.session.get(key)
-  return wanted?.page === withoutMark(tab.url) ? { at: wanted.at } : null
+  const page = withoutMark(tab.url)
+  if (!wanted || (wanted.page !== page && (Date.now() > wanted.until || siteKey(wanted.page) !== siteKey(page)))) return null
+  if (wanted.page !== page) await ext.storage.session.set({ [key]: { ...wanted, page } })
+  return { at: wanted.at }
 }
 
 async function onResumed(_message, { tab }) {
   await ext.storage.session.remove(resumeKey(tab))
   const site = tab.url ? await followed(tab.url) : null
-  if (!site || site.jumps) return
+  if (!site || site.jumps || site.byDefault) return
   const { sites = {} } = await ext.storage.local.get('sites')
   sites[site.site] = { ...sites[site.site], jumps: true }
   await ext.storage.local.set({ sites })
@@ -210,7 +232,14 @@ function onPlaying(report, sender) {
   return video.work
 }
 
-async function save({ id, leaving, position, duration }, sender) {
+/** Names that the site gave the browser's media controls help where the page itself names no episode. */
+const withNames = (page, names = []) => ({
+  ...page,
+  title: page.title || names[0] || '',
+  episode_hints: [...page.episode_hints, ...names.filter((name) => !/^\d+$/.test(name))], // a bare number may be a title, such as “1917”
+})
+
+async function save({ id, leaving, position, duration, names }, sender) {
   const tab = sender.tab
   const read = (leaving && (await noted(id))) || (await readNow(tab)) || (await noted(id))
   if (!read) return
@@ -219,7 +248,7 @@ async function save({ id, leaving, position, duration }, sender) {
   // The player may sit in a frame that the page reader can't look into.
   read.page.has_video ||= duration >= 1200
   try {
-    const { item } = await send({ page: read.page, mode: 'auto', create: site.add, position, duration })
+    const { item } = await send({ page: withNames(read.page, names), mode: 'auto', create: site.add, position, duration })
     if (item) await badge(tab.id, '✓', '#0c5f63', `KeepTrack: saved “${item.title}”`)
   } catch (error) {
     await badge(tab.id, '!', '#a92c22', `KeepTrack: ${error.message}`)
@@ -228,7 +257,9 @@ async function save({ id, leaving, position, duration }, sender) {
 
 /** Without access to the player, nothing is saved. The toolbar button says so, and its window has the button to allow it. */
 async function onPlayers({ players }, { tab }) {
-  if (!tab?.url || !(await followed(tab.url))) return
+  // Only sites that the person chose are worth a warning. Any page may show a video from elsewhere.
+  const site = tab?.url ? await followed(tab.url) : null
+  if (!site || site.byDefault) return
   const missing = await notAllowed(players)
   if (missing.length === 0) return
   const names = missing.map((origin) => new URL(origin).hostname).join(', ')
@@ -241,7 +272,9 @@ async function onOpenLink({ url }, { tab }) {
   // Which address the player comes from only shows once the page is open. A jump that worked before is proof enough.
   const ready = site && (await ext.permissions.contains({ origins: sitePatterns(url) })) && (site.jumps || (await ext.permissions.contains(everywhere)))
   const address = ready ? url : `${ext.runtime.getURL('resume.html')}#${encodeURIComponent(url)}`
-  await ext.tabs.create({ url: address, index: tab.index + 1, openerTabId: tab.id })
+  const opened = await ext.tabs.create({ url: address, index: tab.index + 1, openerTabId: tab.id })
+  // The site may take the start time out of its address before anything can read it there.
+  if (ready) await onResumeAt({ at: startOf(url), url }, { tab: opened })
 }
 
 async function onPicked({ field, selector }, sender) {
@@ -308,7 +341,7 @@ ext.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 
-const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'open-link': onOpenLink, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site) }
+const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'open-link': onOpenLink, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site), 'follow-again': ({ site }) => followAgain(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
@@ -360,6 +393,8 @@ ext.alarms.onAlarm.addListener(() => {
 ext.runtime.onInstalled.addListener(async ({ reason }) => {
   await ext.alarms.create('sync', { periodInMinutes: 1 })
   await register()
+  // Pages that are open keep the old version, which can't report any more.
+  await watchOpenTabs()
   if (reason === 'install') await ext.runtime.openOptionsPage()
 })
 ext.runtime.onStartup.addListener(async () => {

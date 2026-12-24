@@ -78,12 +78,18 @@ export function siteKey(address) {
 
 export const belongsTo = (host, site) => host === site || host.endsWith(`.${site}`)
 
-/** Settings of the followed site that an address is on: { site, add }, or null. */
+/**
+ * Settings of the followed site that an address is on: { site, add }, or null.
+ * Every site that the browser lets KeepTrack see is followed, for titles that are in the library, unless the person turned that off.
+ */
 export async function followed(address) {
   const host = siteKey(address)
-  const { sites = {} } = await ext.storage.local.get('sites')
-  const site = Object.keys(sites).find((s) => host && belongsTo(host, s))
-  return site ? { site, ...sites[site] } : null
+  if (!host) return null
+  const { sites = {}, followAll = true, server } = await ext.storage.local.get(['sites', 'followAll', 'server'])
+  const site = Object.keys(sites).find((s) => belongsTo(host, s))
+  if (site) return sites[site].off ? null : { site, ...sites[site] }
+  if (!followAll || !server || new URL(address).origin === new URL(server).origin) return null
+  return (await ext.permissions.contains({ origins: [originPattern(address)] })) ? { site: host, add: false, byDefault: true } : null
 }
 
 export const sitePatterns = (address) => {

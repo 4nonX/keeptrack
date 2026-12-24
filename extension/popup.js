@@ -148,7 +148,7 @@ async function offerConnection() {
       return
     }
     $('connect').hidden = true
-    say('This browser is connected. Open an episode or video, then open KeepTrack here again to follow that site.')
+    say('This browser is connected. To save your place in videos by itself, KeepTrack needs access to the sites you watch on: choose “Allow all sites” in the extension’s options, or open a video and turn on “Follow my progress” here.')
   }
 }
 

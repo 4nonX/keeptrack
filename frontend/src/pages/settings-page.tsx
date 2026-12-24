@@ -88,7 +88,7 @@ function Extension() {
   return (
     <section id="extension">
       <h2>Browser extension</h2>
-      <p>It saves open tabs and follows your progress on any site you choose, whichever account you use there.</p>
+      <p>It saves open tabs and your place in the shows and films in your library, on every site you allow and whichever account you use there.</p>
       <h3>Vivaldi, Helium, Chrome, Edge, Brave</h3>
       <ol className="steps">
         <li>

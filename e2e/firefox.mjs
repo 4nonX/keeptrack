@@ -136,8 +136,8 @@ try {
     await see(By.id('save'))
     assert.equal(await driver.findElement(By.id('title')).getAttribute('value'), 'Sousou no Frieren')
     assert.equal(await driver.findElement(By.id('episode')).getAttribute('value'), '5')
-    await driver.findElement(By.id('follow')).click()
-    await see(By.id('add-field'))
+    // Following is on from the start, but only for titles in the library.
+    await (await see(By.id('add'))).click()
   })
 
   await step('a video in an embedded player saves progress', async () => {
