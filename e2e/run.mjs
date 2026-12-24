@@ -252,6 +252,27 @@ try {
       await page.bringToFront()
       const stopped = await playHidden(page, 300)
       await until(`second ${stopped}`, async () => (await find('Mushishi'))?.position_seconds === stopped, 4000)
+
+      // After an update of the extension, the open page is followed without a reload.
+      await settings.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true })) // or an unpacked extension stays off
+      await own.evaluate(() => setTimeout(() => chrome.runtime.reload(), 0))
+      await page.waitForTimeout(1000)
+      const sites = await other.newPage()
+      await until('the new copy', () => sites.goto(`${home}options.html`).then(() => sites.evaluate(() => Boolean(chrome.runtime?.id)), () => false))
+      await page.waitForTimeout(1500)
+      await page.bringToFront()
+      const later = await playHidden(page, 500)
+      await until(`second ${later}`, async () => (await find('Mushishi'))?.position_seconds === later, 4000)
+
+      // A single site can be turned on again, whether or not all the others are on.
+      for (const all of [true, false]) {
+        await sites.evaluate((followAll) => chrome.storage.local.set({ followAll, sites: { 'miruro.test': { off: true } } }), all)
+        await sites.reload()
+        await sites.getByText('miruro.test (off)').waitFor()
+        await sites.getByRole('button', { name: 'Turn on again' }).click()
+        await sites.getByText('miruro.test (off)').waitFor({ state: 'detached' })
+        assert.equal(await sites.getByText('miruro.test', { exact: true }).count(), all ? 0 : 1)
+      }
       const item = await find('Mushishi')
       await web.evaluate((id) => fetch(`/api/v1/items/${id}`, { method: 'DELETE' }), item.id)
     } finally {

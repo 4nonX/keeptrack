@@ -1,8 +1,9 @@
 // Watches videos on followed sites. Runs in every frame, because players are often embedded.
 
-if (!globalThis.keeptrackWatching) {
-  globalThis.keeptrackWatching = true
+// An update of the extension leaves the copy before it in open pages, cut off from everything. Only one that still works counts.
+if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackWatching()) {
   const ext = globalThis.browser ?? globalThis.chrome
+  globalThis.keeptrackWatching = () => Boolean(ext.runtime?.id)
   const checkEvery = 5
   const reportEvery = 10
   const settleTime = 30 // seconds of real playback before anything is reported

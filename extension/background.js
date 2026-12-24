@@ -75,10 +75,11 @@ async function unfollow(site) {
   await register()
 }
 
-/** Forgets that a site was turned off, so that it is treated like every other site. */
+/** Follows a site again that was turned off: like every other site, or by itself if the others are off. */
 async function followAgain(site) {
-  const { sites = {} } = await ext.storage.local.get('sites')
-  delete sites[site]
+  const { sites = {}, followAll = true } = await ext.storage.local.get(['sites', 'followAll'])
+  if (followAll) delete sites[site]
+  else sites[site] = { add: false }
   await ext.storage.local.set({ sites })
   await watchOpenTabs()
 }
