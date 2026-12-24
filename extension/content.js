@@ -60,7 +60,7 @@ if (!globalThis.keeptrackWatching) {
   /** What the site tells the browser for its media controls: often the episode, sometimes the show. */
   const nowPlaying = () => {
     const { title = '', artist = '', album = '' } = navigator.mediaSession?.metadata ?? {}
-    return [title, album, artist].map((name) => name.trim().slice(0, 300)).filter(Boolean)
+    return [title, album, artist].map((name) => name.trim().slice(0, 300)).filter((name) => name && !location.hostname.endsWith(name.toLowerCase())) // players name themselves there, too
   }
 
   const keyOf = (video) => `${video.currentSrc}|${Math.round(video.duration)}|${location.pathname}${location.search}`

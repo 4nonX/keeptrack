@@ -97,7 +97,7 @@ const site = createServer((req, res) => {
   else if (url.pathname.startsWith('/any/')) {
     // One page for each way in which sites hide a player or lose the start time.
     const way = url.pathname.split('/')[2]
-    const name = `<title>${url.searchParams.get('t')} Episode ${url.searchParams.get('ep')}</title>`
+    const name = way === 'named' ? '<title>Mushishi</title>' : `<title>${url.searchParams.get('t')} Episode ${url.searchParams.get('ep')}</title>`
     const player = `<video id="player" src="http://player.cdn.test:${site.address().port}/video.webm" muted style="width:100%"></video>`
     res.end(name + {
       closed: `<x-video></x-video><script>
@@ -114,6 +114,7 @@ const site = createServer((req, res) => {
       </script>`,
       inline: `<iframe width="800" height="450" allow="autoplay" srcdoc='${player}'></iframe>`,
       tidy: `<script>history.replaceState(null, '', location.pathname + location.search + '&lang=sub')</script>${player}`,
+      named: `${player}<script>navigator.mediaSession.metadata = new MediaMetadata({ title: 'Episode 9', artist: location.hostname })</script>`,
       // From the second visit on, it goes back to the start after a moment, and later loads the video again.
       jumpy: `${player}<script>
         const video = document.querySelector('video')

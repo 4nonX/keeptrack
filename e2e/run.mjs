@@ -316,6 +316,17 @@ try {
       return place(page)
     }
     const title = 'Mushishi'
+    // The page names only the show. The episode comes from the browser's media controls.
+    await send('/api/v1/capture', 'POST', { mode: 'save', kind: 'anime', title, page: { url: at('named.test', '/any/named/mushishi'), title } })
+    const named = await context.newPage()
+    await named.goto(at('named.test', '/any/named/mushishi'))
+    await start(named, 900)
+    await named.waitForTimeout(3500)
+    const left = await stop(named)
+    const known = await until(`named: second ${left}`, async () => ((i) => (i?.position_seconds === left ? i : null))(await find(title)), 5000)
+    assert.equal(known.current_episode, 9)
+    await named.close()
+    await send(`/api/v1/items/${known.id}`, 'DELETE')
     for (const way of ['closed', 'loose', 'inline', 'tidy', 'jumpy']) {
       const address = at(`${way}.test`, `/any/${way}/mushishi?t=${title}&ep=4`)
       const page = await context.newPage()
