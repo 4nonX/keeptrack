@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KeepTrack",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Saves your tabs and your place in videos to your own KeepTrack server, on every site you allow.",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_popup": "popup.html", "default_title": "KeepTrack", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },

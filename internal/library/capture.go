@@ -12,6 +12,7 @@ import (
 
 	"keeptrack/internal/detect"
 	"keeptrack/internal/fetch"
+	"keeptrack/internal/meta"
 )
 
 // Capture modes.
@@ -23,6 +24,9 @@ const (
 
 // finishedShare is how much of a video counts as watched, which leaves room for credits.
 const finishedShare = 0.85
+
+// maxAge is the oldest that a report can be, in seconds. Browsers keep only a few of them.
+const maxAge = 365 * 24 * 3600
 
 // nearlyDone reports whether a video that was stopped here counts as watched.
 func nearlyDone(position, duration int) bool {
@@ -48,6 +52,9 @@ type Capture struct {
 	Create   bool `json:"create"`
 	Position int  `json:"position"`
 	Duration int  `json:"duration"`
+	// Age is how many seconds ago the video was at that position. Reports that a browser kept
+	// while the server was away arrive late. It is an age because the clocks can differ.
+	Age int `json:"age"`
 	// Corrections by the person. Zero values keep what was detected.
 	Title   string  `json:"title"`
 	Kind    string  `json:"kind"`
@@ -176,6 +183,10 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 		c.Position, c.Duration = 0, 0
 	}
 	c.Position = min(c.Position, c.Duration)
+	if c.Mode != ModeAuto {
+		c.Age = 0
+	}
+	c.Age = min(max(c.Age, 0), maxAge)
 
 	seen := detect.Detect(c.Page)
 	d := seen
@@ -224,9 +235,11 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 				return err
 			}
 		}
+		sure := c.Mode == ModeWatched || at.taught // the person vouches for the number
 		// Browsers send back the numbers they were shown. Only other ones mean something.
 		id = idOf(at.item)
 		if c.Corrected || !same(c.Season, seen.Season, at.season) || !same(c.Episode, seen.Episode, at.episode) {
+			sure = true
 			if c.ItemID != "" {
 				id = c.ItemID // the person said which one it is, however long that is
 			}
@@ -302,7 +315,7 @@ func (l *Library) Capture(ctx context.Context, c Capture) (*Item, bool, error) {
 				}
 			}
 		}
-		if err := l.apply(ctx, tx, it, d, c, created); err != nil {
+		if err := l.apply(ctx, tx, it, d, c, created, sure); err != nil {
 			return err
 		}
 		return save(ctx, tx, it)
@@ -388,9 +401,39 @@ func addAlias(ctx context.Context, tx pgx.Tx, it *Item, title string, season int
 	return err
 }
 
-// apply moves an item's progress according to a capture.
-func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detection, c Capture, created bool) error {
-	now := time.Now()
+// inList reports whether progress may move to an episode that a page shows. A misread number
+// that the show doesn't have would finish it. Lists of running shows can be behind, so there
+// the episode after the last known one counts as well.
+func inList(ctx context.Context, tx pgx.Tx, it *Item, season, episode int) (bool, error) {
+	running := it.AirStatus != meta.Ended && it.AirStatus != ""
+	var known int
+	var listed, before bool
+	if err := tx.QueryRow(ctx, `SELECT count(*), coalesce(bool_or(season=$2 AND number=$3), false), coalesce(bool_or(season=$2 AND number=$3-1), false)
+		FROM episodes WHERE item_id=$1 AND season>0`, it.ID, season, episode).Scan(&known, &listed, &before); err != nil {
+		return false, err
+	}
+	if known == 0 {
+		// Only the number of episodes is known, if anything.
+		last := it.TotalEpisodes
+		if running && it.AiredCount > 0 {
+			last = it.AiredCount
+		}
+		listed, before = last == 0 || episode <= last, episode-1 <= last
+	}
+	if listed || !running {
+		return listed, nil
+	}
+	if episode == 1 {
+		return season == it.ProgressSeason+1, nil
+	}
+	return before || (season == it.ProgressSeason && episode-1 <= it.ProgressEpisode+1), nil
+}
+
+// apply moves an item's progress according to a capture. sure means that the person vouches for the episode number.
+func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detection, c Capture, created, sure bool) error {
+	now := time.Now().Add(-time.Duration(c.Age) * time.Second)
+	// Something was watched after this, so it only adds to what is known and takes nothing back.
+	late := c.Age > 0 && it.LastWatchedAt != nil && it.LastWatchedAt.After(now)
 	finished := c.Mode == ModeWatched || nearlyDone(c.Position, c.Duration)
 	played := c.Mode == ModeWatched || c.Position > 0
 	season, episode := 0, 0.0
@@ -408,13 +451,13 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 	whole := int(episode)
 
 	// Saving an old tab must not pull a later episode back.
-	stale := c.Mode == ModeSave && it.CurrentEpisode > 0 && after(it.CurrentSeason, it.CurrentEpisode, season, episode)
-	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode, said) VALUES ($1,$2,$3,$4,$5,$6,$7,$10)
+	stale := late || (c.Mode == ModeSave && it.CurrentEpisode > 0 && after(it.CurrentSeason, it.CurrentEpisode, season, episode))
+	if _, err := tx.Exec(ctx, `INSERT INTO links (item_id, site, url, url_key, page_title, season, episode, said, visited_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$10,$11)
 		ON CONFLICT (item_id, site) DO UPDATE SET url=excluded.url, url_key=excluded.url_key, page_title=excluded.page_title,
-			season=excluded.season, episode=excluded.episode, visited_at=now(),
+			season=excluded.season, episode=excluded.episode, visited_at=excluded.visited_at,
 			said=excluded.said OR (links.said AND links.url_key=excluded.url_key)
 		WHERE NOT $9 AND (NOT $8 OR (excluded.season, excluded.episode) >= (links.season, links.episode))`,
-		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave, aside, c.Version != "" || c.ItemID != ""); err != nil {
+		it.ID, d.Site, c.Page.URL, detect.URLKey(c.Page.URL), c.Page.Title, season, episode, c.Mode == ModeSave, aside || late, c.Version != "" || c.ItemID != "", now); err != nil {
 		return err
 	}
 	ended := false
@@ -425,27 +468,38 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 		}
 	}
 
+	if late && it.RoundSince != nil && now.Before(*it.RoundSince) {
+		return nil // it belongs to an earlier round, whose history has it now
+	}
+	moves := true // whether progress may follow
+	if whole > 0 && season > 0 && !sure {
+		var err error
+		if moves, err = inList(ctx, tx, it, season, whole); err != nil {
+			return err
+		}
+	}
+
 	switch {
 	case aside:
 		// Being on 12.5 means that 1 to 12 are behind you. A special says nothing about the seasons.
-		if season > 0 && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
+		if moves && season > 0 && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
 			it.ProgressSeason, it.ProgressEpisode = season, whole
 		}
 		switch samePlace := it.CurrentSeason == season && it.CurrentEpisode == episode; {
-		case finished && samePlace:
+		case finished && samePlace && !late:
 			it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = 0, 0, 0, 0
 		case !finished && !stale && (played || !samePlace):
 			it.CurrentSeason, it.CurrentEpisode, it.PositionSeconds, it.DurationSeconds = season, episode, c.Position, c.Duration
 		}
-		if it.Status != Completed {
+		if it.Status != Completed && !late {
 			it.Status = Watching
 		}
 	case episode > 0:
 		// Being on episode 7 means that 1 to 6 are behind you.
-		if after(season, whole-1, it.ProgressSeason, it.ProgressEpisode) {
+		if moves && after(season, whole-1, it.ProgressSeason, it.ProgressEpisode) {
 			it.ProgressSeason, it.ProgressEpisode = season, whole-1
 		}
-		if finished && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
+		if moves && finished && after(season, whole, it.ProgressSeason, it.ProgressEpisode) {
 			it.ProgressSeason, it.ProgressEpisode = season, whole
 		}
 		if !stale {
@@ -455,16 +509,16 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 				it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
 			}
 		}
-		if it.Status != Completed {
+		if it.Status != Completed && !late {
 			it.Status = Watching
 		}
 	case it.Episodic():
 		// The page doesn't tell which episode this is, but the position still helps.
-		if played && it.CurrentEpisode == 0 {
+		if played && !late && it.CurrentEpisode == 0 {
 			it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
 		}
 	default:
-		if played {
+		if played && !late {
 			it.PositionSeconds, it.DurationSeconds = c.Position, c.Duration
 		}
 		switch {
@@ -476,12 +530,14 @@ func (l *Library) apply(ctx context.Context, tx pgx.Tx, it *Item, d detect.Detec
 				it.Rewatches++
 				it.CompletedAt = &now
 			}
-			it.PositionSeconds, it.DurationSeconds = 0, 0
-		case played && it.Status != Completed:
+			if !late {
+				it.PositionSeconds, it.DurationSeconds = 0, 0
+			}
+		case played && !late && it.Status != Completed:
 			it.Status = Watching
 		}
 	}
-	if played || (created && episode > 0) {
+	if !late && (played || (created && episode > 0)) {
 		it.LastWatchedAt = &now
 	}
 	if c.Status != "" {

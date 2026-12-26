@@ -390,7 +390,7 @@ try {
     await stopServer()
     await show.goto(at('www.animesite.test', '/watch/frieren?n=6'))
     const frame = await play(show, 1150)
-    await until('the unsent report', () => worker.evaluate(async () => (await chrome.storage.local.get('queue')).queue?.some((r) => r.page.url.endsWith('n=6') && r.position / r.duration > 0.85)), 20_000)
+    await until('the unsent report', () => worker.evaluate(async () => (await chrome.storage.local.get('queue')).queue?.some((r) => r.page.url.endsWith('n=6') && r.at > 0 && r.position / r.duration > 0.85)), 20_000)
     await frame.evaluate(() => document.querySelector('video').pause())
     await show.close()
     await startServer()
@@ -398,6 +398,20 @@ try {
     await until('episode 6', async () => (await find('Frieren')).progress_episode === 6).catch(async (error) => {
       throw new Error(`${error.message}: ${await worker.evaluate(async () => JSON.stringify([await chrome.storage.local.get('queue'), await chrome.alarms.getAll()]))}`)
     })
+  })
+
+  await step('a report that waited does not replace newer progress', async () => {
+    const before = await find('Frieren')
+    await worker.evaluate(
+      (url) => chrome.storage.local.set({ queue: [{ at: Date.now() - 3_600_000, mode: 'auto', create: false, position: 300, duration: 1200, page: { url, title: 'Sousou no Frieren Episode 2' } }] }),
+      at('www.animesite.test', '/watch/frieren?n=2'),
+    )
+    await worker.evaluate(() => chrome.alarms.create('sync', { when: Date.now() + 500, periodInMinutes: 1 }))
+    await until('the report to be sent', () => worker.evaluate(async () => (await chrome.storage.local.get('queue')).queue.length === 0))
+    const now = await find('Frieren')
+    for (const key of ['progress_episode', 'current_episode', 'position_seconds', 'resume_url', 'last_watched_at']) assert.equal(now[key], before[key], key)
+    const { history } = await web.evaluate((id) => fetch(`/api/v1/items/${id}`).then((r) => r.json()), now.id)
+    assert.ok(history.some((h) => h.episode === 2 && h.position_seconds === 300), 'the report was lost')
   })
 
   await step('a site can be taught where its title and episode are', async () => {

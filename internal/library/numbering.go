@@ -60,6 +60,8 @@ type spot struct {
 	sequel string
 	// passed holds the entries that come before the episode, so all of them were seen.
 	passed []string
+	// taught means that the place comes from a correction that the person made on the site.
+	taught bool
 	// ask means that the database has to say what comes after item before this can be decided.
 	ask bool
 }
@@ -82,6 +84,7 @@ func (l *Library) locate(ctx context.Context, q reader, rawURL string, d detect.
 			return s, err
 		}
 		if err == nil {
+			s.taught = true
 			s.episode += float64(shift)
 			fixed = shift == 0 // the person said that the site's own number is right
 		}
@@ -325,6 +328,7 @@ func (l *Library) moveEpisodes(ctx context.Context, tx pgx.Tx, from, into *Item,
 	if math.Trunc(from.CurrentEpisode) > after {
 		if !(into.CurrentEpisode > from.CurrentEpisode-shift) {
 			into.CurrentSeason, into.CurrentEpisode, into.PositionSeconds, into.DurationSeconds = 1, from.CurrentEpisode-shift, from.PositionSeconds, from.DurationSeconds
+			progress = max(progress, int(into.CurrentEpisode)-1) // the ones before it are behind the person
 		}
 		from.CurrentSeason, from.CurrentEpisode, from.PositionSeconds, from.DurationSeconds = 0, 0, 0, 0
 	}

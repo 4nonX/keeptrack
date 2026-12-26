@@ -98,14 +98,15 @@ function withQueue(change) {
 
 const isOffline = (error) => error instanceof ServerError && (error.status === 0 || error.status === 401 || error.status >= 500)
 
-async function send(report) {
+/** Reports a position. `at` is when the video was there, which matters if the report has to wait. */
+async function send(report, at) {
   const to = await connection()
   try {
     return await api('POST', '/capture', report)
   } catch (error) {
     if (!isOffline(error)) throw error
     // The latest position per page is all that matters.
-    await withQueue((queue) => [...queue.filter((r) => r.page.url !== report.page.url), { ...report, person: to?.person }].slice(-200))
+    await withQueue((queue) => [...queue.filter((r) => r.page.url !== report.page.url), { ...report, at, person: to?.person }].slice(-200))
     throw error
   }
 }
@@ -116,14 +117,15 @@ async function flush() {
     while (left.length > 0) {
       const to = await connection()
       if (!to) break
-      const { person, ...report } = left[0]
+      const { person, at, ...report } = left[0]
       if (person && to.person && person !== to.person) {
         // This browser was handed to somebody else, whose library is not the place for it.
         left.shift()
         continue
       }
       try {
-        await request(to, 'POST', '/capture', report)
+        // The server must not take it for news. Clocks can differ, so it hears how long ago this was.
+        await request(to, 'POST', '/capture', { ...report, age: at ? Math.max(1, Math.round((Date.now() - at) / 1000)) : 0 })
       } catch (error) {
         if (isOffline(error)) break
         console.warn('KeepTrack: a saved report was refused', report.page.url, error)
@@ -240,7 +242,7 @@ const withNames = (page, names = []) => ({
   episode_hints: [...page.episode_hints, ...names.filter((name) => !/^\d+$/.test(name))], // a bare number may be a title, such as “1917”
 })
 
-async function save({ id, leaving, position, duration, names }, sender) {
+async function save({ id, at, leaving, position, duration, names }, sender) {
   const tab = sender.tab
   const read = (leaving && (await noted(id))) || (await readNow(tab)) || (await noted(id))
   if (!read) return
@@ -249,7 +251,7 @@ async function save({ id, leaving, position, duration, names }, sender) {
   // The player may sit in a frame that the page reader can't look into.
   read.page.has_video ||= duration >= 1200
   try {
-    const { item } = await send({ page: withNames(read.page, names), mode: 'auto', create: site.add, position, duration })
+    const { item } = await send({ page: withNames(read.page, names), mode: 'auto', create: site.add, position, duration }, at)
     if (item) await badge(tab.id, '✓', '#0c5f63', `KeepTrack: saved “${item.title}”`)
   } catch (error) {
     await badge(tab.id, '!', '#a92c22', `KeepTrack: ${error.message}`)

@@ -64,7 +64,7 @@ Look for `code=` near the end. Every start makes a new code, so use the newest o
 
 [Releases](https://github.com/4nonX/keeptrack/releases) also come as an image. To use one instead of building it yourself, set `KEEPTRACK_IMAGE` in `.env`, then run `docker compose pull` and `docker compose up -d --no-build`.
 
-To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`.
+To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`. Name its address in `KEEPTRACK_TRUSTED_PROXIES`, or ten wrong passwords from anybody lock you out for five minutes, because all visitors look like the proxy.
 
 **Then connect your browser.** Settings has the extension, the steps and the connection code. It works in Chromium and Firefox based browsers and in Ladybird, and a bookmark covers the rest. [Browsers and phones](docs/browsers.md) says what each one needs.
 
@@ -76,7 +76,7 @@ Your sites each have their own account, and most offer no way to read it from ou
 - “Resume at 12:34” opens the page and jumps there. YouTube, Twitch, Vimeo and Netflix get their own start time links, which work on any device. On all other sites the extension moves the player, so it needs access to the site in the browser that opens the link. Without the extension, as in most phone browsers, the link opens the right page but the video doesn't jump. [What works on a phone](docs/browsers.md#on-a-phone)
 - An episode counts as watched at 85% of its length. Its history entry still remembers where you stopped.
 - If you watch an episode or film again, that gets a history entry of its own. “Watch again” starts a finished title over and counts how often you finished it.
-- Being on episode 7 marks 1 to 6 as watched. Going back to an old episode never lowers your progress.
+- Being on episode 7 marks 1 to 6 as watched. Going back to an old episode never lowers your progress. An episode number that the show doesn't have is kept in the history, but doesn't move your progress.
 - The same show on two sites is one item, with a link to each site.
 - Each anime season is its own item, as on AniList. A TV show keeps all its seasons in one item.
 - Some sites count on through all seasons. KeepTrack compares that with the number of episodes in each season: episode 26 of an anime whose first season has 25 becomes episode 1 of the next one. Where that is not enough, correct the number once in the extension's window, and it applies to the later episodes of that title on that site.
@@ -129,6 +129,7 @@ The server sends these services the titles it looks up, and nothing else. Servic
 | `KEEPTRACK_IMAGE` | `keeptrack:<version>`, built here | Uses a published image |
 | `TMDB_API_KEY` | empty | Uses TMDB for films |
 | `KEEPTRACK_ALLOW_PRIVATE_ADDRESSES` | `false` | Lets the server read pages on your own network |
+| `KEEPTRACK_TRUSTED_PROXIES` | empty | Addresses or networks of your reverse proxies, separated by commas, as KeepTrack sees them. `X-Forwarded-For` is believed only from these |
 
 ## Good to know
 

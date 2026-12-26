@@ -8,7 +8,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -56,6 +55,30 @@ func checkPassword(hash, pw string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare(argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want))), want) == 1
+}
+
+// Each check needs 19 MB, so only a few run at once and the others wait for their turn.
+const (
+	passwordChecks = 4
+	passwordWait   = 10 * time.Second
+)
+
+var (
+	checking = make(chan struct{}, passwordChecks)
+	errBusy  = errors.New("too many passwords are being checked")
+)
+
+// verify is checkPassword for requests. It returns errBusy when no turn comes up in time.
+func verify(ctx context.Context, hash, pw string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, passwordWait)
+	defer cancel()
+	select {
+	case checking <- struct{}{}:
+		defer func() { <-checking }()
+		return checkPassword(hash, pw), nil
+	case <-ctx.Done():
+		return false, errBusy
+	}
 }
 
 const errHasOwner = library.InputError("An account already exists. Sign in instead.")
@@ -206,9 +229,8 @@ func bearer(r *http.Request) string {
 
 // loginKey is what login attempts are counted by. The user name is part of it, so
 // that signing in with one's own password doesn't grant more guesses at another's.
-func loginKey(r *http.Request, username string) string {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	return ip + " " + string(tokenHash(strings.ToLower(strings.TrimSpace(username))))
+func (s *Server) loginKey(r *http.Request, username string) string {
+	return s.clientIP(r) + " " + string(tokenHash(strings.ToLower(strings.TrimSpace(username))))
 }
 
 // signedIn returns the person behind the session cookie or extension token, or nil.

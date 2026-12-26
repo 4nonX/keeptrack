@@ -9,8 +9,8 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"sync"
@@ -85,6 +85,7 @@ type Server struct {
 	logins    throttle
 	setupCode string // what the first account asks for
 	setups    throttle
+	proxies   []netip.Prefix // reverse proxies that say who sent a request
 }
 
 // Downloads holds the browser extension in the two shapes that browsers want.
@@ -226,8 +227,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if exists {
 			return nil, errHasOwner
 		}
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if !s.setups.allow(ip) {
+		if !s.setups.allow(s.clientIP(r)) {
 			writeError(w, http.StatusTooManyRequests, "Too many attempts. Wait five minutes and try again.")
 			return nil, nil
 		}
@@ -251,7 +251,7 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil {
 			return nil, err
 		}
-		key := loginKey(r, c.Username)
+		key := s.loginKey(r, c.Username)
 		if !s.logins.allow(key) {
 			writeError(w, http.StatusTooManyRequests, "Too many attempts. Wait five minutes and try again.")
 			return nil, nil
@@ -262,7 +262,11 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err
 		}
-		if !checkPassword(hash, c.Password) || id == "" {
+		right, err := verify(r.Context(), hash, c.Password)
+		if err != nil {
+			return nil, err
+		}
+		if !right || id == "" {
 			writeError(w, http.StatusUnauthorized, "That user name and password don't match.")
 			return nil, nil
 		}
@@ -291,7 +295,11 @@ func (s *Server) routes(route func(string, access, handler)) {
 		if err := s.db.QueryRow(r.Context(), `SELECT password_hash FROM people WHERE id=$1`, me).Scan(&hash); err != nil {
 			return nil, err
 		}
-		if !checkPassword(hash, in.Current) {
+		right, err := verify(r.Context(), hash, in.Current)
+		if err != nil {
+			return nil, err
+		}
+		if !right {
 			return nil, library.InputError("The current password is not right.")
 		}
 		if err := setPassword(r.Context(), s.db, me, in.New); err != nil {
@@ -955,6 +963,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	case errors.As(err, &bad):
 		writeError(w, http.StatusBadRequest, bad.Error())
+	case errors.Is(err, errBusy):
+		w.Header().Set("Retry-After", "10")
+		writeError(w, http.StatusServiceUnavailable, "Too many people are signing in right now. Try again in a moment.")
 	case errors.Is(err, library.ErrNotFound), errors.Is(err, meta.ErrNotFound):
 		writeError(w, http.StatusNotFound, "That item no longer exists.")
 	case strings.HasPrefix(r.URL.Path, "/api/v1/import/anilist"), strings.HasSuffix(r.URL.Path, "/match"):

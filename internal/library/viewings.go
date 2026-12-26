@@ -29,7 +29,7 @@ type past struct {
 // over reports whether a report belongs to a viewing after this one.
 func (p past) over(it *Item, c Capture, now time.Time) bool {
 	switch {
-	case it.RoundSince != nil && p.lastAt.Before(*it.RoundSince):
+	case it.RoundSince != nil && p.lastAt.Before(*it.RoundSince) && !now.Before(*it.RoundSince):
 		return true
 	case !p.finished:
 		return false
@@ -45,18 +45,24 @@ func (p past) over(it *Item, c Capture, now time.Time) bool {
 // It reports whether the report brought a viewing to its end.
 func record(ctx context.Context, tx pgx.Tx, it *Item, season int, episode float64, site string, c Capture, finished bool, now time.Time) (bool, error) {
 	var p past
-	err := tx.QueryRow(ctx, `SELECT id::text, finished, last_at FROM history WHERE item_id=$1 AND season=$2 AND episode=$3 ORDER BY last_at DESC, id LIMIT 1`,
-		it.ID, season, episode).Scan(&p.id, &p.finished, &p.lastAt)
+	// A report that comes late can't belong to a viewing that began after it.
+	err := tx.QueryRow(ctx, `SELECT id::text, finished, last_at FROM history WHERE item_id=$1 AND season=$2 AND episode=$3 AND (NOT $4 OR first_at <= $5) ORDER BY last_at DESC, id LIMIT 1`,
+		it.ID, season, episode, c.Age > 0, now).Scan(&p.id, &p.finished, &p.lastAt)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, err
 	}
+	if err == nil && c.Age > 0 && p.lastAt.After(now) {
+		// The viewing went on after this report, so its place is newer.
+		_, err := tx.Exec(ctx, `UPDATE history SET finished=finished OR $2 WHERE id=$1`, p.id, finished)
+		return finished && !p.finished, err
+	}
 	if err != nil || p.over(it, c, now) {
-		_, err := tx.Exec(ctx, `INSERT INTO history (item_id, season, episode, site, url, position_seconds, duration_seconds, finished) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-			it.ID, season, episode, site, c.Page.URL, c.Position, c.Duration, finished)
+		_, err := tx.Exec(ctx, `INSERT INTO history (item_id, season, episode, site, url, position_seconds, duration_seconds, finished, first_at, last_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)`,
+			it.ID, season, episode, site, c.Page.URL, c.Position, c.Duration, finished, now)
 		return finished, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE history SET site=$2, url=$3, position_seconds=$4, duration_seconds=$5, finished=finished OR $6, last_at=now() WHERE id=$1`,
-		p.id, site, c.Page.URL, c.Position, c.Duration, finished)
+	_, err = tx.Exec(ctx, `UPDATE history SET site=$2, url=$3, position_seconds=$4, duration_seconds=$5, finished=finished OR $6, last_at=$7 WHERE id=$1`,
+		p.id, site, c.Page.URL, c.Position, c.Duration, finished, now)
 	return finished && !p.finished, err
 }
 

@@ -67,6 +67,10 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return errors.New("KEEPTRACK_ALLOW_PRIVATE_ADDRESSES must be true or false")
 	}
+	proxies, err := api.ParseProxies(os.Getenv("KEEPTRACK_TRUSTED_PROXIES"))
+	if err != nil {
+		return fmt.Errorf("KEEPTRACK_TRUSTED_PROXIES: %w", err)
+	}
 	art, err := covers.Open(env("KEEPTRACK_COVERS_DIR", "data/covers"))
 	if err != nil {
 		return fmt.Errorf("open the artwork folder: %w", err)
@@ -103,6 +107,7 @@ func serve(ctx context.Context) error {
 	broker := api.NewBroker()
 	lib := library.New(db, provider, fetch.New(allowPrivate), art, trackers.New(services, provider), broker.Publish)
 	handler := api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: unpacked, Install: packed}, version)
+	handler.TrustProxies(proxies)
 	code, err := handler.SetupCode(ctx)
 	if err != nil {
 		return err

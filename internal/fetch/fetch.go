@@ -60,7 +60,23 @@ func New(allowPrivate bool) *Client {
 		}
 	}
 	tr.DialContext = dialer.DialContext
-	return &Client{http: &http.Client{Transport: tr, Timeout: 20 * time.Second}}
+	return &Client{http: &http.Client{Transport: tr, Timeout: 20 * time.Second, CheckRedirect: redirect}}
+}
+
+// redirect follows up to ten redirects. Go hands the Referer on to wherever they lead, so it is dropped on another site.
+func redirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	if !sameSite(req.URL.String(), req.Header.Get("Referer")) {
+		req.Header.Del("Referer")
+	}
+	return nil
+}
+
+func sameSite(a, b string) bool {
+	site := detect.Site(a)
+	return site != "" && site == detect.Site(b)
 }
 
 var reserved = []netip.Prefix{
@@ -103,7 +119,7 @@ func (c *Client) get(ctx context.Context, raw, accept, referer string) (*http.Re
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", accept)
 	req.Header.Set("Accept-Language", "en,*;q=0.5")
-	if referer != "" {
+	if sameSite(raw, referer) {
 		req.Header.Set("Referer", referer)
 	}
 	resp, err := c.http.Do(req)
@@ -213,7 +229,8 @@ func text(n *html.Node) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-// Image downloads an image and returns its bytes and file extension.
+// Image downloads an image and returns its bytes and file extension. Some sites give their images
+// only to their own pages, so they are told the page that shows it. Nobody else learns of that page.
 func (c *Client) Image(ctx context.Context, raw, referer string) ([]byte, string, error) {
 	resp, err := c.get(ctx, raw, "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8", referer)
 	if err != nil {

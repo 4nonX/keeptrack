@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -51,5 +53,36 @@ func TestReadsPageMetadata(t *testing.T) {
 	}
 	if p.Title != "A B" || p.OGTitle != "A & B" || p.OGImage != srv.URL+"/i.jpg" || len(p.JSONLD) != 1 || p.Heading != "Head ing" {
 		t.Fatalf("%+v", p)
+	}
+}
+
+func TestRefererStaysOnItsSite(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("Referer"))
+		if to := r.FormValue("to"); to != "" {
+			http.Redirect(w, r, to, http.StatusFound)
+			return
+		}
+		w.Write([]byte("\x89PNG\r\n\x1a\n0000"))
+	}))
+	defer srv.Close()
+	other := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	page := srv.URL + "/watch/some-show/episode-7"
+	for _, c := range []struct {
+		name, image string
+		want        []string
+	}{
+		{"the site's own image", srv.URL + "/a.png", []string{page}},
+		{"an image from elsewhere", other + "/a.png", []string{""}},
+		{"a redirect to elsewhere", srv.URL + "/a.png?to=" + other + "/b.png", []string{page, ""}},
+	} {
+		got = nil
+		if _, _, err := New(true).Image(context.Background(), c.image, page); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }

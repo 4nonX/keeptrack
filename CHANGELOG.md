@@ -4,8 +4,20 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-26
+
+Update the server, then load the new extension from Settings in each browser. If KeepTrack is behind a reverse proxy, set `KEEPTRACK_TRUSTED_PROXIES`.
+
+### Added
+
+- `KEEPTRACK_TRUSTED_PROXIES` names your reverse proxies, so that failed logins are counted for each visitor. Without it, everyone behind the proxy shares one count, and somebody else's wrong passwords can lock you out.
+
 ### Fixed
 
+- An episode number that a show doesn't have, such as a misread 99, no longer finishes the show or moves its progress. If the number is right after all, choose “Watched” in the extension's window.
+- Progress that a browser kept while the server was away no longer replaces what you watched since.
+- Many logins at once can no longer use up the server's memory.
+- Servers that only deliver a cover are no longer told which page you watch the title on.
 - “Save open tabs” and the extension's description say again what the extension does: it saves your place on every site you allow, and no longer has to be turned on for each one.
 
 ## [1.9.0] - 2026-12-24
