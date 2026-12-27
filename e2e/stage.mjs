@@ -151,6 +151,17 @@ export function testExtension() {
   return extension
 }
 
+/**
+ * The extension's background script, once the extension has opened its options page after the installation.
+ * Chromium shows that page in an empty tab if there is one, so a tab opened earlier could be taken over.
+ */
+export async function installed(context) {
+  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const options = new URL('/options.html', worker.url()).href
+  await until('the options page after the installation', () => context.pages().some((p) => p.url() === options))
+  return worker
+}
+
 export function cleanUp() {
   for (const child of children) child.kill('SIGINT')
   rmSync(work, { recursive: true, force: true })
