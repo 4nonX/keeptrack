@@ -844,6 +844,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
+	if r.Method == http.MethodHead { // GET routes answer HEAD too, and a stream without a body would never end
+		return nil, nil
+	}
 	ch, stop := s.broker.subscribe(personOf(r).ID)
 	defer stop()
 	fmt.Fprint(w, "retry: 3000\n\n")

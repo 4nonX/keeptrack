@@ -181,6 +181,9 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 		return late[a] - late[b]
 	})
 	for _, pattern := range patterns {
+		if pattern == "POST /logout" { // the new password disconnected the extension
+			extension.bearer = alex.want(200, "POST", "/api/v1/tokens", object{"name": "phone"})["token"].(string)
+		}
 		method, _, _ := strings.Cut(pattern, " ")
 		for _, c := range calls[pattern] {
 			who := map[string]*client{"browser": alex}
@@ -306,5 +309,76 @@ func TestNoticesStayWithThePerson(t *testing.T) {
 	}
 	if len(alexs) != 0 {
 		t.Fatal("alex was told about sam's items")
+	}
+}
+
+// connected returns an extension with a connection code of its own.
+func (c *client) connected(name string) *client {
+	c.t.Helper()
+	extension := c.as()
+	extension.http.Jar = nil
+	extension.bearer = c.want(200, "POST", "/api/v1/tokens", object{"name": name})["token"].(string)
+	extension.want(200, "GET", "/api/v1/items", nil)
+	return extension
+}
+
+func TestNewPasswordDisconnectsExtensions(t *testing.T) {
+	sam, db := setupWithDB(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	sam.want(200, "POST", "/api/v1/people", object{"username": "alex", "password": "battery staple"})
+	alex := sam.as()
+	alex.want(200, "POST", "/api/v1/login", object{"username": "alex", "password": "battery staple"})
+	sams, alexs := sam.connected("laptop"), alex.connected("phone")
+
+	alex.want(400, "POST", "/api/v1/password", object{"current": "a guess", "new": "something else"})
+	alexs.want(200, "GET", "/api/v1/items", nil)
+	alex.want(200, "POST", "/api/v1/password", object{"current": "battery staple", "new": "something else"})
+	alexs.want(401, "GET", "/api/v1/items", nil)
+	alexs = alex.connected("phone")
+
+	if _, err := ResetPassword(t.Context(), db, "alex", "another password"); err != nil {
+		t.Fatal(err)
+	}
+	alexs.want(401, "GET", "/api/v1/items", nil)
+	sams.want(200, "GET", "/api/v1/items", nil)
+}
+
+func TestDisconnectedExtension(t *testing.T) {
+	sam, db := setupWithDB(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	laptop, phone := sam.connected("laptop"), sam.connected("phone")
+	var id string
+	if err := db.QueryRow(t.Context(), `SELECT id::text FROM api_tokens WHERE name='laptop'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	sam.want(200, "DELETE", "/api/v1/tokens/"+id, nil)
+	laptop.want(401, "GET", "/api/v1/items", nil)
+	phone.want(200, "GET", "/api/v1/items", nil)
+}
+
+func TestExpiredSession(t *testing.T) {
+	sam, db := setupWithDB(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	sam.want(200, "GET", "/api/v1/items", nil)
+	if _, err := db.Exec(t.Context(), `UPDATE sessions SET expires_at=now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	sam.want(401, "GET", "/api/v1/items", nil)
+	if s := sam.want(200, "GET", "/api/v1/status", nil); s["signed_in"] != false {
+		t.Fatalf("%v", s)
+	}
+}
+
+func TestHeadOfTheEventStreamEnds(t *testing.T) {
+	sam := setup(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	sam.want(200, "HEAD", "/api/v1/events", nil)
+	// The next request uses the same connection, so it waits for the one before to end.
+	sam.http.Timeout = 5 * time.Second
+	sam.want(200, "GET", "/api/v1/items", nil)
+	sam.server.broker.mu.Lock()
+	defer sam.server.broker.mu.Unlock()
+	if n := len(sam.server.broker.subs); n != 0 {
+		t.Fatalf("%d devices still listen", n)
 	}
 }

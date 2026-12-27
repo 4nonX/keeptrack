@@ -127,7 +127,7 @@ func checkNewPassword(pw string) error {
 	return nil
 }
 
-// setPassword replaces a person's password and signs all their devices out.
+// setPassword replaces a person's password, signs all their devices out and disconnects their extensions.
 func setPassword(ctx context.Context, db *pgxpool.Pool, personID, pw string) error {
 	if err := checkNewPassword(pw); err != nil {
 		return err
@@ -136,7 +136,10 @@ func setPassword(ctx context.Context, db *pgxpool.Pool, personID, pw string) err
 		if _, err := tx.Exec(ctx, `UPDATE people SET password_hash=$2 WHERE id=$1`, personID, HashPassword(pw)); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM sessions WHERE person_id=$1`, personID)
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE person_id=$1`, personID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `DELETE FROM api_tokens WHERE person_id=$1`, personID)
 		return err
 	})
 }

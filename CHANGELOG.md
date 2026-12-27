@@ -4,6 +4,14 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Changed
+
+- A new password, set in Settings or with `reset-password`, now also disconnects the extension in every browser, so that a copied connection code stops working. Connect each browser again afterwards. What it saved in the meantime is kept and sent then.
+
+### Fixed
+
+- A `HEAD` request to `/api/v1/events` ends at once instead of holding its connection open.
+
 ## [1.9.1] - 2026-12-26
 
 Update the server, then load the new extension from Settings in each browser. If KeepTrack is behind a reverse proxy, set `KEEPTRACK_TRUSTED_PROXIES`.

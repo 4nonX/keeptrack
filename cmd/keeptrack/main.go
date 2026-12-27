@@ -161,7 +161,7 @@ func resetPassword(ctx context.Context, username string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("The password of %s is changed. They have to sign in again in every browser.\n", name)
+	fmt.Printf("The password of %s is changed. They have to sign in again in every browser and connect the extension again.\n", name)
 	return nil
 }
 
