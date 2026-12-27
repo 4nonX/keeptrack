@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, server, setupCode, step, testExtension, until, work } from './stage.mjs'
+import { at, cleanUp, installed, server, setupCode, step, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 mkdirSync(shots, { recursive: true })
@@ -32,7 +32,7 @@ try {
     ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
   })
   context.setDefaultTimeout(8000)
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const worker = await installed(context)
   worker.on('console', (m) => problems.push(`extension: ${m.text()}`))
   const extensionUrl = new URL('/', worker.url()).href
   const web = await context.newPage()

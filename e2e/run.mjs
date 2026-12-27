@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { at, cleanUp, fakeUrl, port, root, server, setupCode, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
+import { at, cleanUp, fakeUrl, installed, port, root, server, setupCode, startServer, step, stopServer, testExtension, until, work } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots')
 rmSync(shots, { recursive: true, force: true })
@@ -27,7 +27,7 @@ try {
     ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
   })
   context.setDefaultTimeout(8000)
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'))
+  const worker = await installed(context)
   worker.on('console', (m) => problems.push(`extension: ${m.text()}`))
   const extensionUrl = new URL('/', worker.url()).href
   const web = await context.newPage()
@@ -213,7 +213,7 @@ try {
     })
     try {
       other.setDefaultTimeout(8000)
-      const background = other.serviceWorkers()[0] ?? (await other.waitForEvent('serviceworker'))
+      const background = await installed(other)
       const home = new URL('/', background.url()).href
       // The browser's own page for extensions can take away and give access, as a person could there.
       const settings = await other.newPage()
