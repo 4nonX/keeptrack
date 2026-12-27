@@ -376,7 +376,12 @@ function Backup() {
 }
 
 function Password() {
-  const change = useAction({ run: (input: { current: string; new: string }) => api('POST', '/password', input), done: 'Password changed. Other devices are signed out.' })
+  const client = useQueryClient()
+  const change = useAction({
+    run: (input: { current: string; new: string }) => api('POST', '/password', input),
+    onDone: () => void client.invalidateQueries({ queryKey: ['tokens'] }),
+    done: 'Password changed. Other devices are signed out and extensions are disconnected.',
+  })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = event.currentTarget
@@ -386,6 +391,7 @@ function Password() {
   return (
     <section>
       <h2>Password</h2>
+      <p>A new password signs out your other devices and disconnects the extension in every browser. Connect it again afterwards.</p>
       <form className="fields" onSubmit={submit}>
         <label>
           Current password
