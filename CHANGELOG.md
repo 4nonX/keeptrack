@@ -11,6 +11,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 ### Fixed
 
 - A `HEAD` request to `/api/v1/events` ends at once instead of holding its connection open.
+- A device that was signed out or disconnected no longer hears about changes over a connection that was still open. It ends within half a minute.
 
 ## [1.9.1] - 2026-12-26
 

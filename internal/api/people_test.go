@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"slices"
@@ -380,5 +381,47 @@ func TestHeadOfTheEventStreamEnds(t *testing.T) {
 	defer sam.server.broker.mu.Unlock()
 	if n := len(sam.server.broker.subs); n != 0 {
 		t.Fatalf("%d devices still listen", n)
+	}
+}
+
+func TestEventStreamEndsWithItsLogin(t *testing.T) {
+	before := beatEvery
+	beatEvery = 50 * time.Millisecond
+	defer func() { beatEvery = before }()
+	sam := setup(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	laptop, second := sam.connected("laptop"), sam.as()
+	second.want(200, "POST", "/api/v1/login", object{"username": "sam", "password": "correct horse"})
+	ended := make(chan string, 3)
+	for name, c := range map[string]*client{"extension": laptop, "other browser": second, "this browser": sam} {
+		req, err := http.NewRequestWithContext(t.Context(), "GET", c.base+"/api/v1/events", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.bearer != "" {
+			req.Header.Set("Authorization", "Bearer "+c.bearer)
+		}
+		resp, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		go func() {
+			_, _ = io.Copy(io.Discard, resp.Body)
+			ended <- name
+		}()
+	}
+	select {
+	case name := <-ended:
+		t.Fatalf("the stream of the %s ended while it was signed in", name)
+	case <-time.After(10 * beatEvery):
+	}
+	sam.want(200, "POST", "/api/v1/password", object{"current": "correct horse", "new": "something else"})
+	for range 3 { // this browser gets a new session, and its old stream ends as well
+		select {
+		case <-ended:
+		case <-time.After(5 * time.Second):
+			t.Fatal("a stream goes on after its login ended")
+		}
 	}
 }
