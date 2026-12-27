@@ -840,6 +840,9 @@ func (s *Server) search(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{"results": hits, "failed": failed}, nil
 }
 
+// beatEvery is how often an open event stream shows that it is alive and checks that the device may still listen.
+var beatEvery = 25 * time.Second
+
 func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
@@ -853,7 +856,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 	if err := rc.Flush(); err != nil {
 		return nil, err
 	}
-	beat := time.NewTicker(25 * time.Second)
+	beat := time.NewTicker(beatEvery)
 	defer beat.Stop()
 	for {
 		var err error
@@ -863,6 +866,10 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) (any, error) {
 		case id := <-ch:
 			_, err = fmt.Fprintf(w, "data: {\"id\":%q}\n\n", id)
 		case <-beat.C:
+			// The device may have been signed out or disconnected since. If it was not, it connects again.
+			if p, err := s.signedIn(r); err != nil || p == nil {
+				return nil, nil
+			}
 			_, err = fmt.Fprint(w, ": still here\n\n")
 		}
 		if err != nil || rc.Flush() != nil {
