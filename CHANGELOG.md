@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-28
+
+The database and the extension don't change, so only the server needs the update.
+
 ### Changed
 
 - A new password, set in Settings or with `reset-password`, now also disconnects the extension in every browser, so that a copied connection code stops working. Connect each browser again afterwards. What it saved in the meantime is kept and sent then.
