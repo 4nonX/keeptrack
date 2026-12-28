@@ -241,7 +241,7 @@ func (s *Server) signedIn(r *http.Request) (*person, error) {
 	sql := `SELECT p.id::text, p.username, p.is_owner FROM sessions s JOIN people p ON p.id=s.person_id WHERE s.token_hash=$1 AND s.expires_at > now()`
 	var args []any
 	if t := bearer(r); t != "" {
-		// Servers before 1.10 only kept the hash of a code. Using it is what makes it known again.
+		// Servers before 2.0 only kept the hash of a code. Using it is what makes it known again.
 		sql = `UPDATE api_tokens t SET last_used_at=now(), token=$2 FROM people p WHERE t.token_hash=$1 AND p.id=t.person_id RETURNING p.id::text, p.username, p.is_owner`
 		args = []any{tokenHash(t), t}
 	} else if c, err := r.Cookie(sessionCookie); err == nil {
