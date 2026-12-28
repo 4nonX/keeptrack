@@ -116,7 +116,7 @@ The server sends these services the titles it looks up, and nothing else. Servic
 - **Update:** see in the [changelog](CHANGELOG.md) what to do first, such as a backup. Then:
   1. Replace the files, with `git pull` if you cloned them.
   2. Run `docker compose up -d --build`. If you use a published image, write the new version into `KEEPTRACK_IMAGE` in `.env` instead, then run `docker compose pull` and `docker compose up -d --no-build`. The database is migrated on start.
-  3. If the extension changed, load the new one from Settings in each browser. It doesn't update by itself.
+  3. If the extension changed, load the new one from Settings in each browser, over the old one. It doesn't update by itself. [What to look out for](docs/browsers.md#update-the-extension)
 - **Forgot the password:** `docker compose exec app /keeptrack reset-password`. If several people use the server, add the user name at the end. As with a password changed in Settings, connect the extension again afterwards in each browser.
 - **Logs:** `docker compose logs app`
 

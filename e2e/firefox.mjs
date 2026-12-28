@@ -10,7 +10,7 @@
 // already has them. The .test names used below have to lead to this computer, for example through /etc/hosts.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 
 import { Builder, By, until as when } from 'selenium-webdriver'
@@ -208,6 +208,23 @@ try {
     await see(text("Imported."))
     assert.match(await (await fetch(`${fakeUrl}/imported/books`)).text(), /A Book Of Mine/)
   })
+  if (!ladybird) {
+    await step('a new version installed over the old one stays connected', async () => {
+      const folder = join(work, 'newer')
+      cpSync(join(root, 'extension'), folder, { recursive: true })
+      const manifest = JSON.parse(readFileSync(join(folder, 'manifest.json'), 'utf8'))
+      writeFileSync(join(folder, 'manifest.json'), JSON.stringify({ ...manifest, version: '999.0' }))
+      const file = join(work, 'newer.xpi')
+      execFileSync('zip', ['-qr', file, '.'], { cwd: folder })
+      // The update closes the extension's own pages, and Firefox gives no other way in. The server sees whether it still reports.
+      const uses = () =>
+        driver.executeAsyncScript(`const done = arguments[0]; fetch('/api/v1/tokens').then((r) => r.json()).then((all) => done(all.map((t) => t.last_used_at).sort().at(-1)))`)
+      await driver.switchTo().window(web)
+      await driver.installAddon(file, false)
+      const before = await uses()
+      await until('a report from the new version', async () => (await uses()) !== before, 90_000)
+    })
+  }
   console.log('All steps passed.')
 } catch (error) {
   console.error(error, await driver?.executeScript('return document.body.innerText').catch(() => ''))

@@ -759,8 +759,26 @@ func (s *Server) routes(route func(string, access, handler)) {
 			in.Name = "Browser"
 		}
 		t, hash := newToken()
-		_, err = s.db.Exec(r.Context(), `INSERT INTO api_tokens (person_id, name, token_hash) VALUES ($1,$2,$3)`, personOf(r).ID, in.Name, hash)
+		_, err = s.db.Exec(r.Context(), `INSERT INTO api_tokens (person_id, name, token_hash, token) VALUES ($1,$2,$3,$4)`, personOf(r).ID, in.Name, hash, t)
 		return m{"token": t}, err
+	})
+	route("GET /tokens/{id}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		id, err := itemID(r)
+		if err != nil {
+			return nil, err
+		}
+		var t *string
+		err = s.db.QueryRow(r.Context(), `SELECT token FROM api_tokens WHERE person_id=$1 AND id=$2`, personOf(r).ID, id).Scan(&t)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, library.ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		if t == nil {
+			return nil, library.InputError("This code is from an older KeepTrack, which could not show it again. Open the browser that uses it, wait a minute, and try again. If that browser is no longer connected, create a new code.")
+		}
+		return m{"token": *t}, nil
 	})
 	route("DELETE /tokens/{id}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)

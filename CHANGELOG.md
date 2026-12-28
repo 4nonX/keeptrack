@@ -4,6 +4,20 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+The first start adds a column to the database. In Vivaldi, Helium, Chrome, Edge, Brave and Titanium this is the last update that needs a new connection: [how to update the extension](docs/browsers.md#update-the-extension).
+
+### Added
+
+- “Copy code” in Settings shows and copies the connection code of a browser that is already set up, so that you can paste it into the extension again. Codes from before this version can be copied once their browser has reported to the updated server, which takes about a minute.
+
+### Changed
+
+- The server now keeps connection codes in readable form instead of only a hash, because it couldn't show them again otherwise. Whoever can read the database can use them. The backup from Settings doesn't contain them.
+
+### Fixed
+
+- A new version of the extension stays connected and keeps its settings in Chromium based browsers, whichever folder it is unpacked into. Before, the browser took every new folder for a different extension.
+
 ## [1.9.2] - 2026-12-28
 
 The database and the extension don't change, so only the server needs the update.

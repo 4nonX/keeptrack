@@ -238,16 +238,19 @@ func (s *Server) loginKey(r *http.Request, username string) string {
 
 // signedIn returns the person behind the session cookie or extension token, or nil.
 func (s *Server) signedIn(r *http.Request) (*person, error) {
-	sql, token := `SELECT p.id::text, p.username, p.is_owner FROM sessions s JOIN people p ON p.id=s.person_id WHERE s.token_hash=$1 AND s.expires_at > now()`, ""
+	sql := `SELECT p.id::text, p.username, p.is_owner FROM sessions s JOIN people p ON p.id=s.person_id WHERE s.token_hash=$1 AND s.expires_at > now()`
+	var args []any
 	if t := bearer(r); t != "" {
-		sql, token = `UPDATE api_tokens t SET last_used_at=now() FROM people p WHERE t.token_hash=$1 AND p.id=t.person_id RETURNING p.id::text, p.username, p.is_owner`, t
+		// Servers before 1.10 only kept the hash of a code. Using it is what makes it known again.
+		sql = `UPDATE api_tokens t SET last_used_at=now(), token=$2 FROM people p WHERE t.token_hash=$1 AND p.id=t.person_id RETURNING p.id::text, p.username, p.is_owner`
+		args = []any{tokenHash(t), t}
 	} else if c, err := r.Cookie(sessionCookie); err == nil {
-		token = c.Value
+		args = []any{tokenHash(c.Value)}
 	} else {
 		return nil, nil
 	}
 	p := &person{}
-	err := s.db.QueryRow(r.Context(), sql, tokenHash(token)).Scan(&p.ID, &p.Username, &p.Owner)
+	err := s.db.QueryRow(r.Context(), sql, args...).Scan(&p.ID, &p.Username, &p.Owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

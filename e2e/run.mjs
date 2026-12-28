@@ -4,7 +4,7 @@
 //
 // The database is emptied first. Screenshots go to e2e/shots.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { chromium } from 'playwright'
@@ -19,11 +19,12 @@ let context
 const problems = []
 try {
   const extension = testExtension()
+  const newer = join(work, 'unpacked-again') // where a later version of the extension goes
   context = await chromium.launchPersistentContext(join(work, 'profile'), {
     channel: 'chromium',
     viewport: { width: 1320, height: 860 },
     colorScheme: 'dark',
-    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1', '--autoplay-policy=no-user-gesture-required'],
+    args: [`--disable-extensions-except=${extension},${newer}`, '--enable-unsafe-extension-debugging', `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1', '--autoplay-policy=no-user-gesture-required'],
     ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
   })
   context.setDefaultTimeout(8000)
@@ -779,6 +780,33 @@ try {
     assert.equal((await items()).filter((i) => i.title.startsWith('Left by')).length, 0)
   })
 
+  await step('Settings copies the code of a browser that is already set up', async () => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    // Browsers only offer the clipboard on https and on localhost.
+    const page = await context.newPage()
+    await page.goto(`http://localhost:${port}/settings`)
+    await page.getByLabel('User name').fill('sam')
+    await page.getByLabel('Password', { exact: true }).fill('correct horse')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.getByLabel('Name for this browser').fill('Laptop')
+    await page.getByRole('button', { name: 'Create code' }).click()
+    const code = await page.getByLabel('Connection code').inputValue()
+    await page.reload()
+    await page.getByRole('button', { name: 'Copy code of Laptop' }).click()
+    await page.getByText('Copied').waitFor()
+    assert.equal(await page.getByLabel('Connection code').inputValue(), code)
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), code)
+    await page.locator('#extension .notice').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(shots, 'copy-code.png') })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.locator('#extension .links').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: join(shots, 'copy-code-phone.png') })
+    await page.getByRole('button', { name: 'Disconnect Laptop' }).click()
+    await page.getByText('Disconnected').waitFor()
+    assert.equal(await page.getByLabel('Connection code').count(), 0)
+    await page.close()
+  })
+
   await step('every page renders in both themes and on a phone', async () => {
     const id = (await find('Dark')).id
     for (const [name, path] of [['watch', '/'], ['library', '/library'], ['sites', '/sites'], ['item', `/item/${id}`], ['import', '/import'], ['settings', '/settings'], ['customize-default', '/customize']]) {
@@ -796,6 +824,24 @@ try {
       assert.equal(overflow, 0, `${path} scrolls sideways on a phone`)
       await web.screenshot({ path: join(shots, `${name}-phone.png`) })
     }
+  })
+
+  await step('a new version from another folder stays connected', async () => {
+    const keep = ['server', 'token', 'person', 'sites']
+    const before = await worker.evaluate((keys) => chrome.storage.local.get(keys), keep)
+    assert.ok(before.token)
+    cpSync(extension, newer, { recursive: true })
+    const manifest = JSON.parse(readFileSync(join(newer, 'manifest.json'), 'utf8'))
+    writeFileSync(join(newer, 'manifest.json'), JSON.stringify({ ...manifest, version: '999.0' }))
+    const browser = await context.browser().newBrowserCDPSession()
+    const { id } = await browser.send('Extensions.loadUnpacked', { path: newer })
+    assert.equal(id, new URL(extensionUrl).host)
+    const options = await context.newPage()
+    await options.goto(`${extensionUrl}options.html`)
+    assert.equal(await options.evaluate(() => chrome.runtime.getManifest().version), '999.0')
+    await options.getByText(`Connected to ${server}`).waitFor()
+    assert.deepEqual(await options.evaluate((keys) => chrome.storage.local.get(keys), keep), before)
+    await options.close()
   })
 
   assert.deepEqual(problems.filter((p) => !/ERR_CONNECTION|Failed to fetch|ERR_INCOMPLETE/.test(p)), [], 'the web app logged errors')

@@ -55,7 +55,7 @@ export function parseCode(text) {
 /** Keeps a connection code, once its server accepts it. */
 export async function connectTo(to) {
   const status = await request(to, 'GET', '/status')
-  if (!status.signed_in) throw new ServerError(401, 'KeepTrack does not know this code. Create a new one.')
+  if (!status.signed_in) throw new ServerError(401, 'KeepTrack does not know this code. Copy another one from its settings, or create a new one.')
   await ext.storage.local.set({ ...to, person: status.person })
   await refreshRules()
 }
