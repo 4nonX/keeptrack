@@ -1024,6 +1024,13 @@ button:disabled {
 .links li > :first-child {
   overflow-wrap: anywhere;
 }
+/* On a phone the two buttons go below the name. */
+.browsers li {
+  flex-wrap: wrap;
+}
+.browsers li > :nth-child(2) {
+  flex: 1 1 10rem;
+}
 .counting {
   display: block;
 }

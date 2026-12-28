@@ -65,19 +65,11 @@ function Extension() {
   const client = useQueryClient()
   const toast = useToast()
   const tokens = useQuery({ queryKey: ['tokens'], queryFn: () => api<Token[]>('GET', '/tokens') })
-  const [code, setCode] = useState('')
+  const [shown, setShown] = useState<{ name: string; code: string } | null>(null)
   const [name, setName] = useState('')
   const reload = () => void client.invalidateQueries({ queryKey: ['tokens'] })
-  const create = useAction({
-    run: () => api<{ token: string }>('POST', '/tokens', { name }),
-    onDone: ({ token }) => {
-      setCode(`${location.origin}/#keeptrack=${token}`)
-      setName('')
-      reload()
-    },
-  })
-  const remove = useAction({ run: (id: string) => api('DELETE', `/tokens/${id}`), onDone: reload, done: 'Disconnected' })
-  const copy = async () => {
+  const codeOf = (token: string) => `${location.origin}/#keeptrack=${token}`
+  const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code)
       toast('Copied')
@@ -85,6 +77,30 @@ function Extension() {
       toast('Copying is blocked on plain http addresses. Select the code and copy it by hand.', 'error')
     }
   }
+  const create = useAction({
+    run: () => api<{ token: string }>('POST', '/tokens', { name }),
+    onDone: ({ token }) => {
+      setShown({ name: name.trim() || 'Browser', code: codeOf(token) })
+      setName('')
+      reload()
+    },
+  })
+  const grab = useAction({
+    run: ({ id }: Token) => api<{ token: string }>('GET', `/tokens/${id}`),
+    onDone: ({ token }, { name: browser }) => {
+      const code = codeOf(token)
+      setShown({ name: browser, code })
+      void copy(code)
+    },
+  })
+  const remove = useAction({
+    run: (id: string) => api('DELETE', `/tokens/${id}`),
+    onDone: () => {
+      setShown(null) // it may be the code that just stopped working
+      reload()
+    },
+    done: 'Disconnected',
+  })
   return (
     <section id="extension">
       <h2>Browser extension</h2>
@@ -169,10 +185,15 @@ function Extension() {
         <li>
           On Android (Firefox 142 or later): in Settings, open “About Firefox” and tap the logo five times. Settings then has “Install extension from file”. On a computer: open <code>about:addons</code>, then “Install Add-on From File” in the gear menu.
         </li>
-        <li>After an update of KeepTrack, upload the new .xpi there as a new version.</li>
+        <li>After an update of KeepTrack, upload the new .xpi there as a new version, and install the signed file over the old one.</li>
       </ol>
+      <h3>Update the extension</h3>
+      <p>Load the new version over the old one, with the same steps as above. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.</p>
+      <p className="muted">
+        One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 1.10 show up next to the new one. Copy the code of that browser below, paste it into the new version, and then remove the old one.
+      </p>
       <h3>Connection code</h3>
-      <p>Each browser gets its own code. In the browser that you want to connect, create the code, leave this page open, open KeepTrack from the toolbar or menu and choose “Connect”. Or paste the code into the page that opens when the extension is installed.</p>
+      <p>Each browser gets its own code. In the browser that you want to connect, create the code, leave this page open, open KeepTrack from the toolbar or menu and choose “Connect”. Or paste the code into the page that opens when the extension is installed. If a browser lost its connection, copy its code from the list and paste it there again.</p>
       <form
         className="joined"
         onSubmit={(e) => {
@@ -185,26 +206,33 @@ function Extension() {
           Create code
         </button>
       </form>
-      {code && (
+      {shown && (
         <div className="notice">
-          <p>Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste this into the extension of another browser. It is shown only once, and it gives access to your library, so keep it private.</p>
+          <p>
+            This is the code of <strong>{shown.name}</strong>. Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste the code into the extension of another browser. It gives access to your library, so keep it private.
+          </p>
           <div className="joined">
-            <input readOnly data-keeptrack-code aria-label="Connection code" value={code} onFocus={(e) => e.target.select()} />
-            <button type="button" className="button" onClick={() => void copy()}>
+            <input readOnly data-keeptrack-code aria-label="Connection code" value={shown.code} onFocus={(e) => e.target.select()} />
+            <button type="button" className="button" onClick={() => void copy(shown.code)}>
               Copy
             </button>
           </div>
         </div>
       )}
       {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
-      <ul className="links">
+      <ul className="links browsers">
         {(tokens.data ?? []).map((t) => (
           <li key={t.id}>
             <strong>{t.name}</strong>
             <span className="muted">{t.last_used_at ? `last used ${ago(t.last_used_at)}` : `created ${onDate(t.created_at)}, not used yet`}</span>
-            <button type="button" className="button" onClick={() => remove.mutate(t.id)}>
-              Disconnect
-            </button>
+            <div className="row">
+              <button type="button" className="button" aria-label={`Copy code of ${t.name}`} disabled={grab.isPending} onClick={() => grab.mutate(t)}>
+                Copy code
+              </button>
+              <button type="button" className="button" aria-label={`Disconnect ${t.name}`} onClick={() => remove.mutate(t.id)}>
+                Disconnect
+              </button>
+            </div>
           </li>
         ))}
       </ul>

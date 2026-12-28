@@ -157,6 +157,7 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 		"PUT /look":                            {{200, "/look", object{"mode": "light"}}},
 		"GET /tokens":                          {{200, "/tokens", nil}},
 		"POST /tokens":                         {{200, "/tokens", object{"name": "tablet"}}},
+		"GET /tokens/{id}":                     {{404, "/tokens/" + token, nil}},
 		"DELETE /tokens/{id}":                  {{404, "/tokens/" + token, nil}},
 		"GET /events":                          nil, // see TestNoticesStayWithThePerson
 		"POST /logout":                         {{200, "/logout", nil}},
@@ -355,6 +356,52 @@ func TestDisconnectedExtension(t *testing.T) {
 	sam.want(200, "DELETE", "/api/v1/tokens/"+id, nil)
 	laptop.want(401, "GET", "/api/v1/items", nil)
 	phone.want(200, "GET", "/api/v1/items", nil)
+}
+
+func TestCodeIsShownAgain(t *testing.T) {
+	sam, db := setupWithDB(t)
+	sam.want(200, "POST", "/api/v1/setup", object{"username": "sam", "password": "correct horse", "code": sam.server.setupCode})
+	laptop := sam.connected("laptop")
+	var id string
+	if err := db.QueryRow(t.Context(), `SELECT id::text FROM api_tokens`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	shown := func() any {
+		t.Helper()
+		return sam.want(200, "GET", "/api/v1/tokens/"+id, nil)["token"]
+	}
+	if got := shown(); got != laptop.bearer {
+		t.Fatalf("got %v, want the code of the laptop", got)
+	}
+	laptop.want(403, "GET", "/api/v1/tokens/"+id, nil)
+
+	// A code from 1.9 is known as soon as its browser reports, and still works.
+	if _, err := db.Exec(t.Context(), `UPDATE api_tokens SET token=NULL`); err != nil {
+		t.Fatal(err)
+	}
+	sam.want(400, "GET", "/api/v1/tokens/"+id, nil)
+	laptop.want(200, "GET", "/api/v1/status", nil)
+	if got := shown(); got != laptop.bearer {
+		t.Fatalf("got %v after the laptop reported", got)
+	}
+
+	for _, secret := range []string{"/api/v1/tokens", "/api/v1/export"} {
+		req, err := http.NewRequestWithContext(t.Context(), "GET", sam.base+secret, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := sam.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || res.StatusCode != 200 || strings.Contains(string(raw), laptop.bearer) {
+			t.Fatalf("%s: status %d, or the code is in it (%v)", secret, res.StatusCode, err)
+		}
+	}
+	sam.want(200, "DELETE", "/api/v1/tokens/"+id, nil)
+	sam.want(404, "GET", "/api/v1/tokens/"+id, nil)
 }
 
 func TestExpiredSession(t *testing.T) {

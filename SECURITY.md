@@ -13,4 +13,6 @@ Fixes go into the newest version, so please update to that one first.
 - A web page that gets more out of the extension than it should, such as the connection code or other tabs
 - Leaking the access tokens of connected services
 
+The database holds the connection codes and the access tokens of connected services in readable form, so that Settings can show a code again and services stay connected. Keep the database and its dumps private. The backup from Settings contains neither.
+
 A server that is reachable from the internet without HTTPS is not a problem in KeepTrack itself. The [installation](README.md#install) explains how to add it.
