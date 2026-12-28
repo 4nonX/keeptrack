@@ -4,7 +4,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
-The first start adds a column to the database. In Vivaldi, Helium, Chrome, Edge, Brave and Titanium this is the last update that needs a new connection: [how to update the extension](docs/browsers.md#update-the-extension).
+The first start adds a column to the database. In Vivaldi, Helium, Chrome, Edge, Brave and Titanium this is the last update that needs a new connection and access to your sites again: [how to update the extension](docs/browsers.md#update-the-extension).
 
 ### Added
 

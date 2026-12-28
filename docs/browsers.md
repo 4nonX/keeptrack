@@ -32,7 +32,8 @@ Up to 1.9.2, Chromium based browsers took a new folder for a different extension
 1. Update the server and leave each browser open for a minute, so that the server learns the code it uses.
 2. Load the new extension. It appears next to the old one.
 3. In KeepTrack's settings, choose “Copy code” next to that browser, and connect the new extension with it.
-4. Remove the old extension.
+4. In the new extension's options, choose “Allow all sites” again, or allow your sites one by one. Turn off again what you had turned off, and turn “Add new titles by itself” on again where you used it.
+5. Remove the old extension.
 
 ## On a phone
 
