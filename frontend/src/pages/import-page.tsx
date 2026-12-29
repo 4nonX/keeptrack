@@ -1,7 +1,8 @@
-import { useState, type ChangeEvent } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api } from '../api'
+import { Outcome } from '../components/outcome'
 import { kindNames, kinds, nameOf } from '../format'
 import { useAction, useTitle } from '../hooks'
 import type { ImportEntry, ImportSummary, Kind } from '../types'
@@ -23,17 +24,22 @@ const numberIn = (field: HTMLInputElement) => (field.value === '' ? null : Numbe
 const said = (s: ImportSummary) =>
   [`${s.added} added`, s.updated ? `${s.updated} updated` : '', s.skipped ? `${s.skipped} skipped` : ''].filter(Boolean).join(', ')
 
+const finished = (summary: ImportSummary) => (
+  <>
+    {summary.source ? `${summary.source} import` : 'Import'} finished: {said(summary)}. Cover art arrives in the background. <Link to="/library">Open the library</Link>
+  </>
+)
+
 export function ImportPage() {
   useTitle('Import')
   const [text, setText] = useState('')
   const [rows, setRows] = useState<Row[]>([])
-  const [result, setResult] = useState('')
   const [user, setUser] = useState('')
 
   const parse = useAction({
     run: (input: string) => api<ImportEntry[]>('POST', '/import/parse', { text: input }),
+    quiet: true,
     onDone: (entries) => {
-      setResult('')
       setRows(
         entries.map((entry) => ({
           entry,
@@ -46,11 +52,6 @@ export function ImportPage() {
       )
     },
   })
-  const finish = (summary: ImportSummary) => {
-    setResult(`${summary.source ? `${summary.source} import` : 'Import'} finished: ${said(summary)}. Cover art arrives in the background.`)
-    setRows([])
-    setText('')
-  }
   const save = useAction({
     run: () =>
       api<ImportSummary>('POST', '/import/links', {
@@ -66,20 +67,33 @@ export function ImportPage() {
             corrected: r.season !== seasonOf(r.entry) || r.episode !== episodeOf(r.entry),
           })),
       }),
-    onDone: finish,
+    onDone: () => {
+      setRows([])
+      setText('')
+    },
+    done: 'Import finished',
   })
-  const anilist = useAction({ run: () => api<ImportSummary>('POST', '/import/anilist', { username: user }), onDone: finish })
-  const file = useAction({ run: (chosen: File) => api<ImportSummary>('POST', `/import/file?name=${encodeURIComponent(chosen.name)}`, chosen), onDone: finish })
+  const anilist = useAction({ run: () => api<ImportSummary>('POST', '/import/anilist', { username: user }), done: 'Import finished', quiet: true })
+  const file = useAction({ run: (chosen: File) => api<ImportSummary>('POST', `/import/file?name=${encodeURIComponent(chosen.name)}`, chosen), done: 'Import finished', quiet: true })
+
+  const reviewing = rows.length > 0
+  useEffect(() => {
+    if (reviewing) window.scrollTo(0, 0)
+  }, [reviewing])
+  const read = (input: string) => {
+    save.reset()
+    parse.mutate(input)
+  }
 
   const change = (index: number, patch: Partial<Row>) => setRows((old) => old.map((r, i) => (i === index ? { ...r, ...patch } : r)))
   const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0]
     event.target.value = ''
-    if (chosen) parse.mutate(await chosen.text())
+    if (chosen) read(await chosen.text())
   }
 
   const kept = rows.filter((r) => r.keep).length
-  if (rows.length > 0)
+  if (reviewing)
     return (
       <section>
         <h1>Check what was found</h1>
@@ -134,11 +148,6 @@ export function ImportPage() {
   return (
     <section className="narrow">
       <h1>Import</h1>
-      {result && (
-        <p className="notice" role="status">
-          {result} <Link to="/library">Open the library</Link>
-        </p>
-      )}
       <section>
         <h2>Open tabs and links</h2>
         <p className="muted">
@@ -149,7 +158,7 @@ export function ImportPage() {
         </label>
         <textarea id="links" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://example.com/show/episode-5\nhttps://www.youtube.com/watch?v=…'} />
         <div className="row">
-          <button type="button" className="button button-main" disabled={!text.trim() || parse.isPending} onClick={() => parse.mutate(text)}>
+          <button type="button" className="button button-main" disabled={!text.trim() || parse.isPending} onClick={() => read(text)}>
             {parse.isPending ? 'Reading…' : 'Read links'}
           </button>
           <label className="button file-button">
@@ -157,6 +166,8 @@ export function ImportPage() {
             <input type="file" accept=".html,.htm,.txt,.md" onChange={(e) => void readFile(e)} />
           </label>
         </div>
+        <Outcome action={parse} />
+        <Outcome action={save}>{finished}</Outcome>
       </section>
       <section>
         <h2>List from another service</h2>
@@ -193,6 +204,9 @@ export function ImportPage() {
             />
           </label>
         </div>
+        <Outcome action={file} busy="Importing your file. A long list can take a few minutes.">
+          {finished}
+        </Outcome>
         <p className="muted">
           Using more than one service side by side? <Link to="/connections">Connect them</Link> and they stay in step without files.
         </p>
@@ -212,6 +226,9 @@ export function ImportPage() {
             {anilist.isPending ? 'Importing…' : 'Import'}
           </button>
         </form>
+        <Outcome action={anilist} busy="Importing your AniList list. A long one can take a few minutes.">
+          {finished}
+        </Outcome>
       </section>
     </section>
   )

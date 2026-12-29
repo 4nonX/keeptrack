@@ -46,6 +46,9 @@ type UserError string
 
 func (e UserError) Error() string { return string(e) }
 
+// ErrSpent marks a login that the service turned down for good, so that the person has to start again.
+var ErrSpent = errors.New("the login can't be finished")
+
 // State is the part of an entry that is kept the same on both sides.
 type State struct {
 	Status  string `json:"status"`
@@ -167,12 +170,15 @@ type Set struct {
 	cfg  Config
 	meta *meta.Service
 	http *http.Client
+	// stay is like http, but shows redirects instead of following them.
+	stay *http.Client
 	gaps map[string]*gap
 }
 
 // New returns the clients. AniList requests share the limit of the title lookups.
 func New(cfg Config, m *meta.Service) *Set {
-	return &Set{cfg: cfg, meta: m, http: &http.Client{Timeout: 40 * time.Second}, gaps: map[string]*gap{
+	stay := &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &Set{cfg: cfg, meta: m, http: &http.Client{Timeout: 40 * time.Second}, stay: stay, gaps: map[string]*gap{
 		MyAnimeList: {every: 500 * time.Millisecond}, Trakt: {every: 1100 * time.Millisecond}, Simkl: {every: 1100 * time.Millisecond},
 		Letterboxd: {every: 2 * time.Second}, Goodreads: {every: 2 * time.Second},
 	}}
@@ -264,6 +270,7 @@ type request struct {
 	header               map[string]string
 	form                 url.Values
 	json                 any
+	stay                 bool // a redirect is the answer, and arrives as a statusError
 }
 
 const maxAnswer = 64 << 20
@@ -296,7 +303,11 @@ func (s *Set) do(ctx context.Context, r request, out any) (http.Header, error) {
 	for k, v := range r.header {
 		req.Header.Set(k, v)
 	}
-	resp, err := s.http.Do(req)
+	client := s.http
+	if r.stay {
+		client = s.stay
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {

@@ -398,7 +398,8 @@ ext.runtime.onInstalled.addListener(async ({ reason }) => {
   await register()
   // Pages that are open keep the old version, which can't report any more.
   await watchOpenTabs()
-  if (reason === 'install') await ext.runtime.openOptionsPage()
+  // Some browsers call every start an installation. A browser that is connected has nothing to do on that page.
+  if (reason === 'install' && !(await connection())) await ext.runtime.openOptionsPage()
 })
 ext.runtime.onStartup.addListener(async () => {
   await ext.alarms.create('sync', { periodInMinutes: 1 })

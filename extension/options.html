@@ -8,9 +8,11 @@
     <script type="module" src="options.js"></script>
   </head>
   <body class="full">
-    <h1>Connect this browser to KeepTrack</h1>
+    <h1 id="heading">KeepTrack</h1>
     <p id="state" class="good" role="status"></p>
-    <form id="connect">
+    <p id="trouble" class="problem" role="alert" hidden></p>
+    <p id="again" hidden><button type="button" id="other-code" class="link">Use another code</button></p>
+    <form id="connect" hidden>
       <p>In KeepTrack, open Settings, create a connection code under “Browser extension”, or copy the one this browser had before, and paste it here. Or leave that page open, open KeepTrack from this browser’s toolbar or menu, and choose “Connect”.</p>
       <label>Connection code <input id="code" required autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:8080/#keeptrack=…" /></label>
       <p id="problem" class="problem" role="alert" hidden></p>

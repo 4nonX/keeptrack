@@ -127,7 +127,11 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 	// MyAnimeList.
 	mux.HandleFunc("GET /mal-site/v1/oauth2/authorize", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		if q.Get("client_id") != "mal-client" || q.Get("code_challenge_method") != "plain" || len(q.Get("code_challenge")) < 43 || len(q.Get("code_challenge")) > 128 {
+		if q.Get("client_id") != "mal-client" || !strings.HasSuffix(q.Get("redirect_uri"), "/connect/myanimelist") || strings.Contains(q.Get("redirect_uri"), "unregistered") {
+			answer(w, http.StatusUnauthorized, object{"error": "invalid_client", "message": "Client authentication failed"}) // the same for both, like the real one
+			return
+		}
+		if q.Get("code_challenge_method") != "plain" || len(q.Get("code_challenge")) < 43 || len(q.Get("code_challenge")) > 128 {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -136,7 +140,7 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /mal-site/v1/oauth2/token", locked(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case !isForm(r) || r.FormValue("client_id") != "mal-client":
+		case !isForm(r) || r.FormValue("client_id") != "mal-client" || r.FormValue("client_secret") == "wrong":
 			answer(w, http.StatusUnauthorized, object{"error": "invalid_client"})
 		case r.FormValue("grant_type") == "refresh_token":
 			s.grant(w, r.FormValue("refresh_token"), false)
@@ -146,6 +150,13 @@ func (s *Services) trackerRoutes(mux *http.ServeMux) {
 			answer(w, http.StatusBadRequest, object{"error": "invalid_grant"})
 		}
 	}))
+	mux.HandleFunc("GET /mal/v2/anime/1", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-MAL-CLIENT-ID") != "mal-client" {
+			answer(w, http.StatusBadRequest, object{"message": "Invalid client id", "error": "bad_request"})
+			return
+		}
+		answer(w, http.StatusOK, object{"id": 1, "title": "Cowboy Bebop"})
+	})
 	mux.HandleFunc("GET /mal/v2/users/@me", s.guarded(always, func(w http.ResponseWriter, _ *http.Request) { answer(w, 200, object{"id": 1, "name": "sam-mal"}) }))
 	malNames := map[string]string{Watching: "watching", Planned: "plan_to_watch", Completed: "completed", Paused: "on_hold", Dropped: "dropped"}
 	mux.HandleFunc("GET /mal/v2/users/@me/animelist", s.guarded(always, func(w http.ResponseWriter, r *http.Request) {

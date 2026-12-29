@@ -994,6 +994,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, errBusy):
 		w.Header().Set("Retry-After", "10")
 		writeError(w, http.StatusServiceUnavailable, "Too many people are signing in right now. Try again in a moment.")
+	case errors.Is(err, library.ErrNotFound) && strings.HasPrefix(r.URL.Path, "/api/v1/connections/"):
+		writeError(w, http.StatusNotFound, "That service is not connected any more. Start again.")
 	case errors.Is(err, library.ErrNotFound), errors.Is(err, meta.ErrNotFound):
 		writeError(w, http.StatusNotFound, "That item no longer exists.")
 	case strings.HasPrefix(r.URL.Path, "/api/v1/import/anilist"), strings.HasSuffix(r.URL.Path, "/match"):

@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -376,5 +377,60 @@ func TestFollowedProfiles(t *testing.T) {
 		if err := l.Connect(ctx, "goodreads", ConnectRequest{Profile: bad}); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}
+	}
+}
+
+func TestMyAnimeListLoginMistakes(t *testing.T) {
+	l, _ := setup(t)
+	ctx := context.Background()
+	start := func(id, secret, origin string) error {
+		return l.Connect(ctx, trackers.MyAnimeList, ConnectRequest{App: trackers.App{ClientID: id, ClientSecret: secret}, Origin: origin})
+	}
+	for name, c := range map[string]struct{ id, origin, says string }{
+		"user name instead of the ID": {"sam", "http://nas:8080", "does not know this client ID"},
+		"other redirect address":      {"mal-client", "http://unregistered:8080", "exactly http://unregistered:8080/connect/myanimelist and"},
+	} {
+		if err := start(c.id, "", c.origin); err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if all, err := l.Connections(ctx); err != nil || len(all) != 0 {
+			t.Errorf("%s: %+v %v", name, all, err)
+		}
+	}
+	if err := l.FinishConnect(ctx, trackers.MyAnimeList, "http://nas:8080/connect/myanimelist?code=x"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("finished nothing: %v", err)
+	}
+
+	finish := func(secret string) error {
+		t.Helper()
+		if err := start("mal-client", secret, "http://nas:8080"); err != nil {
+			t.Fatal(err)
+		}
+		c, err := l.loadConnection(ctx, trackers.MyAnimeList)
+		if err != nil {
+			t.Fatal(err)
+		}
+		back := url.Values{"code": {"code:" + c.Pending.Secret + "|" + c.Pending.RedirectURI}, "state": {c.Pending.State}}
+		return l.FinishConnect(ctx, trackers.MyAnimeList, "http://nas:8080/connect/myanimelist?"+back.Encode())
+	}
+	// A wrong secret shows only at the end. The form comes back with the reason, and a corrected one works.
+	if err := finish("wrong"); err == nil || !strings.Contains(err.Error(), "client secret") {
+		t.Fatalf("wrong secret: %v", err)
+	}
+	if got := conn(t, l, trackers.MyAnimeList); got.State != connExpired || !strings.Contains(got.LastError, "client secret") || got.ClientID != "mal-client" {
+		t.Fatalf("%+v", got)
+	}
+	if err := finish("right"); err != nil {
+		t.Fatal(err)
+	}
+	if got := conn(t, l, trackers.MyAnimeList); got.State != connActive || got.LastError != "" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestAniListNeedsANumber(t *testing.T) {
+	l, _ := setup(t)
+	if err := l.Connect(context.Background(), trackers.AniList, ConnectRequest{App: trackers.App{ClientID: "sam"}}); err == nil || !strings.Contains(err.Error(), "is a number") {
+		t.Fatalf("%v", err)
 	}
 }

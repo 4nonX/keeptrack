@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
+import { Outcome } from '../components/outcome'
 import { useToast } from '../components/toast'
 import { ago, onDate } from '../format'
 import { useAction, useTitle } from '../hooks'
@@ -349,6 +350,7 @@ function TaughtSites() {
   const forget = useAction({
     run: (site: string) => api('DELETE', `/site-rules/${encodeURIComponent(site)}`),
     onDone: () => void client.invalidateQueries({ queryKey: ['site-rules'] }),
+    done: 'Forgotten',
   })
   if (!rules.data?.length) return null
   return (
@@ -371,7 +373,7 @@ function TaughtSites() {
 }
 
 function Backup() {
-  const restore = useAction({ run: async (file: File) => api<ImportSummary>('POST', '/restore', file) })
+  const restore = useAction({ run: async (file: File) => api<ImportSummary>('POST', '/restore', file), done: 'Backup restored', quiet: true })
   return (
     <section>
       <h2>Backup</h2>
@@ -394,11 +396,9 @@ function Backup() {
           />
         </label>
       </div>
-      {restore.data && (
-        <p className="notice" role="status">
-          {restore.data.added} items restored, {restore.data.skipped} were already here.
-        </p>
-      )}
+      <Outcome action={restore} busy="Restoring your backup. A large one can take a few minutes.">
+        {(summary) => `${summary.added} ${summary.added === 1 ? 'item' : 'items'} restored, ${summary.skipped} already here.`}
+      </Outcome>
     </section>
   )
 }

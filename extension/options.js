@@ -1,10 +1,40 @@
-import { connection, connectTo, everywhere, ext, originPattern, parseCode } from './shared.js'
+import { connection, connectTo, everywhere, ext, originPattern, parseCode, request } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 
+/** The form shows only when there is something to connect. Browsers open this page again when they start, which must not look like a lost connection. */
+function showForm(open, connected) {
+  $('connect').hidden = !open
+  $('again').hidden = open || !connected
+}
+
+/** Asks the server whether it still knows this browser. */
+async function check(to) {
+  let trouble = ''
+  let refused = false
+  try {
+    refused = !(await request(to, 'GET', '/status')).signed_in
+    if (refused) trouble = 'KeepTrack no longer accepts this browser, for example because it was disconnected in the settings or the password was changed. Connect it again.'
+  } catch (error) {
+    trouble = `${error.message} This browser keeps its connection and tries again by itself.`
+  }
+  if ((await connection())?.token !== to.token) return // connected with another code meanwhile
+  $('trouble').textContent = trouble
+  $('trouble').hidden = !trouble
+  if (refused) {
+    $('heading').textContent = 'Connect this browser to KeepTrack'
+    $('state').textContent = ''
+    showForm(true, true)
+  }
+}
+
 async function show() {
   const to = await connection()
+  $('heading').textContent = to ? 'This browser is connected' : 'Connect this browser to KeepTrack'
   $('state').textContent = to ? `Connected to ${to.server}` : ''
+  $('trouble').hidden = true
+  showForm(!to, Boolean(to))
+  if (to) void check(to)
   $('settings').hidden = !to
   const { sites = {}, followAll = true } = await ext.storage.local.get(['sites', 'followAll'])
   $('follow-all').checked = followAll
@@ -55,6 +85,11 @@ $('connect').addEventListener('submit', async (event) => {
   }
 })
 
+$('other-code').addEventListener('click', () => {
+  showForm(true, true)
+  $('code').focus()
+})
+
 $('follow-all').addEventListener('change', async () => {
   await ext.storage.local.set({ followAll: $('follow-all').checked })
   await ext.runtime.sendMessage({ type: 'finish-following' })
@@ -63,6 +98,11 @@ $('tabs').addEventListener('click', () => void ext.tabs.create({ url: ext.runtim
 $('all-sites').addEventListener('click', async () => {
   await ext.permissions.request(everywhere)
   await show()
+})
+
+// The popup can connect this browser while this page is open.
+ext.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.server || changes.token)) void show()
 })
 
 void show()
