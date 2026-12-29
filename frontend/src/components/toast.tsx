@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 type Tone = 'info' | 'error'
 type Show = (message: string, tone?: Tone) => void
@@ -15,10 +15,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToast({ message, tone })
     timer.current = window.setTimeout(() => setToast(null), tone === 'error' ? 8000 : 3500)
   }, [])
+  const region = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const element = region.current
+    if (!toast || !element?.showPopover) return
+    // An open dialog covers everything but what came to the top after it, so each message is raised anew.
+    element.showPopover()
+    return () => element.hidePopover()
+  }, [toast])
   return (
     <ToastContext value={show}>
       {children}
-      <div className="toast-region" role="status" aria-live="polite">
+      <div ref={region} popover="manual" className="toast-region" role="status" aria-live="polite">
         {toast && <p className={`toast toast-${toast.tone}`}>{toast.message}</p>}
       </div>
     </ToastContext>

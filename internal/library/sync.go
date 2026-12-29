@@ -200,6 +200,11 @@ func (l *Library) FinishConnect(ctx context.Context, service, answer string) err
 		return InputError("There is no login to finish. Start again.")
 	}
 	tokens, err := l.remote.Finish(ctx, service, c.App, c.Pending, answer)
+	if errors.Is(err, trackers.ErrSpent) {
+		if err := l.giveUpLogin(ctx, service, err); err != nil {
+			return err
+		}
+	}
 	if err != nil {
 		return inputError(err)
 	}
@@ -354,9 +359,14 @@ func (l *Library) pollLogin(ctx context.Context, c connection) error {
 		return ctx.Err()
 	}
 	// The code is used up either way, so the person has to start again.
-	_, dberr := l.db.Exec(ctx, `UPDATE connections SET state='expired', pending='{}', last_error=$3 WHERE person_id=$1 AND service=$2`, l.person, c.Service, sayWhy(err))
+	return l.giveUpLogin(ctx, c.Service, err)
+}
+
+// giveUpLogin ends a login that failed and keeps the reason, so that the person can correct their app and start again.
+func (l *Library) giveUpLogin(ctx context.Context, service string, why error) error {
+	_, err := l.db.Exec(ctx, `UPDATE connections SET state='expired', pending='{}', last_error=$3 WHERE person_id=$1 AND service=$2`, l.person, service, sayWhy(why))
 	l.connectionsChanged()
-	return dberr
+	return err
 }
 
 func sayWhy(err error) string {

@@ -40,24 +40,29 @@ export function useLiveUpdates() {
 interface ActionOptions<V, R> {
   run: (input: V) => Promise<R>
   onDone?: (result: R, input: V) => void
-  done?: string
+  /** What to say when it worked, for changes that don't show by themselves. */
+  done?: string | ((result: R, input: V) => string)
+  /** The page shows the failure in place, where it stays. */
+  quiet?: boolean
 }
 
 /** Runs a change, reloads the library, and reports failures. */
-export function useAction<V = void, R = unknown>({ run, onDone, done }: ActionOptions<V, R>) {
+export function useAction<V = void, R = unknown>({ run, onDone, done, quiet }: ActionOptions<V, R>) {
   const client = useQueryClient()
   const toast = useToast()
   return useMutation({
     mutationFn: run,
     onSuccess: (result, input) => {
-      if (done) toast(done)
+      if (done) toast(typeof done === 'function' ? done(result, input) : done)
       onDone?.(result, input)
       void client.invalidateQueries({ queryKey: ['items'] })
       void client.invalidateQueries({ queryKey: ['item'] })
       void client.invalidateQueries({ queryKey: ['sites'] })
       void client.invalidateQueries({ queryKey: ['connections'] })
     },
-    onError: (error) => toast(messageOf(error), 'error'),
+    onError: (error) => {
+      if (!quiet) toast(messageOf(error), 'error')
+    },
   })
 }
 

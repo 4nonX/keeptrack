@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,6 +47,10 @@ const RedirectPath = "/connect/myanimelist"
 func (s *Set) Start(ctx context.Context, service string, app App, origin string) (Pending, error) {
 	switch service {
 	case AniList:
+		// AniList shows a wrong ID only after the person has signed in there, and then without an explanation.
+		if _, err := strconv.ParseUint(app.ClientID, 10, 64); err != nil {
+			return Pending{}, UserError("That is not a client ID. AniList's is a number, which it shows next to the secret of your client. It is not your user name.")
+		}
 		q := url.Values{"client_id": {app.ClientID}, "response_type": {"token"}}
 		return Pending{OpenURL: s.cfg.AniListURL + "/api/v2/oauth/authorize?" + q.Encode(), ExpiresAt: time.Now().Add(time.Hour)}, nil
 	case MyAnimeList:
@@ -58,7 +63,7 @@ func (s *Set) Start(ctx context.Context, service string, app App, origin string)
 		q := url.Values{"response_type": {"code"}, "client_id": {app.ClientID}, "code_challenge": {p.Secret}, "code_challenge_method": {"plain"},
 			"state": {p.State}, "redirect_uri": {p.RedirectURI}}
 		p.OpenURL = s.cfg.MALAuthURL + "/v1/oauth2/authorize?" + q.Encode()
-		return p, nil
+		return p, s.checkMALApp(ctx, app, p)
 	case Trakt:
 		return s.startDevice(ctx, request{service: Trakt, method: http.MethodPost, url: s.cfg.TraktAuthURL + "/oauth/device/code",
 			header: traktHeader(app), json: map[string]string{"client_id": app.ClientID}})
@@ -67,6 +72,24 @@ func (s *Set) Start(ctx context.Context, service string, app App, origin string)
 			form: url.Values{"client_id": {app.ClientID}, "scope": {"media:read media:write"}}})
 	}
 	return Pending{}, UserError("This service has no login.")
+}
+
+// checkMALApp finds out whether MyAnimeList would show its approval page. If the
+// client ID or the redirect address is wrong, it shows the same bare error for both.
+func (s *Set) checkMALApp(ctx context.Context, app App, p Pending) error {
+	_, err := s.do(ctx, request{service: MyAnimeList, method: http.MethodGet, url: p.OpenURL, stay: true}, new([]byte))
+	if c := statusOf(err); c != http.StatusBadRequest && c != http.StatusUnauthorized {
+		return nil // accepted, or not known: then the person sees for themselves
+	}
+	// Reading a title needs a valid client ID and nothing else, which tells the two mistakes apart.
+	_, err = s.do(ctx, request{service: MyAnimeList, method: http.MethodGet, url: s.cfg.MALURL + "/v2/anime/1?fields=id", header: map[string]string{"X-MAL-CLIENT-ID": app.ClientID}}, nil)
+	switch {
+	case err == nil:
+		return UserError("The redirect address of your app on MyAnimeList is not the one of this KeepTrack. Edit the app there, set “App Redirect URL” to exactly " + p.RedirectURI + " and continue here.")
+	case statusOf(err) == http.StatusBadRequest, statusOf(err) == http.StatusUnauthorized, statusOf(err) == http.StatusForbidden:
+		return UserError("MyAnimeList does not know this client ID. Copy it again from the page of your app there. It is not your user name.")
+	}
+	return UserError("MyAnimeList refused this app. Check that the client ID is right, and that “App Redirect URL” there is exactly " + p.RedirectURI + ".")
 }
 
 func (s *Set) startDevice(ctx context.Context, r request) (Pending, error) {
@@ -180,8 +203,14 @@ func (s *Set) Finish(ctx context.Context, service string, app App, p Pending, an
 		}
 		var out tokenAnswer
 		if _, err := s.do(ctx, request{service: MyAnimeList, method: http.MethodPost, url: s.cfg.MALAuthURL + "/v1/oauth2/token", form: form}, &out); err != nil {
-			if c := statusOf(err); c >= 400 && c < 500 && c != http.StatusTooManyRequests {
-				return Tokens{}, UserError("MyAnimeList did not accept the login. Check the client ID, the secret and the redirect address of your app there.")
+			c := statusOf(err)
+			switch {
+			case c == http.StatusUnauthorized && app.ClientSecret == "":
+				return Tokens{}, errors.Join(UserError("Your app on MyAnimeList has a client secret. Copy it from the page of your app there, enter it here too, and start again."), ErrSpent)
+			case c == http.StatusUnauthorized:
+				return Tokens{}, errors.Join(UserError("MyAnimeList did not accept the client secret. Copy it again from the page of your app there, and start again."), ErrSpent)
+			case c >= 400 && c < 500 && c != http.StatusTooManyRequests:
+				return Tokens{}, errors.Join(UserError("MyAnimeList did not accept this login. Each one works only once and for a short time, so start again."), ErrSpent)
 			}
 			return Tokens{}, err
 		}

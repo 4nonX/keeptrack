@@ -34,6 +34,8 @@ try {
   const account = (service) => fetch(`${fakeUrl}/accounts/${service}`).then((r) => r.json())
   const section = (name) => web.getByRole('region', { name, exact: true })
 
+  const inView = (what) => what.evaluate((e) => { const { top, bottom } = e.getBoundingClientRect(); return top >= 0 && bottom <= innerHeight })
+
   await web.goto(server)
   await web.getByLabel('Setup code').fill(await setupCode())
   await web.getByLabel('User name').fill('sam')
@@ -45,7 +47,15 @@ try {
   await step('a Goodreads file brings in books with covers', async () => {
     await web.getByRole('link', { name: 'Import', exact: true }).click()
     await web.locator('input[type=file][accept*=".zip"]').setInputFiles({ name: 'goodreads_library_export.csv', mimeType: 'text/csv', buffer: Buffer.from(goodreads) })
-    await web.getByText('Goodreads import finished: 2 added').waitFor()
+    const outcome = web.getByText('Goodreads import finished: 2 added')
+    await outcome.waitFor()
+    assert.ok(await inView(outcome), 'the outcome is outside of the window')
+    await web.screenshot({ path: join(shots, 'import-window.png') })
+    await web.locator('input[type=file][accept*=".zip"]').setInputFiles({ name: 'other.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') })
+    const refusal = web.getByRole('alert').filter({ hasText: 'KeepTrack does not know this file' })
+    await refusal.waitFor()
+    assert.ok(await inView(refusal), 'the refusal is outside of the window')
+    assert.equal(await outcome.count(), 0)
     await web.screenshot({ path: join(shots, 'import.png'), fullPage: true })
     await until('the covers', async () => (await items()).filter((i) => i.cover).length === 2)
     const dune = await find('Dune')
@@ -104,6 +114,10 @@ try {
     const s = section('MyAnimeList')
     await s.getByRole('button', { name: 'Connect MyAnimeList' }).click()
     await s.getByText(`${server}/connect/myanimelist`).waitFor()
+    await s.getByLabel('Client ID').fill('sam')
+    await s.getByRole('button', { name: 'Continue' }).click()
+    await s.getByText('MyAnimeList does not know this client ID').waitFor()
+    await web.screenshot({ path: join(shots, 'refused.png') })
     await s.getByLabel('Client ID').fill('mal-client')
     await s.getByLabel('Also send my progress').uncheck()
     await s.getByRole('button', { name: 'Continue' }).click()
@@ -160,6 +174,19 @@ try {
     assert.match(readFileSync(await books.path(), 'utf8'), /\nDune,Frank Herbert,9780441013593,5,/)
   })
 
+  await step('a failure in a dialog shows on top of it', async () => {
+    await web.goto(`${server}/item/${(await find('The Matrix')).id}`)
+    await web.getByRole('button', { name: 'Wrong show? Match again' }).click()
+    await web.route('**/api/v1/items/*/match', (route) => route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"The metadata service did not answer."}' }))
+    await web.getByRole('dialog').getByRole('button', { name: 'This one' }).first().click()
+    const toast = web.getByText('The metadata service did not answer.')
+    await toast.waitFor()
+    await web.screenshot({ path: join(shots, 'dialog.png') })
+    assert.ok(await toast.evaluate((e) => e.parentElement.matches(':popover-open')), 'the dialog covers the message')
+    await web.unroute('**/api/v1/items/*/match')
+    await web.getByRole('button', { name: 'Close' }).click()
+  })
+
   await step('a second person gets a library and services of their own', async () => {
     const mine = JSON.stringify((await items()).map((i) => [i.id, i.title, i.status, i.progress_episode, i.rating]))
     await web.goto(`${server}/settings`)
@@ -210,8 +237,8 @@ try {
     await web.screenshot({ path: join(shots, 'phone.png') })
   })
 
-  // Expected refusals: the wrong AniList token.
-  const unexpected = problems.filter((p) => !p.includes('400 (Bad Request)'))
+  // Expected refusals: a file of no known service, the wrong AniList token, the wrong client ID, and the pretended outage.
+  const unexpected = problems.filter((p) => !p.includes('400 (Bad Request)') && !p.includes('502 (Bad Gateway)'))
   assert.deepEqual(unexpected, [], 'the web app logged errors')
   console.log('Everything works.')
 } finally {
