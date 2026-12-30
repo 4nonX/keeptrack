@@ -4,7 +4,9 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
-The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser: [how to update the extension](docs/browsers.md#update-the-extension).
+## [2.1.0] - 2026-12-30
+
+The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser. Chromium based browsers load it from its own new folder, so don't unpack it over an old one: [how to update the extension](docs/browsers.md#update-the-extension).
 
 ### Added
 

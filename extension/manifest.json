@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "KeepTrack",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA178PU32cDkxISz549jbmmquHsP+oBFQRnsaXNEszf0gb8ACElUbENcz4MBQ67rF3nNFG/FHWqyryMBT/qIOqjShKKgSSJiMHf7LLUoIpTw6FejN6Ublv8kwoBUsZiGS5AE0Nd4v8gFDGIJPVnvvoBPer8ALBLsPONozIrRnOxYpg6hd9wWWIzzlUJT5UsVI6FHp270hnvFWtLcreGFnF1HCRtE7BE23XfPHCoqj6gMGVW/HqYXiIbj3YVEctbQhrwSF5yDXFL6HU/tr7mivcdnXFD64PsskW05/0/4a9IaP2Xs+WPHYvrCSPlm1/NDiqMVfceQ0/g3fscMZs9stLXwIDAQAB",
   "description": "Saves your tabs and your place in videos to your own KeepTrack server, on every site you allow.",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
