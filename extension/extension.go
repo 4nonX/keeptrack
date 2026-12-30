@@ -5,11 +5,33 @@ import (
 	"archive/zip"
 	"bytes"
 	"embed"
+	"encoding/json"
+	"errors"
 	"io/fs"
 )
 
 //go:embed *.js *.html *.css *.json icons
 var files embed.FS
+
+// Unpacked packs the extension for "Load unpacked", in a folder that is named after its version.
+// Chromium remembers an unpacked extension by its folder. Versions before 2.0 had another identity, so
+// one of them replaced in its own folder leaves a record behind that keeps the new one from starting with the browser.
+func Unpacked() ([]byte, error) {
+	data, err := files.ReadFile("manifest.json")
+	if err != nil {
+		return nil, err
+	}
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return nil, err
+	}
+	if manifest.Version == "" {
+		return nil, errors.New("the extension's manifest has no version")
+	}
+	return Zip("keeptrack-extension-" + manifest.Version + "/")
+}
 
 // Zip packs the extension into one download. The folder, which may be empty,
 // goes in front of every file: browsers that install the archive itself expect none.

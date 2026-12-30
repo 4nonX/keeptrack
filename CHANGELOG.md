@@ -11,6 +11,7 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 - An import says next to its button that it is running, how it ended, or what went wrong, and that stays until the next one. It used to appear at the top of the page, often out of sight. Restoring a backup, connecting a service and changing a cover do the same.
 - Messages show on top of open dialogs instead of behind them.
 - Notes, tags, pages, links, “Watched” on the Watch page and titles added by name or address are confirmed with a short message.
+- The extension’s .zip now has a folder named after its version. Unpacking 2.0 over the folder of an older version made Chromium based browsers drop it at every start: [what to do](docs/browsers.md#update-the-extension).
 - The extension’s options asked for a connection code even when the browser was connected, so it looked as if the connection got lost whenever a browser opened that page again. They now show the connection, and ask for a code only if there is none or the server no longer accepts it.
 
 ## [2.0.0] - 2026-12-28

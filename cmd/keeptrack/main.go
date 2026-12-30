@@ -80,7 +80,7 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	unpacked, err := extension.Zip("keeptrack-extension/")
+	unpacked, err := extension.Unpacked()
 	if err != nil {
 		return err
 	}
