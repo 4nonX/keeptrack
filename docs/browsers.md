@@ -25,7 +25,7 @@ Every browser gets its own connection code, and all browsers of a person share o
 
 ## Update the extension
 
-Load the new version over the old one, with the same steps as for the first time. The browser stays connected. Don't remove the old version first: browsers then delete its connection and settings.
+Install the new version with the same steps as for the first time. Chromium based browsers load it from its own new folder, Firefox and Floorp install it over the old one. The browser stays connected. Don't remove the old version first: browsers then delete its connection and settings.
 
 Up to 1.9.2, Chromium based browsers took a new folder for a different extension, which had to be connected again. Since 2.0.0 it is the same extension in every folder. The step to 2.0.0 itself is the last one that needs a new connection in those browsers:
 
