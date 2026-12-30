@@ -13,7 +13,7 @@ Settings has the download, the steps and the connection code. The quickest way t
 
 | Browser | Extension |
 | --- | --- |
-| Vivaldi, Helium, Chrome, Edge, Brave (Chromium 121 or later) | Load the unpacked .zip folder. It stays installed. |
+| Vivaldi, Helium, Chrome, Edge, Brave (Chromium 121 or later) | Unpack the .zip to a place you keep, not among your downloads, and load the folder with the version in its name. It stays installed. |
 | Floorp | Install the .xpi in `about:addons`. It stays installed. Tested in Floorp 12.14.2, with no setting changed. |
 | Other Firefox relatives (128 or later) | Install the .xpi after setting `xpinstall.signatures.required` to `false`. Tested in Firefox Developer Edition. A browser that ignores this setting needs the signed file, as the regular Firefox does. |
 | Firefox, and Firefox for Android (142 or later) | Only keeps extensions signed by Mozilla. Upload the .xpi at [addons.mozilla.org/developers](https://addons.mozilla.org/developers/) with your own free account, choose “On your own”, and install the signed file you get back. Settings has the steps. |
@@ -34,6 +34,10 @@ Up to 1.9.2, Chromium based browsers took a new folder for a different extension
 3. In KeepTrack's settings, choose “Copy code” next to that browser, and connect the new extension with it.
 4. In the new extension's options, choose “Allow all sites” again, or allow your sites one by one. Turn off again what you had turned off, and turn “Add new titles by itself” on again where you used it.
 5. Remove the old extension.
+
+Don't unpack a new version over the folder of an older one. If a version before 2.0 was loaded from that folder, Chromium keeps a record of it that stops the new one from starting with the browser.
+
+If KeepTrack is gone or asks for a code again whenever the browser starts, remove every KeepTrack on `chrome://extensions`, unpack the download to a new place, load that folder and connect once more.
 
 ## On a phone
 
