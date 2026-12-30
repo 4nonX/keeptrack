@@ -19,6 +19,7 @@ The first start adds a table to the database. Update the server, then load the n
 
 ### Fixed
 
+- After an update of the extension, the copy from before no longer goes on looking for videos in open pages, where it logged an error every five seconds.
 - The search field of the library no longer loses letters when you type quickly.
 - Connecting MyAnimeList no longer ends on a bare error page there when your app has a different redirect address or the client ID is wrong. KeepTrack checks both before it sends you there, and says what to change. After a login with a wrong client secret, the form comes back with the reason.
 - AniList’s client ID has to be a number, so a user name entered there is refused at once.

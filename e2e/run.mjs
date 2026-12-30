@@ -885,6 +885,8 @@ try {
     await options.getByText(`Connected to ${server}`).waitFor()
     assert.deepEqual(await options.evaluate((keys) => chrome.storage.local.get(keys), keep), before)
     await options.close()
+    // The copy from before in this open page would look for videos again by now.
+    await web.waitForTimeout(2500)
   })
 
   assert.deepEqual(problems.filter((p) => !/ERR_CONNECTION|Failed to fetch|ERR_INCOMPLETE/.test(p)), [], 'the web app logged errors')
