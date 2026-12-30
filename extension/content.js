@@ -3,7 +3,8 @@
 // An update of the extension leaves the copy before it in open pages, cut off from everything. Only one that still works counts.
 if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackWatching()) {
   const ext = globalThis.browser ?? globalThis.chrome
-  globalThis.keeptrackWatching = () => Boolean(ext.runtime?.id)
+  const watching = () => Boolean(ext.runtime?.id)
+  globalThis.keeptrackWatching = watching
   const checkEvery = 5
   const reportEvery = 10
   const settleTime = 30 // seconds of real playback before anything is reported
@@ -19,11 +20,17 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
   const loose = new Set()
   let touched = 0 // when the person last clicked or pressed something in this frame
 
+  /** False once the extension was updated or removed. This copy then has nothing left to talk to, and leaves the page alone. */
+  const working = () => {
+    if (watching()) return true
+    clearInterval(timer)
+    return false
+  }
+
   const send = async (message) => {
     try {
       return await ext.runtime.sendMessage(message)
     } catch {
-      // The extension was updated or removed. This copy has nothing left to talk to.
       clearInterval(timer)
     }
   }
@@ -164,6 +171,7 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
   }
 
   const check = () => {
+    if (!working()) return
     showPlayers()
     for (const video of loose) if (video.isConnected) loose.delete(video) // the search finds it from now on
     const video = [...globalThis.keeptrackFind('video'), ...loose]
@@ -197,7 +205,7 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
   /** Follows the position between checks, so that the last one is exact. */
   const onTime = (event) => {
     const video = event.target
-    if (current?.video !== video) return
+    if (current?.video !== video || !working()) return
     if (current.key !== keyOf(video)) {
       check()
       return
@@ -217,7 +225,7 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
     }
   }
   const onPause = (event) => {
-    if (current?.video !== event.target || current.resume) return
+    if (current?.video !== event.target || current.resume || !working()) return
     if (current.key === keyOf(event.target)) current.position = event.target.currentTime
     // A player that is being taken away pauses too.
     const leaving = gone(event.target) || current.key !== keyOf(event.target)
@@ -229,7 +237,7 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
     report(leaving, !leaving)
   }
   const onLoad = (event) => {
-    if (!(event.target instanceof HTMLVideoElement)) return
+    if (!(event.target instanceof HTMLVideoElement) || !working()) return
     if (current?.video === event.target && current.key === keyOf(event.target)) resume(event.target)
     else check()
   }

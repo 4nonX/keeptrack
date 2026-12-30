@@ -1,29 +1,43 @@
 import { Check, ExternalLink } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Cover } from '../components/cover'
+import { FilterBar } from '../components/filter-bar'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
-import { airs, caughtUp, clock, episodeLabel, isEpisodic, nameOf, openTarget, stoppedIn } from '../format'
+import { filtered, useFilters, type Filters } from '../filters'
+import { airs, caughtUp, clock, episodeLabel, isEpisodic, kindPlurals, kinds, nameOf, openTarget, stoppedIn } from '../format'
 import { useAction, useItems, useTitle } from '../hooks'
 import { sectionNames, useLook } from '../look'
-import type { Item } from '../types'
+import { sorts } from '../sorts'
+import type { Item, Kind } from '../types'
 
 export function HomePage() {
   useTitle('')
   const items = useItems()
   const { look } = useLook()
+  const { filters, set } = useFilters()
   if (items.isPending) return null
   if (items.isError) return <p className="problem">{messageOf(items.error)}</p>
   if (items.data.length === 0) return <Welcome />
 
+  // Only what this page can show counts, so that no tab leads to an empty page.
+  const parts = look.home.flatMap((name) => sections[name] ?? [])
+  const all = items.data.filter((i) => parts.some((s) => s.has(i)))
+  const here = { ...filters, status: '' }
+  const found = filtered(all, here)
+  const filtering = [here.kind, here.tag, here.site, here.query.trim()].some(Boolean)
   return (
     <div className="home">
       <h1 className="visually-hidden">Watch</h1>
-      {look.home.map((section) => (
-        <Section key={section} name={section} items={items.data} />
-      ))}
+      {(all.length > 0 || filtering) && <FilterBar items={all} filters={here} set={set} usualSort="" noStatus />}
+      {filtering && found.length === 0 ? (
+        <p className="muted">Nothing on this page matches these filters.</p>
+      ) : (
+        look.home.map((section) => <Section key={section} name={section} items={found} filters={here} filtering={filtering} />)
+      )}
       {look.home.length === 0 && (
         <p className="muted">
           This page has no sections. Turn some on under <Link to="/customize">Customize</Link>.
@@ -33,66 +47,124 @@ export function HomePage() {
   )
 }
 
-const newest = (a: Item, b: Item) => b.created_at.localeCompare(a.created_at)
-const lastFinished = (a: Item, b: Item) => (b.completed_at ?? '').localeCompare(a.completed_at ?? '')
+type Compare = (a: Item, b: Item) => number
+const newest: Compare = (a, b) => b.created_at.localeCompare(a.created_at)
+const lastFinished: Compare = (a, b) => (b.completed_at ?? '').localeCompare(a.completed_at ?? '')
+const nextAired: Compare = (a, b) => (a.next_airs_at ?? '9').localeCompare(b.next_airs_at ?? '9')
 
-/** The sections that show plain entries, and where the rest of them are. */
-const shelves: Record<string, { pick: (items: Item[]) => Item[]; all: string }> = {
-  planned: { pick: (items) => items.filter((i) => i.status === 'planned').sort(newest), all: '/library?status=planned' },
-  favorites: { pick: (items) => items.filter((i) => i.favorite), all: '/library?status=favorite' },
-  added: { pick: (items) => [...items].sort(newest), all: '/library?sort=added' },
-  paused: { pick: (items) => items.filter((i) => i.status === 'paused'), all: '/library?status=paused' },
-  completed: { pick: (items) => items.filter((i) => i.status === 'completed').sort(lastFinished), all: '/library?status=completed' },
+/** What each section holds and in which order, and where the library shows the same titles. */
+const sections: Record<string, { has: (item: Item) => boolean; order?: Compare; library: string }> = {
+  continue: { has: (i) => i.status === 'watching' && !caughtUp(i), library: 'status=watching' },
+  waiting: { has: (i) => i.status === 'watching' && caughtUp(i), order: nextAired, library: 'status=watching' },
+  planned: { has: (i) => i.status === 'planned', order: newest, library: 'status=planned' },
+  favorites: { has: (i) => i.favorite, library: 'status=favorite' },
+  added: { has: () => true, order: newest, library: 'sort=added' },
+  paused: { has: (i) => i.status === 'paused', library: 'status=paused' },
+  completed: { has: (i) => i.status === 'completed', order: lastFinished, library: 'status=completed' },
 }
 const shelfLength = 12
+/** How many saved titles of each type show until the person looks for something. */
+const groupLength = 6
 
-function Section({ name, items }: { name: string; items: Item[] }) {
-  if (name === 'continue') return <Continue items={items} />
-  if (name === 'waiting') return <Waiting items={items} />
-  const shelf = shelves[name]
-  const found = shelf?.pick(items) ?? []
-  if (!shelf || found.length === 0) return null
+function Section({ name, items, filters, filtering }: { name: string; items: Item[]; filters: Filters; filtering: boolean }) {
+  const section = sections[name]
+  if (!section) return null
+  const found = items.filter(section.has)
+  const order = sorts[filters.sort]?.compare ?? section.order
+  if (order) found.sort(order)
+  if (name === 'continue') return <Continue items={found} grouped={!filters.kind} filtering={filtering} />
+  if (found.length === 0) return null
+  if (name === 'waiting') return <Waiting items={found} />
+
+  const inLibrary = (kind: string) => {
+    const params = new URLSearchParams(section.library)
+    for (const [key, value] of Object.entries({ kind, tag: filters.tag, site: filters.site, q: filters.query })) if (value) params.set(key, value)
+    return `/library?${params}`
+  }
+  if (name === 'planned')
+    return (
+      <section>
+        <h2>{sectionNames[name]}</h2>
+        {filters.kind ? (
+          <Entries items={found} />
+        ) : (
+          byKind(found).map(([kind, group]) => (
+            <Group key={kind} kind={kind} count={group.length} all={!filtering && group.length > groupLength ? inLibrary(kind) : ''}>
+              <Entries items={filtering ? group : group.slice(0, groupLength)} />
+            </Group>
+          ))
+        )}
+      </section>
+    )
   return (
     <section>
       <header className="section-head">
         <h2>{sectionNames[name]}</h2>
-        {found.length > shelfLength && <Link to={shelf.all}>All {found.length}</Link>}
+        {found.length > shelfLength && <Link to={inLibrary(filters.kind)}>All {found.length}</Link>}
       </header>
       <Entries items={found.slice(0, shelfLength)} />
     </section>
   )
 }
 
-function Continue({ items }: { items: Item[] }) {
-  const ready = items.filter((i) => i.status === 'watching' && !caughtUp(i))
-  const books = ready.some((i) => i.kind === 'book')
-  const others = ready.some((i) => i.kind !== 'book')
+const byKind = (items: Item[]) => kinds.map((kind) => [kind, items.filter((i) => i.kind === kind)] as const).filter(([, group]) => group.length > 0)
+
+/** The titles of one type within a section. */
+function Group({ kind, count, all = '', children }: { kind: Kind; count: number; all?: string; children: ReactNode }) {
+  return (
+    <div className="kind-group">
+      <header className="section-head">
+        <h3>
+          {kindPlurals[kind]} <span className="nums">{count}</span>
+        </h3>
+        {all && (
+          <Link to={all} aria-label={`All ${count} ${kindPlurals[kind]}`}>
+            All {count}
+          </Link>
+        )}
+      </header>
+      {children}
+    </div>
+  )
+}
+
+function Continue({ items, grouped, filtering }: { items: Item[]; grouped: boolean; filtering: boolean }) {
+  if (items.length === 0 && filtering) return null
+  const books = items.some((i) => i.kind === 'book')
+  const others = items.some((i) => i.kind !== 'book')
+  const cards = (some: Item[]) => (
+    <ul className="resume-list">
+      {some.map((item) => (
+        <ResumeCard key={item.id} item={item} />
+      ))}
+    </ul>
+  )
   return (
     <section>
       <h2>{!books ? sectionNames.continue : others ? 'Continue watching and reading' : 'Continue reading'}</h2>
-      {ready.length === 0 ? (
+      {items.length === 0 ? (
         <p className="muted">
           Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.
         </p>
+      ) : grouped ? (
+        byKind(items).map(([kind, group]) => (
+          <Group key={kind} kind={kind} count={group.length}>
+            {cards(group)}
+          </Group>
+        ))
       ) : (
-        <ul className="resume-list">
-          {ready.map((item) => (
-            <ResumeCard key={item.id} item={item} />
-          ))}
-        </ul>
+        cards(items)
       )}
     </section>
   )
 }
 
 function Waiting({ items }: { items: Item[] }) {
-  const waiting = items.filter((i) => i.status === 'watching' && caughtUp(i)).sort((a, b) => (a.next_airs_at ?? '9').localeCompare(b.next_airs_at ?? '9'))
-  if (waiting.length === 0) return null
   return (
     <section>
       <h2>{sectionNames.waiting}</h2>
       <ul className="waiting">
-        {waiting.map((item) => (
+        {items.map((item) => (
           <li key={item.id}>
             <Link to={`/item/${item.id}`}>
               <Cover item={item} />
@@ -122,9 +194,9 @@ function ResumeCard({ item }: { item: Item }) {
         <Cover item={item} />
       </Link>
       <div className="resume-body">
-        <h3>
+        <h4>
           <Link to={`/item/${item.id}`}>{nameOf(item)}</Link>
-        </h3>
+        </h4>
         {isEpisodic(item) && episode.episode > 0 && (
           <p>
             {episodeLabel(item, episode.season, episode.episode)}

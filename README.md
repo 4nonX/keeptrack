@@ -87,6 +87,8 @@ Your sites each have their own account, and most offer no way to read it from ou
 
 Settings, then Customize: light or dark, six palettes, your own accent color, fonts, text size, corners, cover size, covers or list, the default sort order, and which sections the Watch page shows in which order. All devices share the look, unless you keep a separate one on a device. Your own CSS can change the rest. If that CSS ever hides something you need, open `/customize?plain`.
 
+KeepTrack is not only for things to watch. Settings, Pages makes pages with names of your own, such as “Recipes” or “Read at work”, and puts all pages in the order you like. A page shows everything tagged with its name.
+
 ## Share it with others
 
 The account you create first owns the server. Under Settings, People, the owner adds others with a user name and a first password, and can remove them again, which deletes their library. There is no open sign-up.

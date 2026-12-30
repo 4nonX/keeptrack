@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, ExternalLink, Heart, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -9,8 +10,9 @@ import { Outcome } from '../components/outcome'
 import { progressText, Ticks } from '../components/progress'
 import { TitleSearch } from '../components/title-search'
 import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, nameOf, nth, onDate, openTarget, statuses, statusName } from '../format'
-import { useAction, useItem, useItems, useTitle } from '../hooks'
-import type { Detail, Episode, Item, Kind, Numbering, Status, Watch } from '../types'
+import { useAction, useItem, useItems, usePages, useTitle } from '../hooks'
+import { isOn, tagsWith } from '../menu'
+import type { Detail, Episode, Item, Kind, Numbering, Page, Status, Watch } from '../types'
 
 type Patch = Partial<Pick<Item, 'title' | 'version' | 'kind' | 'status' | 'favorite' | 'notes' | 'tags' | 'total_episodes' | 'progress_season' | 'progress_episode'>> & { rating?: number }
 type Panel = '' | 'match' | 'cover' | 'merge' | 'delete' | 'edit' | 'viewing' | 'version'
@@ -191,6 +193,7 @@ function ItemView({ item }: { item: Detail }) {
         <aside>
           <Links item={item} links={links} />
           {numbering.length > 0 && <Counting item={item} rules={numbering} />}
+          <OnPages item={item} />
           <section>
             <h2 id="rating-label">Your rating</h2>
             <div className="rating" role="group" aria-labelledby="rating-label">
@@ -503,6 +506,33 @@ function VersionDialog({ item, onClose, onDone }: { item: Item; onClose: () => v
         </button>
       </form>
     </Dialog>
+  )
+}
+
+/** The pages of the person's own that the item is on. */
+function OnPages({ item }: { item: Detail }) {
+  const client = useQueryClient()
+  const pages = usePages()
+  const own = (pages.data ?? []).filter((p) => p.name)
+  const put = useAction({
+    run: ({ page, on }: { page: Page; on: boolean }) => api<Item>('PATCH', `/items/${item.id}`, { tags: tagsWith(item, page, on) }),
+    // The next tick has to start from these tags.
+    onDone: ({ tags }) => client.setQueryData<Detail>(['item', item.id], (old) => old && { ...old, tags }),
+  })
+  if (own.length === 0) return null
+  const checked = (page: Page) => (put.isPending && put.variables.page.id === page.id ? put.variables.on : isOn(item, page))
+  return (
+    <section>
+      <h2>On your pages</h2>
+      <div className="stack">
+        {own.map((page) => (
+          <label key={page.id} className="check">
+            <input type="checkbox" checked={checked(page)} disabled={put.isPending} onChange={(e) => put.mutate({ page, on: e.target.checked })} />
+            {page.name}
+          </label>
+        ))}
+      </div>
+    </section>
   )
 }
 

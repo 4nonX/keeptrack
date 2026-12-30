@@ -144,6 +144,7 @@ body {
 h1,
 h2,
 h3,
+h4,
 p,
 ul,
 ol {
@@ -156,7 +157,8 @@ ul,
 }
 h1,
 h2,
-h3 {
+h3,
+h4 {
   font-stretch: 88%;
   font-weight: 700;
   line-height: 1.15;
@@ -168,7 +170,8 @@ h1 {
 h2 {
   font-size: 1.25rem;
 }
-h3 {
+h3,
+h4 {
   font-size: 1.1rem;
 }
 a {
@@ -370,6 +373,7 @@ button:disabled {
 /* Frame */
 .nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.35rem;
   padding: 0.7rem clamp(1rem, 4vw, 3rem);
@@ -383,6 +387,12 @@ button:disabled {
   color: var(--muted);
   font-weight: 600;
   text-decoration: none;
+}
+.nav-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .nav a:hover {
   color: var(--text);
@@ -596,6 +606,17 @@ button:disabled {
   font-weight: 450;
   margin-left: 0.25rem;
 }
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin-bottom: 1rem;
+}
+.page-head h1 {
+  overflow-wrap: anywhere;
+}
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -787,6 +808,14 @@ button:disabled {
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--line);
 }
+.order li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.order + form {
+  margin-top: 1rem;
+}
 .order label,
 .check {
   display: flex;
@@ -815,6 +844,13 @@ button:disabled {
 .home > section:first-of-type h2 {
   font-size: 1.9rem;
 }
+.kind-group + .kind-group {
+  margin-top: 1.8rem;
+}
+.kind-group h3 span {
+  font-weight: 450;
+  color: var(--muted);
+}
 .resume-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 25rem), 1fr));
@@ -840,11 +876,11 @@ button:disabled {
   padding: 0.95rem 1rem;
   min-width: 0;
 }
-.resume h3 a {
+.resume h4 a {
   color: inherit;
   text-decoration: none;
 }
-.resume h3 a:hover {
+.resume h4 a:hover {
   text-decoration: underline;
 }
 .resume-body .ticks,
@@ -1229,7 +1265,9 @@ button:disabled {
     position: fixed;
     inset: auto 0 0;
     z-index: 5;
-    justify-content: space-around;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: safe space-around;
     padding: 0.3rem 0.5rem calc(0.3rem + env(safe-area-inset-bottom));
     background: var(--surface);
     border-top: 1px solid var(--line);
@@ -1241,9 +1279,16 @@ button:disabled {
     margin: 0;
     padding: 0.35rem 0.6rem;
     font-size: 0.78rem;
+    flex: none;
   }
+  .nav-name {
+    max-width: 7rem;
+  }
+  /* It stays in reach when the pages don't fit next to each other. */
   .nav .nav-add {
-    background: none;
+    position: sticky;
+    right: -0.5rem;
+    background: var(--surface);
     color: var(--accent);
   }
   .nav .brand {

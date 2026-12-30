@@ -4,8 +4,23 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-30
+
+The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser. Chromium based browsers load it from its own new folder, so don't unpack it over an old one: [how to update the extension](docs/browsers.md#update-the-extension).
+
+### Added
+
+- Pages of your own, for bookmarks or anything else. Settings, Pages makes, renames and deletes them, and puts all pages in the order you like. Fill one with “Add to this page”, or tick it on the page of a title. A page shows what is tagged with its name, so tags you already use can become pages.
+- The Watch page has the tabs for each type, the search field and the filters of the library.
+
+### Changed
+
+- “Continue watching” and “Saved for later” are divided by type. “Saved for later” shows the newest six of each, and all of them once you pick a type or search.
+
 ### Fixed
 
+- After an update of the extension, the copy from before no longer goes on looking for videos in open pages, where it logged an error every five seconds.
+- The search field of the library no longer loses letters when you type quickly.
 - Connecting MyAnimeList no longer ends on a bare error page there when your app has a different redirect address or the client ID is wrong. KeepTrack checks both before it sends you there, and says what to change. After a login with a wrong client secret, the form comes back with the reason.
 - AniList’s client ID has to be a number, so a user name entered there is refused at once.
 - An import says next to its button that it is running, how it ended, or what went wrong, and that stays until the next one. It used to appear at the top of the page, often out of sight. Restoring a backup, connecting a service and changing a cover do the same.

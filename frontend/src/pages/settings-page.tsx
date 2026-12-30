@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Outcome } from '../components/outcome'
+import { PageSettings } from '../components/page-settings'
 import { useToast } from '../components/toast'
 import { ago, onDate } from '../format'
 import { useAction, useTitle } from '../hooks'
@@ -27,6 +28,7 @@ export function SettingsPage({ status }: { status: ServerStatus }) {
           <Palette aria-hidden /> Customize
         </Link>
       </section>
+      <PageSettings />
       <section>
         <h2>Connected services</h2>
         <p>Keep AniList, MyAnimeList, Trakt, Simkl, Letterboxd and Goodreads in step with KeepTrack.</p>
