@@ -359,18 +359,24 @@ func (s *Server) routes(route func(string, access, handler)) {
 	route("POST /items", member, func(w http.ResponseWriter, r *http.Request) (any, error) {
 		in, err := body[struct {
 			library.Address
-			Provider string `json:"provider"`
-			ID       string `json:"id"`
+			Provider string   `json:"provider"`
+			ID       string   `json:"id"`
+			Tags     []string `json:"tags"` // added to the ones it has
 		}](w, r)
 		if err != nil {
 			return nil, err
 		}
+		var it *library.Item
+		created := true
 		if in.URL != "" {
-			it, created, err := s.libraryOf(r).AddURL(r.Context(), in.Address)
-			return m{"item": it, "created": created}, err
+			it, created, err = s.libraryOf(r).AddURL(r.Context(), in.Address)
+		} else {
+			it, err = s.libraryOf(r).Add(r.Context(), in.Provider, in.ID, in.Status)
 		}
-		it, err := s.libraryOf(r).Add(r.Context(), in.Provider, in.ID, in.Status)
-		return m{"item": it, "created": true}, err
+		if err == nil && len(in.Tags) > 0 {
+			it, err = s.libraryOf(r).AddTags(r.Context(), it.ID, in.Tags)
+		}
+		return m{"item": it, "created": created}, err
 	})
 	route("GET /items/{id}", member, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
@@ -732,6 +738,40 @@ func (s *Server) routes(route func(string, access, handler)) {
 			return nil, err
 		}
 		return s.libraryOf(r).SaveLook(r.Context(), in)
+	})
+
+	// Pages of the web app.
+	type pageName struct {
+		Name string `json:"name"`
+	}
+	route("GET /pages", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.libraryOf(r).Pages(r.Context())
+	})
+	route("POST /pages", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[pageName](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).AddPage(r.Context(), in.Name)
+	})
+	route("PUT /pages", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[struct {
+			Order []string `json:"order"`
+		}](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).OrderPages(r.Context(), in.Order)
+	})
+	route("PATCH /pages/{id}", session, func(w http.ResponseWriter, r *http.Request) (any, error) {
+		in, err := body[pageName](w, r)
+		if err != nil {
+			return nil, err
+		}
+		return s.libraryOf(r).RenamePage(r.Context(), r.PathValue("id"), in.Name)
+	})
+	route("DELETE /pages/{id}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		return s.libraryOf(r).DeletePage(r.Context(), r.PathValue("id"))
 	})
 
 	// Connected browsers.

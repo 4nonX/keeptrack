@@ -1,0 +1,41 @@
+import { Plus } from 'lucide-react'
+import { Link, useParams } from 'react-router'
+
+import { messageOf } from '../api'
+import { ItemBrowser } from '../components/item-browser'
+import { useItems, usePages, useTitle } from '../hooks'
+import { isOn } from '../menu'
+
+/** A page that the person made and named. */
+export function OwnPage() {
+  const { id = '' } = useParams()
+  const pages = usePages()
+  const items = useItems()
+  const page = pages.data?.find((p) => p.id === id && p.name)
+  useTitle(page?.name ?? '')
+  if (pages.isPending || items.isPending) return null
+  if (pages.isError) return <p className="problem">{messageOf(pages.error)}</p>
+  if (items.isError) return <p className="problem">{messageOf(items.error)}</p>
+  if (!page)
+    return (
+      <p className="muted">
+        This page no longer exists. Your pages are listed in <Link to="/settings#pages">Settings</Link>.
+      </p>
+    )
+  return (
+    <>
+      <header className="page-head">
+        <h1>{page.name}</h1>
+        <Link className="button" to={`/add?page=${page.id}`}>
+          <Plus aria-hidden /> Add to this page
+        </Link>
+      </header>
+      <ItemBrowser
+        key={page.id}
+        items={items.data.filter((i) => isOn(i, page))}
+        commonTag={page.name}
+        empty="Nothing is on this page yet. Add a title or any web address, or open something in your library and tick this page there."
+      />
+    </>
+  )
+}

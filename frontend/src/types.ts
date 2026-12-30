@@ -201,6 +201,12 @@ export interface Person {
   created_at: string
 }
 
+/** An entry of the menu. Only pages that the person made have a name. */
+export interface Page {
+  id: string
+  name?: string
+}
+
 export interface Look {
   mode: string
   palette: string

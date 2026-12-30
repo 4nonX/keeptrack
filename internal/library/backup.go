@@ -46,6 +46,7 @@ type Backup struct {
 	Tables     map[string]json.RawMessage `json:"tables"`
 	Covers     map[string]string          `json:"covers"`
 	Look       *Look                      `json:"look,omitempty"`
+	Pages      []Page                     `json:"pages,omitempty"`
 }
 
 // Export writes the library to a Backup.
@@ -61,6 +62,9 @@ func (l *Library) Export(ctx context.Context) (*Backup, error) {
 		}
 		var err error
 		if b.Look, err = l.readLook(ctx, tx); err != nil {
+			return err
+		}
+		if b.Pages, _, err = l.readPages(ctx, tx, ""); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT DISTINCT cover FROM items WHERE person_id=$1 AND cover_edited AND cover<>''`, l.person)
@@ -166,6 +170,11 @@ func (l *Library) Restore(ctx context.Context, b *Backup) (ImportSummary, error)
 				return err
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO look (person_id, data) VALUES ($1,$2) ON CONFLICT DO NOTHING`, l.person, data); err != nil {
+				return err
+			}
+		}
+		if b.Pages != nil {
+			if err := l.restorePages(ctx, tx, b.Pages); err != nil {
 				return err
 			}
 		}

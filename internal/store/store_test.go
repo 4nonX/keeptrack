@@ -122,7 +122,7 @@ func TestUpgradeGivesEverythingToTheOwner(t *testing.T) {
 	if _, err := db.Exec(ctx, `DELETE FROM people WHERE id=$1`, owner); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"sessions", "api_tokens", "items", "episodes", "links", "history", "aliases", "site_rules", "look", "connections", "sync_state", "handoffs"} {
+	for _, table := range []string{"sessions", "api_tokens", "items", "episodes", "links", "history", "aliases", "site_rules", "look", "pages", "connections", "sync_state", "handoffs"} {
 		var n int
 		if err := db.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: %d rows are left (%v)", table, n, err)

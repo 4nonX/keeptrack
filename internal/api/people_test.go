@@ -46,6 +46,7 @@ func rowsOf(t *testing.T, db querier, id string) string {
 		`SELECT to_jsonb(t)::text FROM aliases t WHERE person_id=$1 ORDER BY 1`,
 		`SELECT to_jsonb(t)::text FROM site_rules t WHERE person_id=$1 ORDER BY 1`,
 		`SELECT to_jsonb(t)::text FROM look t WHERE person_id=$1 ORDER BY 1`,
+		`SELECT to_jsonb(t)::text FROM pages t WHERE person_id=$1 ORDER BY 1`,
 		`SELECT to_jsonb(t)::text FROM connections t WHERE person_id=$1 ORDER BY 1`,
 		`SELECT to_jsonb(t)::text FROM sync_state t WHERE person_id=$1 ORDER BY 1`,
 		`SELECT to_jsonb(t)::text FROM handoffs t WHERE person_id=$1 ORDER BY 1`,
@@ -80,6 +81,13 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 	sam.want(200, "PATCH", "/api/v1/items/"+item, object{"notes": "privatemarker"})
 	sam.want(200, "PUT", "/api/v1/site-rules", object{"site": "marker.example", "title_selector": "h1"})
 	sam.want(200, "PUT", "/api/v1/look", object{"css": "a{content:'cssmarker'}"})
+	if code, _ := sam.do("POST", "/api/v1/pages", object{"name": "Pagemarker"}); code != 200 {
+		t.Fatal(code)
+	}
+	var samPage string
+	if err := db.QueryRow(ctx, `SELECT p->>'id' FROM pages, jsonb_array_elements(data) p WHERE p ? 'name'`).Scan(&samPage); err != nil {
+		t.Fatal(err)
+	}
 	if code, _ := sam.do("POST", "/api/v1/connections/goodreads", object{"profile": "42", "push": true}); code != 200 {
 		t.Fatal(code)
 	}
@@ -112,7 +120,7 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 		"POST /people":                         {{403, "/people", object{"username": "eve", "password": "correct horse"}}},
 		"DELETE /people/{id}":                  {{403, "/people/" + samID, nil}},
 		"GET /items":                           {{200, "/items", nil}},
-		"POST /items":                          {{200, "/items", object{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}}, {200, "/items", object{"provider": "tvmaze", "id": "17861"}}},
+		"POST /items":                          {{200, "/items", object{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}}, {200, "/items", object{"provider": "tvmaze", "id": "17861", "tags": []string{"Pagemarker"}}}},
 		"GET /items/{id}":                      {{404, "/items/" + item, nil}},
 		"PATCH /items/{id}":                    {{404, "/items/" + item, object{"rating": 1}}},
 		"DELETE /items/{id}":                   {{404, "/items/" + item, nil}},
@@ -155,6 +163,11 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 		"DELETE /handoffs/{service}/{list}":    {{404, "/handoffs/goodreads/books", nil}},
 		"GET /look":                            {{200, "/look", nil}},
 		"PUT /look":                            {{200, "/look", object{"mode": "light"}}},
+		"GET /pages":                           {{200, "/pages", nil}},
+		"POST /pages":                          {{200, "/pages", object{"name": "Own"}}},
+		"PUT /pages":                           {{200, "/pages", object{"order": []string{samPage, "settings"}}}},
+		"PATCH /pages/{id}":                    {{400, "/pages/" + samPage, object{"name": "Taken"}}},
+		"DELETE /pages/{id}":                   {{400, "/pages/" + samPage, nil}},
 		"GET /tokens":                          {{200, "/tokens", nil}},
 		"POST /tokens":                         {{200, "/tokens", object{"name": "tablet"}}},
 		"GET /tokens/{id}":                     {{404, "/tokens/" + token, nil}},
@@ -201,7 +214,7 @@ func TestNoAddressReachesAnotherLibrary(t *testing.T) {
 				if code != c.code {
 					t.Errorf("%s %s from the %s: got %d %s, want %d", method, c.path, name, code, answer, c.code)
 				}
-				for _, secret := range []string{"privatemarker", "marker.example", "cssmarker", "tokenmarker", item, link, samID} {
+				for _, secret := range []string{"privatemarker", "marker.example", "cssmarker", "tokenmarker", samPage, item, link, samID} {
 					// What the request itself said may come back.
 					if sent, _ := json.Marshal(c.body); strings.Contains(answer, secret) && !strings.Contains(string(sent), secret) {
 						t.Errorf("%s %s from the %s shows sam's %s: %s", method, c.path, name, secret, answer)

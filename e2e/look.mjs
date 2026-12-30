@@ -1,4 +1,4 @@
-// Checks every choice on the Customize page, on two devices at once.
+// Checks every choice on the Customize page, the Watch page and the person's own pages, on two devices at once.
 //
 //   E2E_DATABASE_URL=postgres://… E2E_PORT=18081 npm run test:look
 //
@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 import { chromium } from 'playwright'
 
-import { cleanUp, server, setupCode, step, until } from './stage.mjs'
+import { at, cleanUp, server, setupCode, step, until } from './stage.mjs'
 
 const shots = join(import.meta.dirname, 'shots', 'look')
 rmSync(shots, { recursive: true, force: true })
@@ -130,6 +130,125 @@ try {
     await web.getByRole('button', { name: 'Reset everything' }).click()
     await until('the reset', async () => (await web.evaluate(() => fetch('/api/v1/look').then((r) => r.json()))).palette === 'sea')
     await phone.close()
+  })
+
+  await step('the Watch page is divided by type and can be filtered', async () => {
+    await web.evaluate(async () => {
+      const save = (path, title, kind, status) =>
+        fetch('/api/v1/capture', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ page: { url: `https://${kind}.test/${path}`, title }, title, kind, status, mode: 'save' }) })
+      for (let i = 1; i <= 8; i += 1) await save(`v${i}`, `Talk number ${i}`, 'video', 'planned')
+      await save('soup', 'Onion soup', 'link', 'planned')
+      await save('dune', 'Dune', 'book', 'watching')
+    })
+    await web.goto(server)
+    const section = (name) => web.locator('.home section', { has: web.getByRole('heading', { name, exact: true, level: 2 }) })
+    const groups = async (name) => (await section(name).locator('h3').allTextContents()).map((t) => t.trim())
+    await until('the groups', async () => (await groups('Saved for later')).join() === 'Videos 9,Bookmarks 2')
+    assert.deepEqual(await groups('Continue watching and reading'), ['Anime 1', 'TV shows 1', 'Books 1'])
+    assert.equal(await section('Saved for later').locator('.poster').count(), 8, 'six videos and both bookmarks')
+    await web.screenshot({ path: join(shots, 'watch-by-type.png'), fullPage: true })
+    // One type at a time shows all of it.
+    await web.getByRole('button', { name: /^Videos/ }).click()
+    await until('only videos', async () => (await web.locator('.home h2').allTextContents()).join() === 'Saved for later')
+    assert.equal(await web.locator('.poster').count(), 9)
+    await web.getByLabel('Sort by').selectOption('title')
+    assert.equal(await web.locator('.poster-title').first().textContent(), 'A long talk')
+    await web.getByLabel('Filter', { exact: true }).fill('number 7')
+    await until('the search', async () => (await web.locator('.poster').count()) === 1)
+    await web.locator('.poster').click()
+    await web.getByRole('heading', { name: 'Talk number 7' }).waitFor()
+    await web.goBack()
+    await until('the same search', async () => (await web.locator('.poster').count()) === 1)
+    // Even the fastest typing loses nothing.
+    await web.getByLabel('Filter', { exact: true }).fill('')
+    await web.getByLabel('Filter', { exact: true }).pressSequentially('nothing like this')
+    assert.equal(await web.getByLabel('Filter', { exact: true }).inputValue(), 'nothing like this')
+    await web.getByText('Nothing on this page matches these filters.').waitFor()
+    await web.getByRole('navigation').getByRole('link', { name: 'Watch' }).click()
+    await until('the empty search field', async () => (await web.getByLabel('Filter', { exact: true }).inputValue()) === '')
+    await web.getByRole('link', { name: 'All 9 Videos' }).click()
+    await until('the videos in the library', async () => (await web.locator('.poster').count()) === 9)
+  })
+
+  await step('own pages can be made, named, filled and put in order', async () => {
+    const phone = await context.newPage()
+    phone.on('pageerror', (e) => problems.push(e.message))
+    await phone.setViewportSize({ width: 390, height: 844 })
+    await phone.goto(server)
+    const menu = async (page) => (await page.locator('.nav a:not(.brand)').allTextContents()).map((t) => t.trim()).join(' ')
+    await web.getByRole('link', { name: 'Settings' }).click()
+    const add = async (name) => {
+      await web.getByLabel('Name of the new page').fill(name)
+      await web.getByRole('button', { name: 'Add page' }).click()
+    }
+    await add('Cooking')
+    await until('the page in the menu', async () => (await menu(web)) === 'Watch Library Cooking Sites Import Settings Add')
+    await add('cooking')
+    await web.getByText('You already have a page with that name.').waitFor()
+    // The browser itself logs the refusal.
+    await until('the logged refusal', () => problems.some((p) => p.includes('status of 400')))
+    problems.splice(problems.findIndex((p) => p.includes('status of 400')), 1)
+    await add('Read at work')
+    // Quick clicks all count.
+    for (let i = 0; i < 2; i += 1) await web.getByRole('button', { name: 'Move Cooking up' }).click()
+    await web.getByRole('button', { name: 'Move Import down' }).click()
+    const order = 'Cooking Watch Library Read at work Sites Settings Import Add'
+    await until('the new order', async () => (await menu(web)) === order)
+    await until('the new order on the phone', async () => (await menu(phone)) === order)
+    await web.locator('#pages').screenshot({ path: join(shots, 'pages-settings.png') })
+
+    // Something new, and something that was there before.
+    await web.getByRole('link', { name: 'Cooking' }).click()
+    await web.getByText('Nothing is on this page yet.').waitFor()
+    await web.getByRole('link', { name: 'Add to this page' }).click()
+    await web.getByRole('heading', { name: 'Add to Cooking' }).waitFor()
+    await web.getByLabel('Title or web address').fill(at('127.0.0.1', '/bread?t=Rye%20bread'))
+    await web.getByRole('button', { name: 'Save link' }).click()
+    await web.getByRole('heading', { name: 'Cooking', level: 1 }).waitFor()
+    await web.locator('.poster', { hasText: 'Rye bread' }).waitFor()
+    await web.getByRole('link', { name: 'Library' }).click()
+    await web.locator('.poster', { hasText: 'Onion soup' }).click()
+    const tags = () => web.evaluate(() => fetch('/api/v1/items').then((r) => r.json()).then((all) => all.find((i) => i.title === 'Onion soup').tags.join()))
+    await web.getByLabel('Read at work').click()
+    await web.getByLabel('Cooking').click()
+    await until('both pages', async () => (await tags()) === 'Read at work,Cooking')
+    await web.getByLabel('Read at work').click()
+    await until('one page', async () => (await tags()) === 'Cooking')
+
+    // A new name keeps what is on the page.
+    await web.getByRole('link', { name: 'Settings' }).click()
+    await web.getByRole('button', { name: 'Rename Cooking' }).click()
+    await web.getByLabel('Name', { exact: true }).fill('Recipes')
+    await web.getByRole('button', { name: 'Save', exact: true }).click()
+    await web.getByRole('link', { name: 'Recipes' }).click()
+    await until('both recipes', async () => (await web.locator('.poster').count()) === 2)
+    await web.getByLabel('Filter', { exact: true }).fill('soup')
+    await until('one recipe', async () => (await web.locator('.poster').count()) === 1)
+    await web.getByLabel('Filter', { exact: true }).fill('')
+    await until('both again', async () => (await web.locator('.poster').count()) === 2)
+    await web.screenshot({ path: join(shots, 'own-page.png') })
+
+    await phone.getByRole('link', { name: 'Recipes' }).click()
+    await phone.locator('.poster').first().waitFor()
+    await phone.screenshot({ path: join(shots, 'own-page-phone.png') })
+    for (const path of ['/', '/settings']) {
+      await phone.goto(server + path)
+      await phone.locator('main h1').first().waitFor({ state: 'attached' })
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${path} scrolls sideways on a phone`)
+      await phone.waitForTimeout(300)
+      await phone.screenshot({ path: join(shots, `pages-phone${path.replace('/', '-')}.png`) })
+    }
+    // With more pages than fit, the last one and Add can still be reached.
+    await phone.getByRole('navigation').getByRole('link', { name: 'Import' }).click()
+    await phone.getByRole('heading', { name: 'Import', level: 1 }).waitFor()
+    assert.ok(await phone.locator('.nav-add').evaluate((e) => e.getBoundingClientRect().right <= innerWidth && e.contains(document.elementFromPoint(e.getBoundingClientRect().x + 20, e.getBoundingClientRect().y + 20))), 'Add is out of reach')
+    await phone.close()
+
+    await web.getByRole('link', { name: 'Settings' }).click()
+    await web.getByRole('button', { name: 'Delete Recipes' }).click()
+    await web.getByRole('button', { name: 'Delete page' }).click()
+    await until('the menu without it', async () => (await menu(web)) === 'Watch Library Read at work Sites Settings Import Add')
+    assert.equal(await web.evaluate(() => fetch('/api/v1/items').then((r) => r.json()).then((all) => all.filter((i) => i.tags.includes('Recipes')).length)), 2)
   })
 
   assert.deepEqual(problems, [], 'the web app logged errors')

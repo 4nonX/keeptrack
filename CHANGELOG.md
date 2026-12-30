@@ -4,6 +4,21 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+The first start adds a table to the database. The extension doesn't change.
+
+### Added
+
+- Pages of your own, for bookmarks or anything else. Settings, Pages makes, renames and deletes them, and puts all pages in the order you like. Fill one with “Add to this page”, or tick it on the page of a title. A page shows what is tagged with its name, so tags you already use can become pages.
+- The Watch page has the tabs for each type, the search field and the filters of the library.
+
+### Changed
+
+- “Continue watching” and “Saved for later” are divided by type. “Saved for later” shows the newest six of each, and all of them once you pick a type or search.
+
+### Fixed
+
+- The search field of the library no longer loses letters when you type quickly.
+
 ## [2.0.0] - 2026-12-28
 
 The first start adds a column to the database. In Vivaldi, Helium, Chrome, Edge, Brave and Titanium this is the last update that needs a new connection and access to your sites again: [how to update the extension](docs/browsers.md#update-the-extension).

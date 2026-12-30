@@ -3,11 +3,12 @@ import { useEffect } from 'react'
 
 import { api, messageOf } from './api'
 import { useToast } from './components/toast'
-import type { Detail, Item, ServerStatus, Site } from './types'
+import type { Detail, Item, Page, ServerStatus, Site } from './types'
 
 export const useStatus = () => useQuery({ queryKey: ['status'], queryFn: () => api<ServerStatus>('GET', '/status') })
 export const useItems = () => useQuery({ queryKey: ['items'], queryFn: () => api<Item[]>('GET', '/items') })
 export const useSites = () => useQuery({ queryKey: ['sites'], queryFn: () => api<Site[]>('GET', '/sites') })
+export const usePages = () => useQuery({ queryKey: ['pages'], queryFn: () => api<Page[]>('GET', '/pages') })
 export const useItem = (id: string) => useQuery({ queryKey: ['item', id], queryFn: () => api<Detail>('GET', `/items/${id}`) })
 
 /** Keeps this device in step with changes made on the others. */
@@ -23,6 +24,7 @@ export function useLiveUpdates() {
         void client.invalidateQueries({ queryKey: ['item'] })
         void client.invalidateQueries({ queryKey: ['sites'] })
         void client.invalidateQueries({ queryKey: ['look'] })
+        void client.invalidateQueries({ queryKey: ['pages'] })
         void client.invalidateQueries({ queryKey: ['connections'] })
       }, 300)
     }

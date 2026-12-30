@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 
 import { api } from '../api'
 import { TitleSearch } from '../components/title-search'
-import { useAction, useTitle } from '../hooks'
+import { useAction, usePages, useTitle } from '../hooks'
 import type { Item, SearchHit, Status } from '../types'
 
 const linkIn = (text: string) => /https?:\/\/\S+/.exec(text)?.[0] ?? ''
@@ -21,14 +21,18 @@ export function AddPage() {
   const [text, setText] = useState(shared || (params.get('q') ?? ''))
   const [query, setQuery] = useState(shared ? '' : (params.get('q') ?? ''))
   const link = linkIn(text)
+  const pages = usePages()
+  const page = pages.data?.find((p) => p.name && p.id === params.get('page'))
+  const extra = page ? { tags: [page.name] } : {}
+  const show = (item: Item, replace: boolean) => void navigate(page ? `/page/${page.id}` : `/item/${item.id}`, { replace })
 
   const addLink = useAction({
-    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, ...(url === shared ? sharedDetails : {}) }),
-    onDone: ({ item }) => void navigate(`/item/${item.id}`, { replace: true }),
+    run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, ...(url === shared ? sharedDetails : {}), ...extra }),
+    onDone: ({ item }) => show(item, true),
   })
   const addTitle = useAction({
-    run: ({ hit, status }: { hit: SearchHit; status: Status }) => api<{ item: Item }>('POST', '/items', { provider: hit.provider, id: hit.id, status }),
-    onDone: ({ item }) => void navigate(`/item/${item.id}`),
+    run: ({ hit, status }: { hit: SearchHit; status: Status }) => api<{ item: Item }>('POST', '/items', { provider: hit.provider, id: hit.id, status, ...extra }),
+    onDone: ({ item }) => show(item, false),
   })
 
   const sent = useRef(false)
@@ -47,7 +51,7 @@ export function AddPage() {
   }
   return (
     <section className="narrow">
-      <h1>Add something to watch or read</h1>
+      <h1>{page ? `Add to ${page.name}` : 'Add something to watch or read'}</h1>
       <form className="add-form" onSubmit={submit}>
         <label htmlFor="add-text">Title or web address</label>
         <div className="joined">
@@ -64,7 +68,11 @@ export function AddPage() {
         <TitleSearch
           query={query}
           action={(hit) =>
-            hit.known_id ? (
+            hit.known_id && page ? (
+              <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
+                In library, put on this page
+              </button>
+            ) : hit.known_id ? (
               <Link className="button" to={`/item/${hit.known_id}`}>
                 In library
               </Link>
