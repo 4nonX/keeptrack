@@ -189,7 +189,7 @@ function Extension() {
         <li>After an update of KeepTrack, upload the new .xpi there as a new version, and install the signed file over the old one.</li>
       </ol>
       <h3>Update the extension</h3>
-      <p>Load the new version over the old one, with the same steps as above. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.</p>
+      <p>Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.</p>
       <p className="muted">
         One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Copy the code of that browser below, paste it into the new version, allow your sites there again, and then remove the old one.
       </p>
