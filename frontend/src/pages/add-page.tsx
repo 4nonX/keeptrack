@@ -29,10 +29,12 @@ export function AddPage() {
   const addLink = useAction({
     run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, ...(url === shared ? sharedDetails : {}), ...extra }),
     onDone: ({ item }) => show(item, true),
+    done: ({ created }) => (page ? `Added to ${page.name}` : created ? 'Added to your library' : 'Saved to a title you already have'),
   })
   const addTitle = useAction({
-    run: ({ hit, status }: { hit: SearchHit; status: Status }) => api<{ item: Item }>('POST', '/items', { provider: hit.provider, id: hit.id, status, ...extra }),
+    run: ({ hit, status }: { hit: SearchHit; status: Status }) => api<{ item: Item; created: boolean }>('POST', '/items', { provider: hit.provider, id: hit.id, status, ...extra }),
     onDone: ({ item }) => show(item, false),
+    done: ({ created }) => (page ? `Added to ${page.name}` : created ? 'Added to your library' : 'Already in your library'),
   })
 
   const sent = useRef(false)

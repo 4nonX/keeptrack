@@ -67,6 +67,7 @@ try {
     await options.getByLabel('Connection code').fill(code)
     await options.getByRole('button', { name: 'Connect' }).click()
     await options.getByText(`Connected to ${server}`).waitFor()
+    assert.equal(await options.getByLabel('Connection code').isVisible(), false, 'a connected browser is asked for a code')
     await options.screenshot({ path: join(shots, 'extension-options.png') })
     await options.close()
   })
@@ -770,6 +771,7 @@ try {
     await worker.evaluate((queue) => chrome.storage.local.set({ queue }), [report(sam.person, 'Left by Sam'), report(alex.person, 'Left by Alex')])
     const options = await context.newPage()
     await options.goto(`${extensionUrl}options.html`)
+    await options.getByRole('button', { name: 'Use another code' }).click()
     await options.getByLabel('Connection code').fill(`${server}/#keeptrack=${code.token}`)
     await options.getByRole('button', { name: 'Connect' }).click()
     await until('the new person', async () => (await stored('person')) === alex.person)
@@ -823,6 +825,47 @@ try {
       const overflow = await web.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       assert.equal(overflow, 0, `${path} scrolls sideways on a phone`)
       await web.screenshot({ path: join(shots, `${name}-phone.png`) })
+    }
+  })
+
+  await step('a browser that is closed and opened again stays connected, and is not asked for a code', async () => {
+    const profile = join(work, 'restart-profile')
+    const start = () =>
+      chromium.launchPersistentContext(profile, {
+        channel: 'chromium',
+        args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.test 127.0.0.1'],
+        ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}),
+      })
+    const call = (method, path, body) =>
+      web.evaluate(async ([m, p, b]) => (await fetch(`/api/v1${p}`, { method: m, headers: { 'Content-Type': 'application/json' }, body: b && JSON.stringify(b) })).json(), [method, path, body])
+    const code = await call('POST', '/tokens', { name: 'restarted' })
+    let browser = await start()
+    try {
+      const home = new URL('/', (await installed(browser)).url()).href
+      const own = await browser.newPage()
+      await own.goto(`${home}options.html`)
+      await own.getByLabel('Connection code').fill(`${server}/#keeptrack=${code.token}`)
+      await own.getByRole('button', { name: 'Connect' }).click()
+      await own.getByRole('heading', { name: 'This browser is connected' }).waitFor()
+      await browser.close()
+
+      browser = await start()
+      browser.setDefaultTimeout(8000)
+      const again = await browser.newPage()
+      await again.goto(`${home}options.html`)
+      await again.getByText(`Connected to ${server}`).waitFor()
+      assert.equal(await again.getByLabel('Connection code').isVisible(), false)
+      assert.equal(await again.evaluate(() => chrome.storage.local.get('token').then((s) => s.token)), code.token)
+      await again.screenshot({ path: join(shots, 'extension-restarted.png') })
+
+      // Only a code that the server really no longer knows brings the form back, with the reason.
+      const tokens = await call('GET', '/tokens')
+      await call('DELETE', `/tokens/${tokens.find((t) => t.name === 'restarted').id}`)
+      await again.reload()
+      await again.getByText('KeepTrack no longer accepts this browser').waitFor()
+      await again.getByLabel('Connection code').waitFor()
+    } finally {
+      await browser.close()
     }
   })
 

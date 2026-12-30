@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link, useNavigate } from 'react-router'
 
 import { api, messageOf } from '../api'
+import { Outcome } from '../components/outcome'
 import { ago } from '../format'
 import { useAction, useTitle } from '../hooks'
 import type { Connection, Handoff } from '../types'
@@ -139,7 +140,7 @@ function AccountSection({ service, connection }: { service: AccountService; conn
 
 /** Step one: the person's own app, which every one of these services asks for. */
 function Setup({ service, connection, onCancel }: { service: AccountService; connection: Connection | undefined; onCancel: () => void }) {
-  const start = useAction({ run: (input: object) => api('POST', `/connections/${service.id}`, input) })
+  const start = useAction({ run: (input: object) => api('POST', `/connections/${service.id}`, input), quiet: true })
   const remove = useAction({ run: () => api('DELETE', `/connections/${service.id}`), onDone: onCancel })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -189,6 +190,7 @@ function Setup({ service, connection, onCancel }: { service: AccountService; con
             {connection ? 'Remove' : 'Cancel'}
           </button>
         </div>
+        <Outcome action={start} busy={`Asking ${service.name} whether it accepts your app.`} />
       </form>
     </>
   )
@@ -197,7 +199,7 @@ function Setup({ service, connection, onCancel }: { service: AccountService; con
 /** Step two: approval on the service's own page. */
 function Login({ service, connection }: { service: AccountService; connection: Connection }) {
   const [answer, setAnswer] = useState('')
-  const finish = useAction({ run: () => api('POST', `/connections/${service.id}/finish`, { answer }) })
+  const finish = useAction({ run: () => api('POST', `/connections/${service.id}/finish`, { answer }), done: `${service.name} is connected`, quiet: true })
   const cancel = useAction({ run: () => api('DELETE', `/connections/${service.id}`) })
   const byCode = connection.user_code !== ''
   return (
@@ -225,7 +227,7 @@ function Login({ service, connection }: { service: AccountService; connection: C
         <>
           <p className="muted">
             {service.id === 'anilist'
-              ? 'AniList then shows a long token. Paste it here.'
+              ? 'AniList then shows a long token. Paste it here. If it shows an error after you signed in, the client ID or the redirect address of your client is wrong: choose Cancel and check both.'
               : 'You are then sent back to KeepTrack and it is done. If that page does not open, paste its address here.'}
           </p>
           <form
@@ -240,6 +242,7 @@ function Login({ service, connection }: { service: AccountService; connection: C
               Finish
             </button>
           </form>
+          <Outcome action={finish} />
         </>
       )}
     </>
@@ -251,7 +254,7 @@ const counted = (n: number, what: string) => `${n} ${n === 1 ? 'title' : 'titles
 function Active({ connection, pushText }: { connection: Connection; pushText: string }) {
   const path = `/connections/${connection.service}`
   const [leaving, setLeaving] = useState(false)
-  const sync = useAction({ run: () => api('POST', `${path}/sync`) })
+  const sync = useAction({ run: () => api('POST', `${path}/sync`), done: 'Checking now' })
   const push = useAction({ run: (on: boolean) => api('PATCH', path, { push: on }) })
   const remove = useAction({ run: () => api('DELETE', path), done: 'Disconnected' })
   const facts = [
@@ -330,7 +333,7 @@ function Waiting({ service, name }: { service: string; name: string }) {
 
 function ProfileSection({ service, connection }: { service: (typeof profiles)[number]; connection: Connection | undefined }) {
   const [profile, setProfile] = useState('')
-  const follow = useAction({ run: () => api('POST', `/connections/${service.id}`, { profile, push: true }) })
+  const follow = useAction({ run: () => api('POST', `/connections/${service.id}`, { profile, push: true }), quiet: true })
   return (
     <section aria-label={service.name}>
       <Head {...service} />
@@ -356,6 +359,7 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
               Follow
             </button>
           </form>
+          <Outcome action={follow} />
         </>
       )}
       <p>
@@ -398,6 +402,7 @@ export function ConnectReturnPage() {
   const finish = useAction({
     run: (answer: string) => api('POST', '/connections/myanimelist/finish', { answer }),
     done: 'MyAnimeList is connected',
+    quiet: true,
     onDone: () => void navigate('/connections', { replace: true }),
   })
   const sent = useRef(false)
@@ -412,7 +417,7 @@ export function ConnectReturnPage() {
     <section className="narrow">
       <h1>Connecting MyAnimeList</h1>
       {finish.isError ? (
-        <p className="problem">
+        <p className="problem" role="alert">
           {messageOf(finish.error)} <Link to="/connections">Back to connected services</Link>
         </p>
       ) : (

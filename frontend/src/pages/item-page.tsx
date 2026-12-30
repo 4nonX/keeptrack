@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, api, messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { Dialog } from '../components/dialog'
+import { Outcome } from '../components/outcome'
 import { progressText, Ticks } from '../components/progress'
 import { TitleSearch } from '../components/title-search'
 import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, nameOf, nth, onDate, openTarget, statuses, statusName } from '../format'
@@ -31,6 +32,7 @@ function ItemView({ item }: { item: Detail }) {
   const [panel, setPanel] = useState<Panel>('')
   const close = () => setPanel('')
   const update = useAction({ run: (patch: Patch) => api<Item>('PATCH', `/items/${item.id}`, patch) })
+  const edit = useAction({ run: (patch: Patch) => api<Item>('PATCH', `/items/${item.id}`, patch), done: 'Saved' })
   const advance = useAction({ run: (delta: 1 | -1) => api<Item>('POST', `/items/${item.id}/advance`, { delta }) })
   const refresh = useAction({ run: () => api<Item>('POST', `/items/${item.id}/refresh`), done: 'Looking it up again' })
   const rewatch = useAction({ run: (start: boolean) => api<Item>(start ? 'POST' : 'DELETE', `/items/${item.id}/rewatch`) })
@@ -155,7 +157,7 @@ function ItemView({ item }: { item: Detail }) {
               {episodes.length > 0 && <Episodes item={item} episodes={episodes} onPick={(season, episode) => update.mutate({ progress_season: season, progress_episode: episode })} />}
             </section>
           )}
-          {item.kind === 'book' && <Pages item={item} save={(page) => update.mutate({ progress_episode: page })} />}
+          {item.kind === 'book' && <Pages item={item} save={(page) => edit.mutate({ progress_episode: page })} />}
           {!isEpisodic(item) && item.duration_seconds > 0 && (
             <section>
               <h2>Progress</h2>
@@ -202,7 +204,7 @@ function ItemView({ item }: { item: Detail }) {
               ))}
             </div>
           </section>
-          <Notes item={item} save={(patch) => update.mutate(patch)} />
+          <Notes item={item} save={(patch) => edit.mutate(patch)} />
           <section>
             <h2>Manage</h2>
             <div className="stack">
@@ -236,7 +238,7 @@ function ItemView({ item }: { item: Detail }) {
         </aside>
       </div>
 
-      {panel === 'edit' && <EditDialog item={item} onClose={close} save={(patch) => update.mutate(patch, { onSuccess: close })} />}
+      {panel === 'edit' && <EditDialog item={item} onClose={close} busy={edit.isPending} save={(patch) => edit.mutate(patch, { onSuccess: close })} />}
       {panel === 'viewing' && <ViewingDialog item={item} onClose={close} />}
       {panel === 'version' && <VersionDialog item={item} onClose={close} onDone={(id) => void navigate(`/item/${id}`)} />}
       {panel === 'match' && <MatchDialog item={item} onClose={close} onDone={(id) => (id === item.id ? close() : void navigate(`/item/${id}`, { replace: true }))} />}
@@ -316,8 +318,8 @@ function Episodes({ item, episodes, onPick }: { item: Item; episodes: Episode[];
 
 function Links({ item, links }: { item: Detail; links: NonNullable<Detail['links']> }) {
   const [url, setUrl] = useState('')
-  const add = useAction({ run: () => api('POST', `/items/${item.id}/links`, { url }), onDone: () => setUrl('') })
-  const remove = useAction({ run: (link: string) => api('DELETE', `/items/${item.id}/links/${link}`) })
+  const add = useAction({ run: () => api('POST', `/items/${item.id}/links`, { url }), onDone: () => setUrl(''), done: 'Link added' })
+  const remove = useAction({ run: (link: string) => api('DELETE', `/items/${item.id}/links/${link}`), done: 'Link removed' })
   return (
     <section>
       <h2>{item.kind === 'book' ? 'Links' : 'Where you watch it'}</h2>
@@ -556,7 +558,7 @@ function Notes({ item, save }: { item: Item; save: (patch: Patch) => void }) {
   )
 }
 
-function EditDialog({ item, onClose, save }: { item: Item; onClose: () => void; save: (patch: Patch) => void }) {
+function EditDialog({ item, busy, onClose, save }: { item: Item; busy: boolean; onClose: () => void; save: (patch: Patch) => void }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
@@ -624,7 +626,7 @@ function EditDialog({ item, onClose, save }: { item: Item; onClose: () => void; 
             )}
           </>
         )}
-        <button type="submit" className="button button-main">
+        <button type="submit" className="button button-main" disabled={busy}>
           Save
         </button>
       </form>
@@ -672,6 +674,7 @@ function CoverDialog({ item, onClose }: { item: Item; onClose: () => void }) {
     run: (source: File | string) => api<Item>('POST', `/items/${item.id}/cover`, typeof source === 'string' ? { url: source } : source),
     onDone: onClose,
     done: 'Cover changed',
+    quiet: true,
   })
   return (
     <Dialog title="Change cover" onClose={onClose}>
@@ -681,8 +684,10 @@ function CoverDialog({ item, onClose }: { item: Item; onClose: () => void }) {
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+            disabled={set.isPending}
             onChange={(e) => {
               const file = e.target.files?.[0]
+              e.target.value = ''
               if (file) set.mutate(file)
             }}
           />
@@ -701,6 +706,7 @@ function CoverDialog({ item, onClose }: { item: Item; onClose: () => void }) {
             </button>
           </div>
         </form>
+        <Outcome action={set} busy="Loading the image…" />
       </div>
     </Dialog>
   )

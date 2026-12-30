@@ -183,7 +183,7 @@ function Waiting({ items }: { items: Item[] }) {
 }
 
 function ResumeCard({ item }: { item: Item }) {
-  const advance = useAction({ run: () => api<Item>('POST', `/items/${item.id}/advance`, { delta: 1 }) })
+  const advance = useAction({ run: () => api<Item>('POST', `/items/${item.id}/advance`, { delta: 1 }), done: `Saved ${nameOf(item)}` })
   const target = openTarget(item)
   const current = stoppedIn(item)
   const episode = current ?? { season: item.next_season, episode: item.next_episode }

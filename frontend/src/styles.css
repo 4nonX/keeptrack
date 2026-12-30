@@ -1220,6 +1220,12 @@ button:disabled {
   place-items: center;
   pointer-events: none;
   z-index: 10;
+  width: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
 }
 .toast {
   background: var(--text);
