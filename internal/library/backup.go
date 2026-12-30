@@ -64,7 +64,7 @@ func (l *Library) Export(ctx context.Context) (*Backup, error) {
 		if b.Look, err = l.readLook(ctx, tx); err != nil {
 			return err
 		}
-		if b.Pages, _, err = l.readPages(ctx, tx, ""); err != nil {
+		if b.Pages, err = l.readPages(ctx, tx, ""); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT DISTINCT cover FROM items WHERE person_id=$1 AND cover_edited AND cover<>''`, l.person)

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // menu shows pages by name, and the built-in ones by id.
@@ -119,6 +120,40 @@ func TestPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	if pages, err = sam.Pages(ctx); err != nil || menu(pages) != "Cooking settings watch library sites import Work" {
+		t.Fatalf("got %q (%v)", menu(pages), err)
+	}
+}
+
+// A restore that brings the first pages must not write over one that another device just made.
+func TestRestoreKeepsAPageMadeMeanwhile(t *testing.T) {
+	l, _ := setup(t)
+	ctx := context.Background()
+	tx, err := l.db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if err := l.restorePages(ctx, tx, []Page{{ID: "x", Name: "Old"}}); err != nil {
+		t.Fatal(err)
+	}
+	made := make(chan error, 1)
+	go func() {
+		_, err := l.AddPage(ctx, "New")
+		made <- err
+	}()
+	select {
+	case err := <-made:
+		t.Fatalf("the page was made in the middle of the restore (%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-made; err != nil {
+		t.Fatal(err)
+	}
+	pages, err := l.Pages(ctx)
+	if err != nil || !strings.Contains(menu(pages), "Old") || !strings.Contains(menu(pages), "New") {
 		t.Fatalf("got %q (%v)", menu(pages), err)
 	}
 }

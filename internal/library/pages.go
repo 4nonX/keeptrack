@@ -70,24 +70,22 @@ func sameTag(a, b string) bool { return strings.ToLower(a) == strings.ToLower(b)
 
 // Pages returns the pages in the person's order.
 func (l *Library) Pages(ctx context.Context) ([]Page, error) {
-	pages, _, err := l.readPages(ctx, l.db, "")
-	return pages, err
+	return l.readPages(ctx, l.db, "")
 }
 
-// readPages also reports whether the person ever changed their pages.
-func (l *Library) readPages(ctx context.Context, q rowQuerier, lock string) (pages []Page, saved bool, err error) {
+func (l *Library) readPages(ctx context.Context, q rowQuerier, lock string) (pages []Page, err error) {
 	var data []byte
 	err = q.QueryRow(ctx, `SELECT data FROM pages WHERE person_id=$1`+lock, l.person).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return tidyPages(nil), false, nil
+		return tidyPages(nil), nil
 	}
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := json.Unmarshal(data, &pages); err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	return tidyPages(pages), true, nil
+	return tidyPages(pages), nil
 }
 
 func (l *Library) writePages(ctx context.Context, tx pgx.Tx, pages []Page) error {
@@ -107,7 +105,7 @@ func (l *Library) changePages(ctx context.Context, fn func(pgx.Tx, []Page) ([]Pa
 		if _, err := tx.Exec(ctx, `INSERT INTO pages (person_id, data) VALUES ($1,'[]') ON CONFLICT DO NOTHING`, l.person); err != nil {
 			return err
 		}
-		pages, _, err := l.readPages(ctx, tx, ` FOR UPDATE`)
+		pages, err := l.readPages(ctx, tx, ` FOR UPDATE`)
 		if err != nil {
 			return err
 		}
@@ -225,7 +223,13 @@ func (l *Library) AddTags(ctx context.Context, id string, tags []string) (*Item,
 
 // restorePages brings back the pages of a backup. The ones that are here stay, and so does their order.
 func (l *Library) restorePages(ctx context.Context, tx pgx.Tx, backup []Page) error {
-	pages, saved, err := l.readPages(ctx, tx, ` FOR UPDATE`)
+	// A row of our own keeps another device from making its first page meanwhile.
+	tag, err := tx.Exec(ctx, `INSERT INTO pages (person_id, data) VALUES ($1,'[]') ON CONFLICT DO NOTHING`, l.person)
+	if err != nil {
+		return err
+	}
+	saved := tag.RowsAffected() == 0
+	pages, err := l.readPages(ctx, tx, ` FOR UPDATE`)
 	if err != nil {
 		return err
 	}
