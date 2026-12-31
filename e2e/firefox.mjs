@@ -184,7 +184,10 @@ try {
     await until('episode 6', async () => (await frieren()).current_episode === 6 && (await frieren()).position_seconds > 330, 30_000)
     await driver.sleep(2500)
     await driver.switchTo().window(show)
-    const left = await player('v.playbackRate = 1; return Math.floor(v.currentTime)')
+    // The browser tells the time four times a second, which is two seconds of video at this speed. People close tabs at normal speed.
+    await player('v.playbackRate = 1')
+    await driver.sleep(1000)
+    const left = await player('return Math.floor(v.currentTime)')
     const read = Date.now()
     await driver.close()
     const latest = left + 1 + Math.ceil((Date.now() - read) / 1000) // it plays on until the tab is gone
