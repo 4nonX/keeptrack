@@ -1085,8 +1085,22 @@ input[readonly],
 .history li > :first-child {
   flex: 1;
 }
-.links li > :first-child {
+.links li > :not(.icon-button),
+.history li > :not(.icon-button) {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.links .icon-button,
+.history .icon-button {
+  flex: none;
+  margin-inline-start: auto;
+}
+/* On a phone the rest of a row goes below its name. */
+.history li {
+  flex-wrap: wrap;
+}
+.history li > :first-child {
+  flex: 1 1 12rem;
 }
 /* On a phone the two buttons go below the name. */
 .browsers li {

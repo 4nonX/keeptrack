@@ -4,6 +4,13 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.
+
+### Added
+
+- KeepTrack and its extension speak the language of the browser: Arabic, Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish and Turkish. Dates and numbers follow it, and Arabic runs from right to left. There is nothing to set.
+- In any other language, KeepTrack stays in English and the translation that is built into browsers works on it. Before, it could break the page.
+
 ## [2.2.0] - 2026-12-31
 
 Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.

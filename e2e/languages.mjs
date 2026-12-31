@@ -126,13 +126,23 @@ try {
         await web.setViewportSize({ width, height: 780 })
         const wide = await web.evaluate(() => {
           const over = document.documentElement.scrollWidth - document.documentElement.clientWidth
-          const outside = [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1)
-          return over > 0 && [over, ...outside.slice(0, 3).map((e) => e.textContent.slice(0, 60))]
+          const outside = [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth || e.getBoundingClientRect().left < 0)
+          return over > 0 && [over, ...outside.slice(-3).map((e) => `${e.tagName} ${e.className}: ${e.textContent.slice(0, 60)}`)]
         })
         if (wide) problems.push(`${list}: ${path} scrolls sideways on ${device}, ${JSON.stringify(wide)}`)
+        const squeezed = await web.evaluate(() =>
+          [...document.querySelectorAll('main *')]
+            .filter((e) => {
+              const box = e.getBoundingClientRect()
+              const own = [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim().length > 3)
+              return own && !e.closest('select, .sr-only') && box.width > 1 && box.width < 40 && box.height > 90
+            })
+            .map((e) => `${e.tagName} ${e.className}: ${e.textContent.slice(0, 60)}`),
+        )
+        if (squeezed.length) problems.push(`${list}: ${path} squeezes text on ${device}, ${JSON.stringify(squeezed)}`)
       }
       const name = path === '/' ? 'watch' : path.split('/')[1]
-      if (['watch', 'item', 'customize'].includes(name)) await web.screenshot({ path: join(shots, `${name}-${list}.png`) })
+      if (['watch', 'item', 'customize'].includes(name)) await web.screenshot({ path: join(shots, `${name}-${list}.png`), fullPage: true })
     }
     await context.close()
   }
