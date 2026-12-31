@@ -858,15 +858,71 @@ try {
       assert.equal(await again.evaluate(() => chrome.storage.local.get('token').then((s) => s.token)), code.token)
       await again.screenshot({ path: join(shots, 'extension-restarted.png') })
 
-      // Only a code that the server really no longer knows brings the form back, with the reason.
+      // Only a code that the server really no longer knows asks for a new connection, with the reason.
       const tokens = await call('GET', '/tokens')
       await call('DELETE', `/tokens/${tokens.find((t) => t.name === 'restarted').id}`)
       await again.reload()
       await again.getByText('KeepTrack no longer accepts this browser').waitFor()
-      await again.getByLabel('Connection code').waitFor()
+      await again.screenshot({ path: join(shots, 'extension-refused.png') })
+      assert.equal(await again.getByLabel('Connection code').isVisible(), false)
+
+      // One click there and one on the server's page bring it back, with signing in on the way.
+      const connect = async () => {
+        const [page] = await Promise.all([browser.waitForEvent('page'), again.getByRole('button', { name: `Connect to ${new URL(server).host}` }).click()])
+        return page
+      }
+      const kept = () => again.evaluate(() => chrome.storage.local.get('token').then((s) => s.token))
+      const page = await connect()
+      page.on('pageerror', (e) => problems.push(e.message))
+      await page.getByLabel('User name').fill('sam')
+      await page.getByLabel('Password', { exact: true }).fill('correct horse')
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await page.getByRole('heading', { name: 'Connect this browser' }).waitFor()
+      await page.getByLabel('Name for this browser').fill('one click')
+      await page.screenshot({ path: join(shots, 'connect-browser.png') })
+      await page.getByRole('button', { name: 'Allow', exact: true }).click()
+      await page.getByRole('heading', { name: 'This browser is connected' }).waitFor()
+      await page.screenshot({ path: join(shots, 'connect-browser-done.png') })
+      await again.getByText(`Connected to ${server}`).waitFor()
+      const token = await kept()
+      assert.notEqual(token, code.token)
+
+      // The page has no more say afterwards, not even with a code that works.
+      const other = await call('POST', '/tokens', { name: 'somebody else' })
+      const answer = await page.evaluate(
+        (text) =>
+          new Promise((resolve) => {
+            addEventListener('message', ({ data }) => data.keeptrack === 'answer' && resolve(data))
+            postMessage({ keeptrack: 'code', code: text }, location.origin)
+          }),
+        `${server}/#keeptrack=${other.token}`,
+      )
+      assert.equal(answer.ok, false)
+      assert.equal(await kept(), token)
+
+      // An extension that lost everything gets the code of its old entry again.
+      await again.evaluate(() => chrome.storage.local.clear())
+      await again.evaluate((from) => chrome.storage.local.set({ server: from }), server)
+      await again.reload()
+      const back = await connect()
+      await back.getByRole('button', { name: 'This is one click' }).click()
+      await back.getByRole('heading', { name: 'This browser is connected' }).waitFor()
+      await again.getByText(`Connected to ${server}`).waitFor()
+      assert.equal(await kept(), token)
+      assert.equal((await call('GET', '/tokens')).filter((t) => t.name === 'one click').length, 1)
     } finally {
       await browser.close()
     }
+  })
+
+  await step('the page for connecting does nothing unless the extension opened it', async () => {
+    const page = await context.newPage()
+    await page.goto(`${server}/connect/browser`)
+    await page.getByText('The extension did not open this page').waitFor()
+    assert.equal(await page.getByRole('button', { name: 'Allow', exact: true }).count(), 0)
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wider than the screen')
+    await page.close()
   })
 
   await step('a new version from another folder stays connected', async () => {

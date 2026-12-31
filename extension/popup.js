@@ -1,4 +1,4 @@
-import { api, connection, ext, followed, kindOptions, missingPlayers, nameOf, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
+import { api, connectAt, connection, ext, followed, homeServer, kindOptions, missingPlayers, nameOf, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -148,12 +148,22 @@ async function codeOnPage() {
 /** Shows the button that connects this browser, with the code from the open page if there is one. */
 async function offerConnection() {
   const to = tab?.url && siteKey(tab.url) ? await codeOnPage() : null
+  const server = to?.server ?? (await homeServer())
   $('connect').hidden = false
-  $('connect').textContent = to ? `Connect to ${new URL(to.server).host}` : 'Connect to KeepTrack'
+  $('connect').textContent = server ? `Connect to ${new URL(server).host}` : 'Connect to KeepTrack'
   $('connect').onclick = async () => {
-    if (!to) {
+    if (!server) {
       void ext.runtime.openOptionsPage()
       window.close()
+      return
+    }
+    if (!to) {
+      try {
+        await connectAt(server)
+        window.close()
+      } catch (error) {
+        say(error.message, true)
+      }
       return
     }
     // The browser may close this window while it asks, so the background script finishes the job.

@@ -168,7 +168,6 @@ function Extension() {
         <li>
           Open <code>chrome://extensions</code>, go to the options of the extension “Titanium”, and choose the .zip under “Install from file”. Then confirm.
         </li>
-        <li>Create a connection code below. Leave this page open, open KeepTrack from the browser’s extensions menu and choose “Connect”.</li>
       </ol>
       <h3>Firefox on Android, and the regular Firefox</h3>
       <p className="muted">
@@ -193,13 +192,15 @@ function Extension() {
       <h3>Update the extension</h3>
       <p>Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.</p>
       <p className="muted">
-        One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Copy the code of that browser below, paste it into the new version, allow your sites there again, and then remove the old one.
+        One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Connect the new version, choose that browser from the list, allow your sites there again, and then remove the old one.
       </p>
       <p className="muted">
         If KeepTrack is gone or asks for a code again whenever the browser starts, remove every KeepTrack on <code>chrome://extensions</code>, unpack the download to a new place, load that folder and connect once more. Don’t unpack a new version over an older folder.
       </p>
+      <h3>Connect it</h3>
+      <p>Choose “Connect” on the page that opens when the extension is installed, or in its window in the toolbar or menu. This KeepTrack then opens, and you choose “Allow”. A browser that lost its connection gets it back the same way: choose it from the list there.</p>
       <h3>Connection code</h3>
-      <p>Each browser gets its own code. In the browser that you want to connect, create the code, leave this page open, open KeepTrack from the toolbar or menu and choose “Connect”. Or paste the code into the page that opens when the extension is installed. If a browser lost its connection, copy its code from the list and paste it there again.</p>
+      <p>The way by hand, for example if a browser reaches KeepTrack under another address than the one you downloaded the extension from. Create a code and paste it into the extension’s options.</p>
       <form
         className="joined"
         onSubmit={(e) => {

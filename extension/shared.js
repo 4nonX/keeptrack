@@ -60,6 +60,34 @@ export async function connectTo(to) {
   await refreshRules()
 }
 
+/** The server that this browser belongs to: the one it was connected to, or else the one this extension was downloaded from. */
+export async function homeServer() {
+  const { server } = await ext.storage.local.get('server')
+  if (server) return server
+  try {
+    const { server: from } = await (await fetch(ext.runtime.getURL('home.json'))).json()
+    const url = new URL(from)
+    return /^https?:$/.test(url.protocol) ? url.origin : ''
+  } catch {
+    return '' // packed without an address
+  }
+}
+
+/** Access to a server, whether it answers with https or without. */
+export const hostPattern = (server) => `*://${new URL(server).hostname}/*`
+
+/** Has the person allow this browser on the server's own page. Needs a click, for the browser's question. */
+export async function connectAt(server) {
+  // The browser may close the popup while it asks, so the background script finishes the job.
+  void ext.storage.session.set({ wantHome: server })
+  if (!(await ext.permissions.request({ origins: [hostPattern(server)] }))) {
+    await ext.storage.session.remove('wantHome')
+    throw new ServerError(0, 'The extension needs permission to talk to your server.')
+  }
+  const answer = await ext.runtime.sendMessage({ type: 'connect-at-home' })
+  if (!answer?.ok) throw new ServerError(0, answer?.error ?? 'That did not work. Try again.')
+}
+
 /** The permission pattern for an address. Patterns have no port. */
 export function originPattern(address) {
   const url = new URL(address)

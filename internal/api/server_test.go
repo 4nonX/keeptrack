@@ -112,7 +112,7 @@ func setupWithDB(t *testing.T) (*client, *pgxpool.Pool) {
 	b := NewBroker()
 	lib := library.New(db, m, fetch.New(true), art, trackers.New(f.Trackers(), m), b.Publish)
 	web := fstest.MapFS{"index.html": {Data: []byte("<title>app</title>")}, "assets/a.js": {Data: []byte("1")}}
-	server := New(db, lib, m, art, b, web, Downloads{Unpack: []byte("zip"), Install: []byte("xpi")}, "test")
+	server := New(db, lib, m, art, b, web, Downloads{Unpack: packed("zip"), Install: packed("xpi")}, "test")
 	srv := httptest.NewServer(server.Handler())
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
@@ -223,6 +223,35 @@ func TestPages(t *testing.T) {
 	for path, code := range map[string]int{"/": 200, "/item/some-id": 200, "/assets/a.js": 200, "/assets/gone.js": 404, "/covers/x.png": 404, "/healthz": 200, "/keeptrack-extension.zip": 200, "/keeptrack-extension.xpi": 200, "/api/v1/nope": 404, "/api": 404} {
 		if got, _ := c.do("GET", path, nil); got != code {
 			t.Errorf("%s: got %d, want %d", path, got, code)
+		}
+	}
+}
+
+// packed stands in for the extension, and holds the address it was packed for.
+func packed(kind string) func(string) ([]byte, error) {
+	return func(server string) ([]byte, error) { return []byte(kind + " for " + server), nil }
+}
+
+func TestExtensionKnowsItsServer(t *testing.T) {
+	c := setup(t)
+	for _, tc := range []struct{ path, proto, want string }{
+		{"/keeptrack-extension.zip", "", "zip for http://films.example"},
+		{"/keeptrack-extension.xpi", "https", "xpi for https://films.example"},
+	} {
+		req, err := http.NewRequest(http.MethodGet, c.base+tc.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "films.example"
+		req.Header.Set("X-Forwarded-Proto", tc.proto)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil || string(got) != tc.want || res.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: %q %v %v", tc.path, got, res.Header, err)
 		}
 	}
 }

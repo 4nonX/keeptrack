@@ -80,14 +80,6 @@ func serve(ctx context.Context) error {
 		return err
 	}
 	defer db.Close()
-	unpacked, err := extension.Unpacked()
-	if err != nil {
-		return err
-	}
-	packed, err := extension.Zip("")
-	if err != nil {
-		return err
-	}
 
 	cfg := meta.DefaultConfig()
 	cfg.TMDBKey = strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
@@ -106,7 +98,7 @@ func serve(ctx context.Context) error {
 	}
 	broker := api.NewBroker()
 	lib := library.New(db, provider, fetch.New(allowPrivate), art, trackers.New(services, provider), broker.Publish)
-	handler := api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: unpacked, Install: packed}, version)
+	handler := api.New(db, lib, provider, art, broker, webui.Files(), api.Downloads{Unpack: extension.Unpacked, Install: func(server string) ([]byte, error) { return extension.Zip("", server) }}, version)
 	handler.TrustProxies(proxies)
 	code, err := handler.SetupCode(ctx)
 	if err != nil {
