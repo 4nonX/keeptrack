@@ -12,6 +12,22 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 - Every section of the Watch page is divided into the groups of the library, not only “Continue watching” and “Saved for later”.
 
+## [2.2.0] - 2026-12-31
+
+Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.
+
+### Added
+
+- The extension connects with one click. “Connect” opens your KeepTrack, and “Allow” there finishes it, with no code to copy. A browser that lost its connection gets it back the same way and keeps its place in the list. Connection codes still work.
+
+### Changed
+
+- The extension that you download from Settings holds the address of your server, so that “Connect” knows where to go.
+
+### Fixed
+
+- A login to MyAnimeList or AniList that was started more than an hour ago is no longer offered again, only to be refused after you approve it. The form comes back with the reason, and Continue starts a new one.
+
 ## [2.1.0] - 2026-12-30
 
 The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser. Chromium based browsers load it from its own new folder, so don't unpack it over an old one: [how to update the extension](docs/browsers.md#update-the-extension).

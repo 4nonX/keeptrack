@@ -66,7 +66,7 @@ Look for `code=` near the end. Every start makes a new code, so use the newest o
 
 To reach KeepTrack from outside your home, put it behind a reverse proxy with HTTPS or a VPN. The proxy has to pass on `X-Forwarded-Proto` and must not buffer `/api/v1/events`. Name its address in `KEEPTRACK_TRUSTED_PROXIES`, or ten wrong passwords from anybody lock you out for five minutes, because all visitors look like the proxy.
 
-**Then connect your browser.** Settings has the extension, the steps and the connection code. It works in Chromium and Firefox based browsers and in Ladybird, and a bookmark covers the rest. [Browsers and phones](docs/browsers.md) says what each one needs.
+**Then connect your browser.** Settings has the extension and the steps, and one click connects it. It works in Chromium and Firefox based browsers and in Ladybird, and a bookmark covers the rest. [Browsers and phones](docs/browsers.md) says what each one needs.
 
 ## How progress is picked up
 

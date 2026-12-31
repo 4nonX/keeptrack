@@ -221,8 +221,19 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, personID s
 }
 
 func (s *Server) cookie(r *http.Request, value string, maxAge int) *http.Cookie {
-	https := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
-	return &http.Cookie{Name: sessionCookie, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: https, SameSite: http.SameSiteLaxMode}
+	return &http.Cookie{Name: sessionCookie, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: overHTTPS(r), SameSite: http.SameSiteLaxMode}
+}
+
+func overHTTPS(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// address is where the browser reached this server.
+func address(r *http.Request) string {
+	if overHTTPS(r) {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
 }
 
 func bearer(r *http.Request) string {

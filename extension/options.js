@@ -1,11 +1,19 @@
-import { connection, connectTo, everywhere, ext, originPattern, parseCode, request } from './shared.js'
+import { connectAt, connection, connectTo, everywhere, ext, homeServer, originPattern, parseCode, request } from './shared.js'
 
 const $ = (id) => document.getElementById(id)
 
-/** The form shows only when there is something to connect. Browsers open this page again when they start, which must not look like a lost connection. */
-function showForm(open, connected) {
-  $('connect').hidden = !open
-  $('again').hidden = open || !connected
+let home = '' // the server that "Connect" leads to
+
+/** Offers a connection only when there is something to connect. Browsers open this page again when they start, which must not look like a lost connection. */
+async function offer(needed) {
+  home = needed ? await homeServer() : ''
+  $('home').hidden = !home
+  $('home-problem').hidden = true
+  if (home) $('home-connect').textContent = `Connect to ${new URL(home).host}`
+  // Without an address the code is the only way.
+  $('connect').hidden = !needed || home !== ''
+  $('again').hidden = !$('connect').hidden
+  $('other-code').textContent = needed ? 'Use a connection code instead' : 'Use another code'
 }
 
 /** Asks the server whether it still knows this browser. */
@@ -24,7 +32,7 @@ async function check(to) {
   if (refused) {
     $('heading').textContent = 'Connect this browser to KeepTrack'
     $('state').textContent = ''
-    showForm(true, true)
+    await offer(true)
   }
 }
 
@@ -33,7 +41,7 @@ async function show() {
   $('heading').textContent = to ? 'This browser is connected' : 'Connect this browser to KeepTrack'
   $('state').textContent = to ? `Connected to ${to.server}` : ''
   $('trouble').hidden = true
-  showForm(!to, Boolean(to))
+  await offer(!to)
   if (to) void check(to)
   $('settings').hidden = !to
   const { sites = {}, followAll = true } = await ext.storage.local.get(['sites', 'followAll'])
@@ -86,8 +94,20 @@ $('connect').addEventListener('submit', async (event) => {
 })
 
 $('other-code').addEventListener('click', () => {
-  showForm(true, true)
+  $('home').hidden = true
+  $('again').hidden = true
+  $('connect').hidden = false
   $('code').focus()
+})
+
+$('home-connect').addEventListener('click', async () => {
+  $('home-problem').hidden = true
+  try {
+    await connectAt(home)
+  } catch (error) {
+    $('home-problem').textContent = error.message
+    $('home-problem').hidden = false
+  }
 })
 
 $('follow-all').addEventListener('change', async () => {

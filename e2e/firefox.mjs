@@ -11,6 +11,8 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { execFileSync, spawn } from 'node:child_process'
+import { get } from 'node:http'
+import { buffer } from 'node:stream/consumers'
 import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 
 import { Builder, By, until as when } from 'selenium-webdriver'
@@ -90,7 +92,11 @@ try {
   await step(ladybird ? 'the extension loads' : 'the packed extension installs for good, not only until the next start', async () => {
     if (!ladybird) {
       const file = join(work, 'keeptrack.xpi')
-      writeFileSync(file, Buffer.from(await (await fetch(server.replace('keeptrack.test', '127.0.0.1') + '/keeptrack-extension.xpi')).arrayBuffer()))
+      // The download holds the address that it was asked for at, which is where “Connect” leads.
+      const { hostname, port, host } = new URL(server)
+      assert.equal(hostname, 'keeptrack.test')
+      const download = await new Promise((resolve, reject) => get({ host: '127.0.0.1', port, path: '/keeptrack-extension.xpi', headers: { host } }, resolve).on('error', reject))
+      writeFileSync(file, await buffer(download))
       assert.equal(await driver.installAddon(file, false), 'keeptrack@self-hosted.invalid')
     }
     own = await until('the welcome page', async () => {
@@ -104,7 +110,7 @@ try {
     })
   })
 
-  await step('it connects with a code', async () => {
+  await step(ladybird ? 'it connects with a code' : 'it connects with one click', async () => {
     web = await open(server)
     await (await see(By.name('code'))).sendKeys(await setupCode())
     await driver.findElement(By.name('username')).sendKeys('sam')
@@ -112,6 +118,22 @@ try {
     await driver.findElement(By.name('repeat')).sendKeys('correct horse')
     await driver.findElement(button('Create account')).click()
     await see(By.css('.welcome'))
+    if (!ladybird) {
+      await openOwn('options.html')
+      const before = await driver.getAllWindowHandles()
+      await (await see(By.id('home-connect'))).click()
+      const opened = await until('the page of the server', async () => (await driver.getAllWindowHandles()).find((h) => !before.includes(h)))
+      await driver.switchTo().window(opened)
+      assert.equal(await driver.getCurrentUrl(), `${server}/connect/browser`)
+      const name = await see(By.css('input[aria-label="Name for this browser"]'))
+      assert.match(await name.getAttribute('value'), /^Firefox/)
+      await driver.findElement(button('Allow')).click()
+      await see(text('This browser is connected'))
+      await driver.close()
+      await openOwn('options.html')
+      await see(text(`Connected to ${server}`))
+      return
+    }
     await driver.get(`${server}/settings`)
     await (await see(button('Create code'))).click()
     code = await (await see(By.css('input[aria-label="Connection code"]'))).getAttribute('value')
@@ -162,7 +184,10 @@ try {
     await until('episode 6', async () => (await frieren()).current_episode === 6 && (await frieren()).position_seconds > 330, 30_000)
     await driver.sleep(2500)
     await driver.switchTo().window(show)
-    const left = await player('v.playbackRate = 1; return Math.floor(v.currentTime)')
+    // The browser tells the time four times a second, which is two seconds of video at this speed. People close tabs at normal speed.
+    await player('v.playbackRate = 1')
+    await driver.sleep(1000)
+    const left = await player('return Math.floor(v.currentTime)')
     const read = Date.now()
     await driver.close()
     const latest = left + 1 + Math.ceil((Date.now() - read) / 1000) // it plays on until the tab is gone

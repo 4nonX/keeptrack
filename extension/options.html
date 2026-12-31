@@ -11,9 +11,14 @@
     <h1 id="heading">KeepTrack</h1>
     <p id="state" class="good" role="status"></p>
     <p id="trouble" class="problem" role="alert" hidden></p>
-    <p id="again" hidden><button type="button" id="other-code" class="link">Use another code</button></p>
+    <div id="home" hidden>
+      <p>Your KeepTrack opens in a new tab, where you allow this browser.</p>
+      <button type="button" id="home-connect" class="main"></button>
+      <p id="home-problem" class="problem" role="alert" hidden></p>
+    </div>
+    <p id="again" hidden><button type="button" id="other-code" class="link"></button></p>
     <form id="connect" hidden>
-      <p>In KeepTrack, open Settings, create a connection code under “Browser extension”, or copy the one this browser had before, and paste it here. Or leave that page open, open KeepTrack from this browser’s toolbar or menu, and choose “Connect”.</p>
+      <p>In KeepTrack, open Settings, create a connection code under “Browser extension”, or copy the one this browser had before, and paste it here.</p>
       <label>Connection code <input id="code" required autocomplete="off" spellcheck="false" placeholder="http://192.168.1.10:8080/#keeptrack=…" /></label>
       <p id="problem" class="problem" role="alert" hidden></p>
       <div><button type="submit" class="main">Connect</button></div>

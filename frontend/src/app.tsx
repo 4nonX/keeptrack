@@ -7,6 +7,7 @@ import { LookProvider } from './components/look-provider'
 import { useLiveUpdates, usePages, useStatus } from './hooks'
 import { entryOf, usualPages } from './menu'
 import { AddPage } from './pages/add-page'
+import { ConnectBrowserPage } from './pages/connect-browser-page'
 import { ConnectionsPage, ConnectReturnPage } from './pages/connections-page'
 import { CustomizePage } from './pages/customize-page'
 import { HomePage } from './pages/home-page'
@@ -74,6 +75,7 @@ function SignedIn({ status }: { status: ServerStatus }) {
           <Route path="/import" element={<ImportPage />} />
           <Route path="/connections" element={<ConnectionsPage />} />
           <Route path="/connect/myanimelist" element={<ConnectReturnPage />} />
+          <Route path="/connect/browser" element={<ConnectBrowserPage status={status} />} />
           <Route path="/customize" element={<CustomizePage />} />
           <Route path="/settings" element={<SettingsPage status={status} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

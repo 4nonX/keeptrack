@@ -101,7 +101,11 @@ func (l *Library) Connections(ctx context.Context) ([]Connection, error) {
 	out := []Connection{}
 	for _, c := range all {
 		v := Connection{Service: c.Service, State: c.State, Account: c.Account, Push: c.Push, ClientID: c.App.ClientID, LastSyncAt: c.LastSyncAt, LastError: c.LastError, Received: c.Received, Sent: c.Sent}
-		if c.State == connPending {
+		switch {
+		case c.State == connPending && !c.Pending.Waiting() && c.Pending.Late():
+			// The way to the service would only lead to a refusal at the end, so the form comes back.
+			v.State, v.LastError = connExpired, sayWhy(trackers.ErrLate)
+		case c.State == connPending:
 			v.OpenURL, v.UserCode = c.Pending.OpenURL, c.Pending.UserCode
 		}
 		l.syncMu.Lock()

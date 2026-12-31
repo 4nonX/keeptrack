@@ -77,7 +77,12 @@ const profiles = [
 
 export function ConnectionsPage() {
   useTitle('Connected services')
-  const connections = useQuery({ queryKey: ['connections'], queryFn: () => api<Connection[]>('GET', '/connections') })
+  const connections = useQuery({
+    queryKey: ['connections'],
+    queryFn: () => api<Connection[]>('GET', '/connections'),
+    // A login runs out by itself, which the server does not announce.
+    refetchInterval: (query) => (query.state.data?.some((c) => c.state === 'pending') ? 60_000 : false),
+  })
   if (connections.isPending) return null
   if (connections.isError) return <p className="problem">{messageOf(connections.error)}</p>
   const of = (id: string) => connections.data.find((c) => c.service === id)

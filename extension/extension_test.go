@@ -9,7 +9,7 @@ import (
 )
 
 func TestUnpackedHasAFolderPerVersion(t *testing.T) {
-	data, err := Unpacked()
+	data, err := Unpacked("https://films.example")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,5 +33,13 @@ func TestUnpackedHasAFolderPerVersion(t *testing.T) {
 		if !strings.HasPrefix(f.Name, folder) {
 			t.Errorf("%s is not in %s", f.Name, folder)
 		}
+	}
+	home, err := zr.Open(folder + "home.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var from struct{ Server string }
+	if err := json.NewDecoder(home).Decode(&from); err != nil || from.Server != "https://films.example" {
+		t.Errorf("%+v %v", from, err)
 	}
 }

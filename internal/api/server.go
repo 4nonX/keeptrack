@@ -88,10 +88,10 @@ type Server struct {
 	proxies   []netip.Prefix // reverse proxies that say who sent a request
 }
 
-// Downloads holds the browser extension in the two shapes that browsers want.
+// Downloads packs the browser extension in the two shapes that browsers want, for the server at an address.
 type Downloads struct {
-	Unpack  []byte // a zip with one folder, for "Load unpacked"
-	Install []byte // an xpi, for browsers that install the file itself
+	Unpack  func(server string) ([]byte, error) // a zip with one folder, for "Load unpacked"
+	Install func(server string) ([]byte, error) // an xpi, for browsers that install the file itself
 }
 
 // New returns a Server. web holds the built web app.
@@ -159,11 +159,16 @@ func (s *Server) Handler() http.Handler {
 	s.routes(route)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeError(w, http.StatusNotFound, "Unknown address.") })
 	mux.HandleFunc("GET /covers/{name}", s.cover)
-	download := func(name, contentType string, data []byte) {
-		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, _ *http.Request) {
+	download := func(name, contentType string, pack func(string) ([]byte, error)) {
+		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
+			data, err := pack(address(r))
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
 			w.Header().Set("Content-Type", contentType)
 			w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Cache-Control", "no-store") // it holds the address it was asked for at
 			w.Write(data)
 		})
 	}
@@ -799,8 +804,9 @@ func (s *Server) routes(route func(string, access, handler)) {
 			in.Name = "Browser"
 		}
 		t, hash := newToken()
-		_, err = s.db.Exec(r.Context(), `INSERT INTO api_tokens (person_id, name, token_hash, token) VALUES ($1,$2,$3,$4)`, personOf(r).ID, in.Name, hash, t)
-		return m{"token": t}, err
+		var id string
+		err = s.db.QueryRow(r.Context(), `INSERT INTO api_tokens (person_id, name, token_hash, token) VALUES ($1,$2,$3,$4) RETURNING id::text`, personOf(r).ID, in.Name, hash, t).Scan(&id)
+		return m{"id": id, "token": t}, err
 	})
 	route("GET /tokens/{id}", session, func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		id, err := itemID(r)
