@@ -7,10 +7,12 @@ import { Cover } from '../components/cover'
 import { FilterBar } from '../components/filter-bar'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
+import { Words } from '../components/words'
 import { filtered, useFilters, type Filters } from '../filters'
 import { airs, caughtUp, clock, episodeLabel, isEpisodic, nameOf, openTarget, stoppedIn } from '../format'
-import { grouped } from '../groups'
+import { grouped, groupName } from '../groups'
 import { useAction, useItems, useTitle } from '../hooks'
+import { t } from '../language'
 import { sectionNames, useLook } from '../look'
 import { sorts } from '../sorts'
 import type { Group, Item } from '../types'
@@ -32,16 +34,16 @@ export function HomePage() {
   const filtering = [here.kind, here.tag, here.site, here.query.trim()].some(Boolean)
   return (
     <div className="home">
-      <h1 className="visually-hidden">Watch</h1>
+      <h1 className="visually-hidden">{t('Watch')}</h1>
       {(all.length > 0 || filtering) && <FilterBar items={all} filters={here} set={set} usualSort="" noStatus />}
       {filtering && found.length === 0 ? (
-        <p className="muted">Nothing on this page matches these filters.</p>
+        <p className="muted">{t('Nothing on this page matches these filters.')}</p>
       ) : (
         look.home.map((section) => <Section key={section} name={section} items={found} filters={here} filtering={filtering} />)
       )}
       {look.home.length === 0 && (
         <p className="muted">
-          This page has no sections. Turn some on under <Link to="/customize">Customize</Link>.
+          <Words text="This page has no sections. Turn some on under <0>Customize</0>." tags={[<Link to="/customize" />]} />
         </p>
       )}
     </div>
@@ -90,7 +92,7 @@ function Section({ name, items, filters, filtering }: { name: string; items: Ite
       <section>
         <header className="section-head">
           <h2>{sectionNames[name]}</h2>
-          {!complete && found.length > shelfLength && <Link to={inLibrary(filters.kind)}>All {found.length}</Link>}
+          {!complete && found.length > shelfLength && <Link to={inLibrary(filters.kind)}>{t('All {n}', { n: found.length })}</Link>}
         </header>
         {show(complete ? found : found.slice(0, shelfLength))}
       </section>
@@ -113,11 +115,11 @@ function GroupPart({ group, count, all = '', children }: { group: Group; count: 
     <div className="kind-group">
       <header className="section-head">
         <h3>
-          {group.name} <span className="nums">{count}</span>
+          {groupName(group)} <span className="nums">{count}</span>
         </h3>
         {all && (
-          <Link to={all} aria-label={`All ${count} ${group.name}`}>
-            All {count}
+          <Link to={all} aria-label={t('All {n} {name}', { n: count, name: groupName(group) })}>
+            {t('All {n}', { n: count })}
           </Link>
         )}
       </header>
@@ -140,10 +142,10 @@ function Continue({ items, divided, filtering }: { items: Item[]; divided: boole
   )
   return (
     <section>
-      <h2>{!books ? sectionNames.continue : others ? 'Continue watching and reading' : 'Continue reading'}</h2>
+      <h2>{!books ? sectionNames.continue : others ? t('Continue watching and reading') : t('Continue reading')}</h2>
       {items.length === 0 ? (
         <p className="muted">
-          Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.
+          <Words text="Nothing is in progress. Pick something from <0>what you planned</0>, or <1>add a title</1>." tags={[<Link to="/library?status=planned" />, <Link to="/add" />]} />
         </p>
       ) : divided ? (
         grouped(items, groups).map(({ group, items: its }) => (
@@ -168,7 +170,7 @@ function Waiting({ items }: { items: Item[] }) {
             <span>
               <strong>{item.title}</strong>
               <span className="muted">
-                {item.next_airs_at ? `Episode ${item.next_air_episode || item.next_episode} airs ${airs(item.next_airs_at)}` : 'No date announced yet'}
+                {item.next_airs_at ? t('Episode {episode} airs {when}', { episode: item.next_air_episode || item.next_episode, when: airs(item.next_airs_at) }) : t('No date announced yet')}
               </span>
             </span>
           </Link>
@@ -179,7 +181,7 @@ function Waiting({ items }: { items: Item[] }) {
 }
 
 function ResumeCard({ item }: { item: Item }) {
-  const advance = useAction({ run: () => api<Item>('POST', `/items/${item.id}/advance`, { delta: 1 }), done: `Saved ${nameOf(item)}` })
+  const advance = useAction({ run: () => api<Item>('POST', `/items/${item.id}/advance`, { delta: 1 }), done: t('Saved {name}', { name: nameOf(item) }) })
   const target = openTarget(item)
   const current = stoppedIn(item)
   const episode = current ?? { season: item.next_season, episode: item.next_episode }
@@ -202,7 +204,7 @@ function ResumeCard({ item }: { item: Item }) {
         {item.kind === 'book' && <p className="muted">{[item.original_title, progressText(item)].filter(Boolean).join(', ')}</p>}
         {(current !== null || !isEpisodic(item)) && item.duration_seconds > 0 && item.position_seconds > 0 && (
           <p className="muted nums">
-            {clock(item.position_seconds)} of {clock(item.duration_seconds)}
+            {t('{time} of {length}', { time: clock(item.position_seconds), length: clock(item.duration_seconds) })}
           </p>
         )}
         <Ticks item={item} />
@@ -213,11 +215,11 @@ function ResumeCard({ item }: { item: Item }) {
             </a>
           ) : (
             <Link className="button" to={`/item/${item.id}`}>
-              Add a link
+              {t('Add a link')}
             </Link>
           )}
           <button type="button" className="button" disabled={advance.isPending} onClick={() => advance.mutate()}>
-            <Check aria-hidden /> {isEpisodic(item) ? `Watched ${item.next_episode || ''}`.trim() : item.kind === 'book' ? 'Read' : 'Watched'}
+            <Check aria-hidden /> {isEpisodic(item) && item.next_episode ? t('Watched {episode}', { episode: item.next_episode }) : item.kind === 'book' ? t('Read') : t('Watched')}
           </button>
         </div>
       </div>
@@ -228,20 +230,23 @@ function ResumeCard({ item }: { item: Item }) {
 function Welcome() {
   return (
     <section className="welcome">
-      <h1>Your library is empty</h1>
-      <p>Start with the tabs you have open right now, then close them.</p>
+      <h1>{t('Your library is empty')}</h1>
+      <p>{t('Start with the tabs you have open right now, then close them.')}</p>
       <ol>
         <li>
-          <Link to="/settings#extension">Connect your browser</Link> with the extension. It saves all open tabs at once and saves your place in the shows and films in your library, on every site you allow.
+          <Words
+            text="<0>Connect your browser</0> with the extension. It saves all open tabs at once and saves your place in the shows and films in your library, on every site you allow."
+            tags={[<Link to="/settings#extension" />]}
+          />
         </li>
         <li>
-          Or <Link to="/import">paste a list of links</Link>, a bookmarks file, or an export from Goodreads, Letterboxd, IMDb or MyAnimeList.
+          <Words text="Or <0>paste a list of links</0>, a bookmarks file, or an export from Goodreads, Letterboxd, IMDb or MyAnimeList." tags={[<Link to="/import" />]} />
         </li>
         <li>
-          Or <Link to="/connections">connect the services you use</Link>, so that they stay in step.
+          <Words text="Or <0>connect the services you use</0>, so that they stay in step." tags={[<Link to="/connections" />]} />
         </li>
         <li>
-          Or <Link to="/add">add one title</Link> by name or address.
+          <Words text="Or <0>add one title</0> by name or address." tags={[<Link to="/add" />]} />
         </li>
       </ol>
     </section>

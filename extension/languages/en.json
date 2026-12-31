@@ -1,0 +1,110 @@
+{
+  "{n} added": "{n} added",
+  "{n} books": {
+    "one": "{n} book",
+    "other": "{n} books"
+  },
+  "{n} could not be saved, so no tabs were closed.": "{n} could not be saved, so no tabs were closed.",
+  "{n} episodes": {
+    "one": "{n} episode",
+    "other": "{n} episodes"
+  },
+  "{n} films": {
+    "one": "{n} film",
+    "other": "{n} films"
+  },
+  "{n} items restored, {skipped} already here.": {
+    "one": "{n} item restored, {skipped} already here.",
+    "other": "{n} items restored, {skipped} already here."
+  },
+  "{n} of {total} watched": "{n} of {total} watched",
+  "{n} pages": {
+    "one": "{n} page",
+    "other": "{n} pages"
+  },
+  "{n} pages are open.": {
+    "one": "{n} page is open.",
+    "other": "{n} pages are open."
+  },
+  "{n} planned films": {
+    "one": "{n} planned film",
+    "other": "{n} planned films"
+  },
+  "{n} skipped": "{n} skipped",
+  "{n} so far": "{n} so far",
+  "{n} titles received": {
+    "one": "{n} title received",
+    "other": "{n} titles received"
+  },
+  "{n} titles sent": {
+    "one": "{n} title sent",
+    "other": "{n} titles sent"
+  },
+  "{n} updated": "{n} updated",
+  "{n} watched": "{n} watched",
+  "{nth} time": {
+    "one": "{nth}st time",
+    "two": "{nth}nd time",
+    "few": "{nth}rd time",
+    "other": "{nth}th time"
+  },
+  "{watched} of {n} aired episodes watched": {
+    "one": "{watched} of {n} aired episode watched",
+    "other": "{watched} of {n} aired episodes watched"
+  },
+  "{watched} of {n} episodes watched": {
+    "one": "{watched} of {n} episode watched",
+    "other": "{watched} of {n} episodes watched"
+  },
+  "<0>{n} titles</0>, last visited {when}": {
+    "one": "<0>{n} title</0>, last visited {when}",
+    "other": "<0>{n} titles</0>, last visited {when}"
+  },
+  "All {n}": "All {n}",
+  "All {n} {name}": "All {n} {name}",
+  "Import {n} pages": {
+    "one": "Import {n} page",
+    "other": "Import {n} pages"
+  },
+  "KeepTrack has {n} titles ready. It adds the file as soon as this page shows its import form. Sign in or open “Import” here if you have to.": {
+    "one": "KeepTrack has {n} title ready. It adds the file as soon as this page shows its import form. Sign in or open “Import” here if you have to.",
+    "other": "KeepTrack has {n} titles ready. It adds the file as soon as this page shows its import form. Sign in or open “Import” here if you have to."
+  },
+  "KeepTrack put {n} titles into this form. Check the list and confirm the import here.": {
+    "one": "KeepTrack put {n} title into this form. Check the list and confirm the import here.",
+    "other": "KeepTrack put {n} titles into this form. Check the list and confirm the import here."
+  },
+  "read {n} times": {
+    "one": "read {n} time",
+    "other": "read {n} times"
+  },
+  "Send {n} books to {name}": {
+    "one": "Send {n} book to {name}",
+    "other": "Send {n} books to {name}"
+  },
+  "Send {n} films to {name}": {
+    "one": "Send {n} film to {name}",
+    "other": "Send {n} films to {name}"
+  },
+  "Send {n} planned films to {name}": {
+    "one": "Send {n} planned film to {name}",
+    "other": "Send {n} planned films to {name}"
+  },
+  "Show all {n}": "Show all {n}",
+  "watched {n} times": {
+    "one": "watched {n} time",
+    "other": "watched {n} times"
+  },
+  "You are reading this for the {nth} time. What you read before is still in the history.": {
+    "one": "You are reading this for the {nth}st time. What you read before is still in the history.",
+    "two": "You are reading this for the {nth}nd time. What you read before is still in the history.",
+    "few": "You are reading this for the {nth}rd time. What you read before is still in the history.",
+    "other": "You are reading this for the {nth}th time. What you read before is still in the history."
+  },
+  "You are watching this for the {nth} time. What you watched before is still in the history.": {
+    "one": "You are watching this for the {nth}st time. What you watched before is still in the history.",
+    "two": "You are watching this for the {nth}nd time. What you watched before is still in the history.",
+    "few": "You are watching this for the {nth}rd time. What you watched before is still in the history.",
+    "other": "You are watching this for the {nth}th time. What you watched before is still in the history."
+  }
+}

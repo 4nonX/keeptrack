@@ -1,13 +1,14 @@
 import { Bookmark, Globe, Import, LibraryBig, Play, Settings, type LucideIcon } from 'lucide-react'
 
+import { t } from './language'
 import type { Item, Page } from './types'
 
 const builtIn: Record<string, { name: string; to: string; icon: LucideIcon }> = {
-  watch: { name: 'Watch', to: '/', icon: Play },
-  library: { name: 'Library', to: '/library', icon: LibraryBig },
-  sites: { name: 'Sites', to: '/sites', icon: Globe },
-  import: { name: 'Import', to: '/import', icon: Import },
-  settings: { name: 'Settings', to: '/settings', icon: Settings },
+  watch: { name: t('Watch'), to: '/', icon: Play },
+  library: { name: t('Library'), to: '/library', icon: LibraryBig },
+  sites: { name: t('Sites'), to: '/sites', icon: Globe },
+  import: { name: t('Import'), to: '/import', icon: Import },
+  settings: { name: t('Settings'), to: '/settings', icon: Settings },
 }
 
 /** The menu before it is loaded, or when that fails. */

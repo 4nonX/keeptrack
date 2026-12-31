@@ -1,4 +1,7 @@
+import { t, translatePage } from './language.js'
 import { api, clock, connection, ext, everywhere, kindOptions, nameOf, readPosition, siteKey } from './shared.js'
+
+await translatePage()
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -8,17 +11,10 @@ const say = (text, problem = false) => {
 
 let rows = []
 
-const field = (name, value, wide) => {
+const field = (name, value, more = {}) => {
   const input = document.createElement('input')
   input.setAttribute('aria-label', name)
-  input.value = value
-  if (!wide) {
-    input.type = 'number'
-    input.min = '0'
-    if (name === 'Season') input.title = '0 for specials'
-    else input.step = 'any'
-    input.placeholder = name === 'Season' ? 'S' : 'E'
-  }
+  Object.assign(input, more, { value })
   return input
 }
 
@@ -28,19 +24,19 @@ function makeRow(entry, tabIds) {
   const keep = document.createElement('input')
   keep.type = 'checkbox'
   keep.checked = detection.kind !== 'link'
-  keep.setAttribute('aria-label', `Save ${detection.title}`)
-  const title = field('Title', detection.title, true)
+  keep.setAttribute('aria-label', t('Save {name}', { name: detection.title }))
+  const title = field(t('Title'), detection.title)
   const address = document.createElement('span')
   address.className = 'address muted'
-  address.textContent = entry.known ? `In your library as ${nameOf(entry.known)}` : entry.url
+  address.textContent = entry.known ? t('In your library as {name}', { name: nameOf(entry.known) }) : entry.url
   address.title = `${entry.page_title}\n${entry.url}`
   const text = document.createElement('div')
   text.append(title, address)
   const kind = document.createElement('select')
-  kind.setAttribute('aria-label', 'Type')
+  kind.setAttribute('aria-label', t('Type'))
   kindOptions(kind, detection.kind)
-  const season = field('Season', detection.special ? 0 : detection.season || '')
-  const episode = field('Episode', detection.episode || '')
+  const season = field(t('Season'), detection.special ? 0 : detection.season || '', { type: 'number', min: '0', title: t('0 for specials'), placeholder: t('S') })
+  const episode = field(t('Episode'), detection.episode || '', { type: 'number', min: '0', step: 'any', placeholder: t('E') })
   const showNumbers = () => {
     const episodic = kind.value === 'anime' || kind.value === 'tv'
     season.style.visibility = episode.style.visibility = episodic ? '' : 'hidden'
@@ -66,7 +62,7 @@ async function showTimes() {
   await Promise.all(
     rows.map(async (row) => {
       const { position } = await positionOf(row)
-      row.time.textContent = position > 0 ? `Stopped at ${clock(position)}` : ''
+      row.time.textContent = position > 0 ? t('Stopped at {time}', { time: clock(position) }) : ''
     }),
   )
 }
@@ -77,17 +73,17 @@ $('all-sites').addEventListener('click', async () => {
 
 $('start').addEventListener('click', async () => {
   if (!(await ext.permissions.request({ permissions: ['tabs'] }))) {
-    say('The browser only shows tab addresses with your permission. Nothing was read.', true)
+    say(t('The browser only shows tab addresses with your permission. Nothing was read.'), true)
     return
   }
   const to = await connection()
   if (!to) {
-    say('Connect this browser to KeepTrack first.', true)
+    say(t('Connect this browser to KeepTrack first.'), true)
     await ext.runtime.openOptionsPage()
     return
   }
   $('start').disabled = true
-  say('Reading…')
+  say(t('Reading…'))
   try {
     const byUrl = new Map()
     for (const tab of await ext.tabs.query({})) {
@@ -97,7 +93,7 @@ $('start').addEventListener('click', async () => {
       else byUrl.set(tab.url, { title: tab.title || tab.url, ids: [tab.id] })
     }
     if (byUrl.size === 0) {
-      say('No web pages are open.')
+      say(t('No web pages are open.'))
       return
     }
     const entries = await api('POST', '/import/parse', { pages: [...byUrl].map(([url, { title }]) => ({ url, title })) })
@@ -106,7 +102,7 @@ $('start').addEventListener('click', async () => {
     $('review').hidden = false
     $('start').hidden = true
     void showTimes()
-    say(`${rows.length} ${rows.length === 1 ? 'page is' : 'pages are'} open.`)
+    say(t('{n} pages are open.', { n: rows.length }))
   } catch (error) {
     say(error.message, true)
   } finally {
@@ -119,7 +115,7 @@ $('every').addEventListener('change', () => rows.forEach((row) => (row.keep.chec
 async function save(close) {
   const chosen = rows.filter((row) => row.keep.checked)
   if (chosen.length === 0) {
-    say('Tick at least one page.', true)
+    say(t('Tick at least one page.'), true)
     return
   }
   $('save').disabled = $('save-close').disabled = true
@@ -141,10 +137,11 @@ async function save(close) {
     rows = rows.filter((row) => !chosen.includes(row))
     chosen.forEach((row) => row.line.remove())
     $('review').hidden = rows.length === 0
-    const skipped = result.skipped ? ` ${result.skipped} could not be saved, so no tabs were closed.` : ''
-    say(`Saved: ${result.added} new, ${result.updated} already in your library.${skipped}`, result.skipped > 0)
+    const saved = t('Saved: {added} new, {updated} already in your library.', { added: result.added, updated: result.updated })
+    const skipped = result.skipped > 0 ? t('{n} could not be saved, so no tabs were closed.', { n: result.skipped }) : ''
+    say(`${saved} ${skipped}`.trim(), result.skipped > 0)
   } catch (error) {
-    say(`${error.message} No tabs were closed.`, true)
+    say(`${error.message} ${t('No tabs were closed.')}`, true)
   } finally {
     $('save').disabled = $('save-close').disabled = false
   }

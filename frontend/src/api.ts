@@ -1,3 +1,5 @@
+import { said, t } from './language'
+
 export class ApiError extends Error {
   readonly status: number
   constructor(status: number, message: string) {
@@ -19,17 +21,17 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   try {
     response = await fetch(`/api/v1${path}`, init)
   } catch {
-    throw new ApiError(0, 'KeepTrack can’t reach its server. Check that it is running.')
+    throw new ApiError(0, t('KeepTrack can’t reach its server. Check that it is running.'))
   }
   const data: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message =
       data !== null && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
-        ? data.error
-        : `The server answered with an error (${response.status}).`
+        ? said(data.error)
+        : t('The server answered with an error ({status}).', { status: response.status })
     throw new ApiError(response.status, message)
   }
   return data as T
 }
 
-export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : 'Something went wrong.')
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : t('Something went wrong.'))

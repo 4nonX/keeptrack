@@ -1,5 +1,7 @@
 // Shared by the background script and the extension's own pages.
 
+import { said, t } from './language.js'
+
 export const ext = globalThis.browser ?? globalThis.chrome
 
 export class ServerError extends Error {
@@ -26,17 +28,17 @@ export async function request(to, method, path, body) {
       signal: path === '/capture' ? AbortSignal.timeout(15_000) : undefined,
     })
   } catch {
-    throw new ServerError(0, `Can’t reach ${to.server}. Check that the server is running and that this device can open it.`)
+    throw new ServerError(0, t('Can’t reach {server}. Check that the server is running and that this device can open it.', { server: to.server }))
   }
   const data = await response.json().catch(() => null)
-  if (response.status === 401) throw new ServerError(401, 'KeepTrack no longer accepts this browser. Connect it again.')
-  if (!response.ok) throw new ServerError(response.status, data?.error ?? `The server answered with an error (${response.status}).`)
+  if (response.status === 401) throw new ServerError(401, t('KeepTrack no longer accepts this browser. Connect it again.'))
+  if (!response.ok) throw new ServerError(response.status, data?.error ? said(data.error) : t('The server answered with an error ({status}).', { status: response.status }))
   return data
 }
 
 export async function api(method, path, body) {
   const to = await connection()
-  if (!to) throw new ServerError(401, 'Connect this browser to KeepTrack first.')
+  if (!to) throw new ServerError(401, t('Connect this browser to KeepTrack first.'))
   return request(to, method, path, body)
 }
 
@@ -55,7 +57,7 @@ export function parseCode(text) {
 /** Keeps a connection code, once its server accepts it. */
 export async function connectTo(to) {
   const status = await request(to, 'GET', '/status')
-  if (!status.signed_in) throw new ServerError(401, 'KeepTrack does not know this code. Copy another one from its settings, or create a new one.')
+  if (!status.signed_in) throw new ServerError(401, t('KeepTrack does not know this code. Copy another one from its settings, or create a new one.'))
   await ext.storage.local.set({ ...to, person: status.person })
   await refreshRules()
 }
@@ -82,10 +84,10 @@ export async function connectAt(server) {
   void ext.storage.session.set({ wantHome: server })
   if (!(await ext.permissions.request({ origins: [hostPattern(server)] }))) {
     await ext.storage.session.remove('wantHome')
-    throw new ServerError(0, 'The extension needs permission to talk to your server.')
+    throw new ServerError(0, t('The extension needs permission to talk to your server.'))
   }
   const answer = await ext.runtime.sendMessage({ type: 'connect-at-home' })
-  if (!answer?.ok) throw new ServerError(0, answer?.error ?? 'That did not work. Try again.')
+  if (!answer?.ok) throw new ServerError(0, answer?.error ?? t('That did not work. Try again.'))
 }
 
 /** The permission pattern for an address. Patterns have no port. */
@@ -198,10 +200,10 @@ export const clock = (seconds) => {
 /** Access to every site, which people may choose so that they aren't asked for each player. */
 export const everywhere = { origins: ['*://*/*'] }
 
-export const kinds = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Book', video: 'Video', link: 'Bookmark' }
+const kinds = () => ({ anime: t('Anime'), tv: t('TV show'), movie: t('Movie'), book: t('Book'), video: t('Video'), link: t('Bookmark') })
 
 export function kindOptions(select, value) {
-  select.replaceChildren(...Object.entries(kinds).map(([key, name]) => new Option(name, key, false, key === value)))
+  select.replaceChildren(...Object.entries(kinds()).map(([key, name]) => new Option(name, key, false, key === value)))
 }
 
 /** The title together with its version, which tells two cuts of a film apart. */

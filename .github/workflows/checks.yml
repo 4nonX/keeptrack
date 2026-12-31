@@ -120,6 +120,9 @@ jobs:
       - name: Connected services and import
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: npm run test:connect
+      - name: Languages
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: npm run test:languages
 
       # The regular Firefox refuses the unsigned extension.
       - name: Install Firefox Developer Edition

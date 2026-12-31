@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 
 import { api, messageOf } from '../api'
 import { usePages } from '../hooks'
+import { t } from '../language'
 import { entryOf } from '../menu'
 import type { Page } from '../types'
 import { Dialog } from './dialog'
@@ -53,8 +54,8 @@ export function PageSettings() {
   }
   return (
     <section id="pages">
-      <h2>Pages</h2>
-      <p>Make pages of your own for bookmarks or anything else, and put all pages in the order you like. Whatever has the name of a page as a tag is on that page.</p>
+      <h2>{t('Pages')}</h2>
+      <p>{t('Make pages of your own for bookmarks or anything else, and put all pages in the order you like. Whatever has the name of a page as a tag is on that page.')}</p>
       {pages.isError && <p className="problem">{messageOf(pages.error)}</p>}
       <ul className="order">
         {list.map((page, index) => {
@@ -64,18 +65,18 @@ export function PageSettings() {
               <span>{title}</span>
               {page.name && (
                 <>
-                  <button type="button" className="icon-button" aria-label={`Rename ${title}`} onClick={() => setRenaming(page)}>
+                  <button type="button" className="icon-button" aria-label={t('Rename {name}', { name: title })} onClick={() => setRenaming(page)}>
                     <Pencil aria-hidden />
                   </button>
-                  <button type="button" className="icon-button" aria-label={`Delete ${title}`} onClick={() => setDeleting(page)}>
+                  <button type="button" className="icon-button" aria-label={t('Delete {name}', { name: title })} onClick={() => setDeleting(page)}>
                     <Trash2 aria-hidden />
                   </button>
                 </>
               )}
-              <button type="button" className="icon-button" aria-label={`Move ${title} up`} disabled={index === 0} onClick={() => move(index, -1)}>
+              <button type="button" className="icon-button" aria-label={t('Move {name} up', { name: title })} disabled={index === 0} onClick={() => move(index, -1)}>
                 <ArrowUp aria-hidden />
               </button>
-              <button type="button" className="icon-button" aria-label={`Move ${title} down`} disabled={index === list.length - 1} onClick={() => move(index, 1)}>
+              <button type="button" className="icon-button" aria-label={t('Move {name} down', { name: title })} disabled={index === list.length - 1} onClick={() => move(index, 1)}>
                 <ArrowDown aria-hidden />
               </button>
             </li>
@@ -83,14 +84,14 @@ export function PageSettings() {
         })}
       </ul>
       <form className="joined" onSubmit={add}>
-        <input aria-label="Name of the new page" placeholder="Name, such as Recipes" required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
+        <input aria-label={t('Name of the new page')} placeholder={t('Name, such as Recipes')} required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="button" disabled={change.isPending}>
-          Add page
+          {t('Add page')}
         </button>
       </form>
 
       {renaming && (
-        <Dialog title="Rename page" onClose={() => setRenaming(null)}>
+        <Dialog title={t('Rename page')} onClose={() => setRenaming(null)}>
           <form
             className="fields"
             onSubmit={(e) => {
@@ -99,24 +100,24 @@ export function PageSettings() {
             }}
           >
             <label>
-              Name
+              {t('Name')}
               <input name="name" defaultValue={renaming.name} required maxLength={40} />
             </label>
             <button type="submit" className="button button-main" disabled={change.isPending}>
-              Save
+              {t('Save')}
             </button>
           </form>
         </Dialog>
       )}
       {deleting && (
-        <Dialog title={`Delete the page “${deleting.name}”?`} onClose={() => setDeleting(null)}>
-          <p>What is on it stays in your library and keeps the tag “{deleting.name}”. A new page with that name shows it again.</p>
+        <Dialog title={t('Delete the page “{name}”?', { name: deleting.name ?? '' })} onClose={() => setDeleting(null)}>
+          <p>{t('What is on it stays in your library and keeps the tag “{name}”. A new page with that name shows it again.', { name: deleting.name ?? '' })}</p>
           <div className="dialog-actions">
             <button type="button" className="button" onClick={() => setDeleting(null)}>
-              Cancel
+              {t('Cancel')}
             </button>
             <button type="button" className="button button-danger" disabled={change.isPending} onClick={() => change.mutate({ method: 'DELETE', path: `/${deleting.id}` }, { onSuccess: () => setDeleting(null) })}>
-              Delete page
+              {t('Delete page')}
             </button>
           </div>
         </Dialog>

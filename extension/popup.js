@@ -1,4 +1,7 @@
+import { t, translatePage } from './language.js'
 import { api, connectAt, connection, ext, followed, homeServer, kindOptions, missingPlayers, nameOf, originPattern, parseCode, readPage, readPosition, refreshRules, siteKey, sitePatterns } from './shared.js'
+
+await translatePage()
 
 const $ = (id) => document.getElementById(id)
 const say = (text, problem = false) => {
@@ -38,24 +41,26 @@ const showNumbers = () => {
   $('episode-field').hidden = !episodic
   $('version-field').hidden = $('kind').value !== 'movie'
   showLearning()
-  $('done').textContent = $('kind').value === 'book' ? 'Read' : 'Watched'
+  $('done').textContent = $('kind').value === 'book' ? t('Read') : t('Watched')
 }
 
 function showKnown(item) {
   $('known').hidden = !item
   if (!item) return
-  const count = `${item.watched_count}${item.total_episodes ? ` of ${item.total_episodes}` : ''}`
+  const { watched_count: n, total_episodes: total } = item
   let seen = ''
-  if (item.kind === 'book') seen = item.status === 'completed' ? ', read' : item.watched_count > 0 ? `, page ${count}` : ''
-  else if (item.watched_count > 0) seen = `, ${count} watched`
-  $('known').textContent = `In your library: ${nameOf(item)}${seen}`
+  if (item.kind === 'book') {
+    if (item.status === 'completed') seen = t('read')
+    else if (n > 0) seen = total ? t('page {page} of {total}', { page: n, total }) : t('page {page}', { page: n })
+  } else if (n > 0) seen = total ? t('{n} of {total} watched', { n, total }) : t('{n} watched', { n })
+  $('known').textContent = [t('In your library: {name}', { name: nameOf(item) }), seen].filter(Boolean).join(', ')
 }
 
 async function showSite() {
   const site = await followed(tab.url)
   $('site').hidden = false
   $('follow').checked = site !== null
-  $('follow-text').textContent = `Follow my progress on ${site?.site ?? siteKey(tab.url)}`
+  $('follow-text').textContent = t('Follow my progress on {site}', { site: site?.site ?? siteKey(tab.url) })
   $('add-field').hidden = site === null
   $('add').checked = site?.add ?? false
   players = await missingPlayers(tab)
@@ -94,10 +99,30 @@ $('add').addEventListener('change', async () => {
   await ext.storage.local.set({ sites })
 })
 
+/** What the picker says on the page, which can't load the words itself. Phones have no pointer to click with. */
+function pickerWords(field) {
+  const touch = matchMedia('(pointer: coarse)').matches
+  const texts = {
+    title: {
+      ask: touch ? t('Tap the name of the show on this page.') : t('Click the name of the show on this page.'),
+      nothing: touch ? t('There is no text there. Tap the name itself.') : t('There is no text there. Click the name itself.'),
+    },
+    season: {
+      ask: touch ? t('Tap the season on this page.') : t('Click the season on this page.'),
+      nothing: touch ? t('There is no number there. Tap the season number itself.') : t('There is no number there. Click the season number itself.'),
+    },
+    episode: {
+      ask: touch ? t('Tap the episode on this page.') : t('Click the episode on this page.'),
+      nothing: touch ? t('There is no number there. Tap the episode number itself.') : t('There is no number there. Click the episode number itself.'),
+    },
+  }
+  return { ...texts[field], stop: t('Stop'), done: t('Got it: “{found}”. KeepTrack will look there on this site from now on.'), failed: t('That could not be saved.') }
+}
+
 for (const button of document.querySelectorAll('[data-pick]')) {
   button.addEventListener('click', async () => {
     await ext.scripting.executeScript({ target: { tabId: tab.id }, files: ['picker.js'] })
-    await ext.scripting.executeScript({ target: { tabId: tab.id }, func: (field) => globalThis.keeptrackPick(field), args: [button.dataset.pick] })
+    await ext.scripting.executeScript({ target: { tabId: tab.id }, func: (field, words) => globalThis.keeptrackPick(field, words), args: [button.dataset.pick, pickerWords(button.dataset.pick)] })
     window.close()
   })
 }
@@ -123,7 +148,7 @@ $('save').addEventListener('submit', async (event) => {
       // "Theatrical" is the server's word for the usual version.
       version: $('version-field').hidden || $('version').value.trim() === version ? '' : $('version').value.trim() || 'Theatrical',
     })
-    say(created ? `Added “${nameOf(item)}”.` : `Updated “${nameOf(item)}”.`)
+    say(created ? t('Added “{name}”.', { name: nameOf(item) }) : t('Updated “{name}”.', { name: nameOf(item) }))
     showKnown(item)
     if (choice === 'close') {
       await ext.tabs.remove(tab.id)
@@ -150,7 +175,7 @@ async function offerConnection() {
   const to = tab?.url && siteKey(tab.url) ? await codeOnPage() : null
   const server = to?.server ?? (await homeServer())
   $('connect').hidden = false
-  $('connect').textContent = server ? `Connect to ${new URL(server).host}` : 'Connect to KeepTrack'
+  $('connect').textContent = server ? t('Connect to {name}', { name: new URL(server).host }) : t('Connect to KeepTrack')
   $('connect').onclick = async () => {
     if (!server) {
       void ext.runtime.openOptionsPage()
@@ -170,16 +195,16 @@ async function offerConnection() {
     void ext.storage.session.set({ wantConnect: to })
     if (!(await ext.permissions.request({ origins: [originPattern(to.server)] }))) {
       await ext.storage.session.remove('wantConnect')
-      say('The extension needs permission to talk to your server.', true)
+      say(t('The extension needs permission to talk to your server.'), true)
       return
     }
     const answer = await ext.runtime.sendMessage({ type: 'finish-connecting' })
     if (!answer?.ok) {
-      say(answer?.error ?? 'That did not work. Try again.', true)
+      say(answer?.error ?? t('That did not work. Try again.'), true)
       return
     }
     $('connect').hidden = true
-    say('This browser is connected. To save your place in videos by itself, KeepTrack needs access to the sites you watch on: choose “Allow all sites” in the extension’s options, or open a video and turn on “Follow my progress” here.')
+    say(t('This browser is connected. To save your place in videos by itself, KeepTrack needs access to the sites you watch on: choose “Allow all sites” in the extension’s options, or open a video and turn on “Follow my progress” here.'))
   }
 }
 
@@ -187,7 +212,11 @@ $('all-tabs').addEventListener('click', () => void openPage(ext.runtime.getURL('
 $('open').addEventListener('click', async () => void openPage((await connection()).server))
 
 const siteNames = { letterboxd: 'Letterboxd', goodreads: 'Goodreads' }
-const listNames = { films: ['film', 'films'], watchlist: ['planned film', 'planned films'], books: ['book', 'books'] }
+const sending = {
+  films: (values) => t('Send {n} films to {name}', values),
+  watchlist: (values) => t('Send {n} planned films to {name}', values),
+  books: (values) => t('Send {n} books to {name}', values),
+}
 
 /** Offers what Letterboxd and Goodreads don't know yet. They take it only as a file on their own pages. */
 async function showWaiting() {
@@ -197,7 +226,7 @@ async function showWaiting() {
     ...waiting.map(({ service, list, url, titles }) => {
       const button = document.createElement('button')
       button.type = 'button'
-      button.textContent = `Send ${titles} ${listNames[list][titles === 1 ? 0 : 1]} to ${siteNames[service]}`
+      button.textContent = sending[list]({ n: titles, name: siteNames[service] })
       button.addEventListener('click', async () => {
         // The browser may close this window while it asks, so the background script finishes the job.
         void ext.storage.session.set({ wantSend: { service, list, url } })
@@ -207,7 +236,7 @@ async function showWaiting() {
         }
         const answer = await ext.runtime.sendMessage({ type: 'hand-over' })
         if (answer?.ok) window.close()
-        else say(answer?.error ?? 'That did not work. Try again.', true)
+        else say(answer?.error ?? t('That did not work. Try again.'), true)
       })
       return button
     }),
@@ -220,21 +249,21 @@ async function start() {
   const wanted = Number(new URLSearchParams(location.search).get('tab'))
   tab = wanted ? await ext.tabs.get(wanted) : (await ext.tabs.query({ active: true, currentWindow: true }))[0]
   if (!(await connection())) {
-    say('Follow what you watch on any site, in one library on your own server.')
+    say(t('Follow what you watch on any site, in one library on your own server.'))
     await offerConnection()
     return
   }
   $('more').hidden = false
   showWaiting().catch(() => undefined) // the rest of this window says what is wrong
   if (!tab?.url || !siteKey(tab.url)) {
-    say('This page can’t be saved. Open a web page first.')
+    say(t('This page can’t be saved. Open a web page first.'))
     return
   }
   try {
     await refreshRules()
     read = await readPage(tab)
   } catch (error) {
-    say(error.status === undefined ? `The browser does not let extensions read this page. (${error.message})` : error.message, true)
+    say(error.status === undefined ? `${t('The browser does not let extensions read this page.')} (${error.message})` : error.message, true)
     if (error.status === 401) await offerConnection()
     return
   }

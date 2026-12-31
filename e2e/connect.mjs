@@ -24,7 +24,7 @@ let browser
 const problems = []
 try {
   browser = await chromium.launch({ channel: 'chromium', args: ['--host-resolver-rules=MAP *.test 127.0.0.1'], ...(process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER, channel: undefined } : {}) })
-  const context = await browser.newContext({ viewport: { width: 1320, height: 1000 }, colorScheme: 'dark', acceptDownloads: true, locale: 'de-DE' })
+  const context = await browser.newContext({ viewport: { width: 1320, height: 1000 }, colorScheme: 'dark', acceptDownloads: true })
   context.setDefaultTimeout(12_000)
   const web = await context.newPage()
   web.on('pageerror', (e) => problems.push(e.message))
@@ -233,8 +233,6 @@ try {
     await web.setViewportSize({ width: 390, height: 844 })
     await web.goto(`${server}/connections`)
     await section('AniList').getByText('sam-ani').waitFor()
-    // This browser is German, but the sentences around the times are English.
-    await section('AniList').getByText(/this minute|minutes? ago/).waitFor()
     assert.ok(await web.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'wider than the screen')
     await web.screenshot({ path: join(shots, 'phone.png') })
   })

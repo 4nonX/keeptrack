@@ -15,10 +15,19 @@ make lint
 E2E_DATABASE_URL=postgres://… make e2e   # empties that database, needs Chromium from Playwright
 # The Customize page: npm run test:look in e2e, see look.mjs
 # Connected services and file import, against stand-ins: npm run test:connect in e2e, see connect.mjs
+# Every page in every language: npm run test:languages in e2e, see languages.mjs
 # The same for Firefox Developer Edition: npm run test:firefox in e2e, see firefox.mjs
 ```
 
 `internal/detect` decides what a page is, `internal/library` holds the progress rules, `internal/meta` talks to the title services, `internal/trackers` to the connected ones, `extension` is plain JavaScript with no build step, and `frontend` is the React app.
+
+### Languages
+
+KeepTrack speaks the language of the browser. The web app, the extension and the server's messages share one word list per language, `extension/languages/<language>.json`, which goes from the English wording to the translation. Write texts in the code in English, inside `t('…')`, `<Words text="…">` for a sentence with links in it, or an element with `data-t` in the extension's pages. The server writes its messages in English, and the web app and the extension translate them.
+
+- `node scripts/languages.mjs --missing` prints what the lists lack after a text was added or changed. `--tidy` removes what is no longer used. `make lint` fails while a list is incomplete.
+- `{name}` and `<0>…</0>` have to stay in the translation, in whatever order suits the language. `{n}` decides on the plural, and `{nth}` on forms such as 1st and 2nd: give an object with the forms that the language has, such as `one`, `few` and `other`.
+- For a new language, add its file and its name in `extension/translate.js`. Corrections from people who speak a language are very welcome.
 
 Before you open a pull request, run `make build`, `make test` and `make lint`. Add a test for what you change, and a line under “Unreleased” in [CHANGELOG.md](CHANGELOG.md) if people using KeepTrack will notice it.
 

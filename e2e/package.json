@@ -7,6 +7,7 @@
     "test:phone": "node phone.mjs",
     "test:look": "node look.mjs",
     "test:connect": "node connect.mjs",
+    "test:languages": "node languages.mjs",
     "test:firefox": "node firefox.mjs"
   },
   "devDependencies": {

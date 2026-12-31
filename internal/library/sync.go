@@ -382,9 +382,9 @@ func sayWhy(err error) string {
 	case errors.As(err, &u):
 		return u.Error()
 	case errors.Is(err, trackers.ErrExpired):
-		return "The service no longer accepts this connection. Connect again to go on."
+		return InputError("The service no longer accepts this connection. Connect again to go on.").Error()
 	}
-	return "The last try failed: " + err.Error() + "."
+	return InputError("The last try failed: " + err.Error() + ".").Error()
 }
 
 // syncOnce runs one round and records how it went.

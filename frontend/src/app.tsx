@@ -5,6 +5,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router'
 import { messageOf } from './api'
 import { LookProvider } from './components/look-provider'
 import { useLiveUpdates, usePages, useStatus } from './hooks'
+import { t } from './language'
 import { entryOf, usualPages } from './menu'
 import { AddPage } from './pages/add-page'
 import { ConnectBrowserPage } from './pages/connect-browser-page'
@@ -29,7 +30,7 @@ export function App() {
       <main className="sign-in">
         <p className="problem">{messageOf(status.error)}</p>
         <button type="button" className="button" onClick={() => void status.refetch()}>
-          Try again
+          {t('Try again')}
         </button>
       </main>
     )
@@ -47,7 +48,7 @@ function SignedIn({ status }: { status: ServerStatus }) {
   if (pages.isPending) return null
   return (
     <>
-      <nav className="nav" aria-label="Main">
+      <nav className="nav" aria-label={t('Main')}>
         <NavLink to="/" className="brand" end>
           <img src="/icon.svg" alt="" width="32" height="32" />
           <span>KeepTrack</span>
@@ -61,7 +62,7 @@ function SignedIn({ status }: { status: ServerStatus }) {
           )
         })}
         <NavLink to="/add" className="nav-add">
-          <Plus aria-hidden /> Add
+          <Plus aria-hidden /> {t('Add')}
         </NavLink>
       </nav>
       <main className="page">

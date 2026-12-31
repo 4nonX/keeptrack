@@ -1,6 +1,6 @@
 // Puts a file from KeepTrack into the import form of the page. The person checks and confirms it there.
 
-globalThis.keeptrackHandOver = (file) => {
+globalThis.keeptrackHandOver = (file, words) => {
   if (globalThis.keeptrackHandingOver) return
   globalThis.keeptrackHandingOver = true
   const ext = globalThis.browser ?? globalThis.chrome
@@ -13,7 +13,7 @@ globalThis.keeptrackHandOver = (file) => {
   text.style.cssText = 'margin:0 0 8px;color:inherit;font:inherit'
   const close = document.createElement('button')
   close.type = 'button'
-  close.textContent = 'Close'
+  close.textContent = words.close
   close.style.cssText = 'padding:4px 10px;border:1px solid #fff;border-radius:6px;background:none;color:#fff;font:inherit;cursor:pointer'
   note.append(text, close)
   const say = (message) => {
@@ -30,12 +30,11 @@ globalThis.keeptrackHandOver = (file) => {
     clearInterval(timer)
     globalThis.keeptrackHandingOver = false
   }
-  const what = file.titles === 1 ? '1 title' : `${file.titles} titles`
   const look = () => {
     const field = form()
     if (!field) {
       if (location.pathname === new URL(file.url).pathname || Date.now() - started > 3000) {
-        say(`KeepTrack has ${what} ready. It adds the file as soon as this page shows its import form. Sign in or open “Import” here if you have to.`)
+        say(words.ready)
       }
       return
     }
@@ -45,10 +44,10 @@ globalThis.keeptrackHandOver = (file) => {
     data.items.add(new File([file.csv], file.name, { type: 'text/csv' }))
     field.files = data.files
     if (field.files.length !== 1) {
-      say('This browser does not let KeepTrack fill in the form. Download the file from Connected services in KeepTrack instead.')
+      say(words.refused)
       return
     }
-    say(`KeepTrack put ${what} into this form. Check the list and confirm the import here.`)
+    say(words.done)
     // The page may move on at once, so KeepTrack hears about it first.
     const go = () => {
       field.dispatchEvent(new Event('input', { bubbles: true }))

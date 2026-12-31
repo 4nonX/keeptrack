@@ -2,16 +2,17 @@ import { useState, type FormEvent } from 'react'
 
 import { api, messageOf } from '../api'
 import { useTitle } from '../hooks'
+import { t } from '../language'
 
 export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => void }) {
-  useTitle(setup ? 'Create your account' : 'Sign in')
+  useTitle(setup ? t('Create your account') : t('Sign in'))
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     if (setup && form.get('password') !== form.get('repeat')) {
-      setProblem('The two passwords are different.')
+      setProblem(t('The two passwords are different.'))
       return
     }
     setBusy(true)
@@ -31,30 +32,30 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
   return (
     <main className="sign-in">
       <img src="/icon.svg" alt="" width="64" height="64" />
-      <h1>{setup ? 'Create your account' : 'Sign in to KeepTrack'}</h1>
+      <h1>{setup ? t('Create your account') : t('Sign in to KeepTrack')}</h1>
       {setup && (
         <p className="muted">
-          This account owns the server. You can add more people later, each with a library of their own. To show that the server is yours, enter the setup code from its log: <code>docker compose logs app</code>
+          {t('This account owns the server. You can add more people later, each with a library of their own. To show that the server is yours, enter the setup code from its log:')} <code>docker compose logs app</code>
         </p>
       )}
       <form onSubmit={(event) => void submit(event)}>
         {setup && (
           <label>
-            Setup code
+            {t('Setup code')}
             <input name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX" required autoFocus />
           </label>
         )}
         <label>
-          User name
+          {t('User name')}
           <input name="username" autoComplete="username" required autoFocus={!setup} />
         </label>
         <label>
-          Password
+          {t('Password')}
           <input name="password" type="password" autoComplete={setup ? 'new-password' : 'current-password'} required minLength={setup ? 8 : undefined} />
         </label>
         {setup && (
           <label>
-            Repeat password
+            {t('Repeat password')}
             <input name="repeat" type="password" autoComplete="new-password" required />
           </label>
         )}
@@ -64,7 +65,7 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
           </p>
         )}
         <button type="submit" className="button button-main" disabled={busy}>
-          {setup ? 'Create account' : 'Sign in'}
+          {setup ? t('Create account') : t('Sign in')}
         </button>
       </form>
     </main>

@@ -357,8 +357,19 @@ button:disabled {
 .narrow code {
   overflow-wrap: anywhere;
 }
+/* Addresses and code read from left to right in every language. */
+code,
+input[type='url'],
+input[readonly],
+.css-field {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir='rtl'] .season-head svg {
+  transform: scaleX(-1);
+}
 .sources {
-  padding-left: 1.2rem;
+  padding-inline-start: 1.2rem;
   display: grid;
   gap: 0.35rem;
 }
@@ -406,11 +417,11 @@ button:disabled {
   font-stretch: 80%;
   font-weight: 800;
   font-size: 1.25rem;
-  padding-left: 0;
-  margin-right: 0.75rem;
+  padding-inline-start: 0;
+  margin-inline-end: 0.75rem;
 }
 .nav .nav-add {
-  margin-left: auto;
+  margin-inline-start: auto;
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -621,7 +632,7 @@ button:disabled {
 }
 .kind-tabs span {
   font-weight: 450;
-  margin-left: 0.25rem;
+  margin-inline-start: 0.25rem;
 }
 .page-head {
   display: flex;
@@ -707,7 +718,7 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 .site-home svg {
-  margin-left: 0.4rem;
+  margin-inline-start: 0.4rem;
   width: 0.9em;
   height: 0.9em;
   color: var(--muted);
@@ -940,7 +951,7 @@ button:disabled {
 }
 .welcome ol,
 .steps {
-  padding-left: 1.3rem;
+  padding-inline-start: 1.3rem;
   display: grid;
   gap: 0.7rem;
   margin-top: 1rem;
@@ -1041,7 +1052,7 @@ button:disabled {
   width: 100%;
   padding: 0.6rem 0.5rem;
   font: inherit;
-  text-align: left;
+  text-align: start;
   color: var(--text);
   background: none;
   border: 0;
@@ -1278,6 +1289,13 @@ button:disabled {
   }
 }
 @media (max-width: 700px) {
+  /* Some languages need more words than others. */
+  .button {
+    white-space: normal;
+  }
+  .joined .button {
+    white-space: nowrap;
+  }
   .running-version {
     padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   }
@@ -1307,7 +1325,7 @@ button:disabled {
   /* It stays in reach when the pages don't fit next to each other. */
   .nav .nav-add {
     position: sticky;
-    right: -0.5rem;
+    inset-inline-end: -0.5rem;
     background: var(--surface);
     color: var(--accent);
   }

@@ -1,4 +1,7 @@
+import { t, translatePage } from './language.js'
 import { connectAt, connection, connectTo, everywhere, ext, homeServer, originPattern, parseCode, request } from './shared.js'
+
+await translatePage()
 
 const $ = (id) => document.getElementById(id)
 
@@ -9,11 +12,11 @@ async function offer(needed) {
   home = needed ? await homeServer() : ''
   $('home').hidden = !home
   $('home-problem').hidden = true
-  if (home) $('home-connect').textContent = `Connect to ${new URL(home).host}`
+  if (home) $('home-connect').textContent = t('Connect to {name}', { name: new URL(home).host })
   // Without an address the code is the only way.
   $('connect').hidden = !needed || home !== ''
   $('again').hidden = !$('connect').hidden
-  $('other-code').textContent = needed ? 'Use a connection code instead' : 'Use another code'
+  $('other-code').textContent = needed ? t('Use a connection code instead') : t('Use another code')
 }
 
 /** Asks the server whether it still knows this browser. */
@@ -22,15 +25,15 @@ async function check(to) {
   let refused = false
   try {
     refused = !(await request(to, 'GET', '/status')).signed_in
-    if (refused) trouble = 'KeepTrack no longer accepts this browser, for example because it was disconnected in the settings or the password was changed. Connect it again.'
+    if (refused) trouble = t('KeepTrack no longer accepts this browser, for example because it was disconnected in the settings or the password was changed. Connect it again.')
   } catch (error) {
-    trouble = `${error.message} This browser keeps its connection and tries again by itself.`
+    trouble = `${error.message} ${t('This browser keeps its connection and tries again by itself.')}`
   }
   if ((await connection())?.token !== to.token) return // connected with another code meanwhile
   $('trouble').textContent = trouble
   $('trouble').hidden = !trouble
   if (refused) {
-    $('heading').textContent = 'Connect this browser to KeepTrack'
+    $('heading').textContent = t('Connect this browser to KeepTrack')
     $('state').textContent = ''
     await offer(true)
   }
@@ -38,8 +41,8 @@ async function check(to) {
 
 async function show() {
   const to = await connection()
-  $('heading').textContent = to ? 'This browser is connected' : 'Connect this browser to KeepTrack'
-  $('state').textContent = to ? `Connected to ${to.server}` : ''
+  $('heading').textContent = to ? t('This browser is connected') : t('Connect this browser to KeepTrack')
+  $('state').textContent = to ? t('Connected to {name}', { name: to.server }) : ''
   $('trouble').hidden = true
   await offer(!to)
   if (to) void check(to)
@@ -52,9 +55,9 @@ async function show() {
       .map((site) => {
         const row = document.createElement('li')
         const name = document.createElement('strong')
-        name.textContent = sites[site].off ? `${site} (off)` : site
+        name.textContent = sites[site].off ? t('{site} (off)', { site }) : site
         const stop = document.createElement('button')
-        stop.textContent = sites[site].off ? 'Turn on again' : 'Stop following'
+        stop.textContent = sites[site].off ? t('Turn on again') : t('Stop following')
         stop.addEventListener('click', async () => {
           await ext.runtime.sendMessage({ type: sites[site].off ? 'follow-again' : 'unfollow', site })
           await show()
@@ -77,11 +80,11 @@ $('connect').addEventListener('submit', async (event) => {
   fail('')
   const to = parseCode($('code').value)
   if (!to) {
-    fail('That is not a connection code. Copy the whole line from KeepTrack’s settings.')
+    fail(t('That is not a connection code. Copy the whole line from KeepTrack’s settings.'))
     return
   }
   if (!(await ext.permissions.request({ origins: [originPattern(to.server)] }))) {
-    fail('The extension needs permission to talk to your server.')
+    fail(t('The extension needs permission to talk to your server.'))
     return
   }
   try {
@@ -120,7 +123,7 @@ $('all-sites').addEventListener('click', async () => {
   await show()
 })
 
-$('version').textContent = `KeepTrack extension ${ext.runtime.getManifest().version}`
+$('version').textContent = t('KeepTrack extension {version}', { version: ext.runtime.getManifest().version })
 
 // The popup can connect this browser while this page is open.
 ext.storage.onChanged.addListener((changes, area) => {
