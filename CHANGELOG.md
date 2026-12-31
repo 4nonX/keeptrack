@@ -4,14 +4,6 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
-### Added
-
-- The groups of the library and the Watch page can be edited, with the pencil next to them or under Settings, Customize. Rename them, put them in another order, combine types, such as anime and TV shows, remove groups, or add your own for everything with a certain tag. Types without a group are shown under “Other”.
-
-### Changed
-
-- Every section of the Watch page is divided into the groups of the library, not only “Continue watching” and “Saved for later”.
-
 ## [2.2.0] - 2026-12-31
 
 Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.
@@ -19,10 +11,12 @@ Update the server, then load the new extension from Settings in each browser. Do
 ### Added
 
 - The extension connects with one click. “Connect” opens your KeepTrack, and “Allow” there finishes it, with no code to copy. A browser that lost its connection gets it back the same way and keeps its place in the list. Connection codes still work.
+- The groups of the library and the Watch page can be edited, with the pencil next to them or under Settings, Customize. Rename them, put them in another order, combine types, such as anime and TV shows, remove groups, or add your own for everything with a certain tag. Types without a group are shown under “Other”.
 
 ### Changed
 
 - The extension that you download from Settings holds the address of your server, so that “Connect” knows where to go.
+- Every section of the Watch page is divided into the groups of the library, not only “Continue watching” and “Saved for later”.
 
 ### Fixed
 
