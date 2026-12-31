@@ -4,6 +4,14 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Added
+
+- The groups of the library and the Watch page can be edited, with the pencil next to them or under Settings, Customize. Rename them, put them in another order, combine types, such as anime and TV shows, remove groups, or add your own for everything with a certain tag. Types without a group are shown under “Other”.
+
+### Changed
+
+- Every section of the Watch page is divided into the groups of the library, not only “Continue watching” and “Saved for later”.
+
 ## [2.1.0] - 2026-12-30
 
 The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser. Chromium based browsers load it from its own new folder, so don't unpack it over an old one: [how to update the extension](docs/browsers.md#update-the-extension).

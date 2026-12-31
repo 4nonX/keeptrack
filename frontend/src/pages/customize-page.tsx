@@ -1,14 +1,15 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
+import { GroupSettings } from '../components/group-settings'
 import { Entries } from '../components/poster'
 import { useItems, useTitle } from '../hooks'
 import { defaultLook, sectionNames, useLook } from '../look'
 import { sorts } from '../sorts'
 import type { Look } from '../types'
 
-type Choice = Exclude<keyof Look, 'home' | 'accent' | 'css'>
+type Choice = Exclude<keyof Look, 'home' | 'groups' | 'accent' | 'css'>
 
 const palettes = { sea: 'Sea', slate: 'Slate', black: 'Black', moss: 'Moss', plum: 'Plum', rust: 'Rust' }
 
@@ -16,6 +17,9 @@ export function CustomizePage() {
   useTitle('Customize')
   const { look, change, own, setOwn } = useLook()
   const items = useItems()
+  useEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  }, [])
   const sample = (items.data ?? []).filter((i) => i.cover).slice(0, 8)
   return (
     <div className="narrow">
@@ -74,6 +78,7 @@ export function CustomizePage() {
         )}
       </section>
 
+      <GroupSettings />
       <HomeSections />
       <OwnCss key={own ? 'here' : 'shared'} />
 

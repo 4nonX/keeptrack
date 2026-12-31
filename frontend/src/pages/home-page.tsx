@@ -8,11 +8,12 @@ import { FilterBar } from '../components/filter-bar'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
 import { filtered, useFilters, type Filters } from '../filters'
-import { airs, caughtUp, clock, episodeLabel, isEpisodic, kindPlurals, kinds, nameOf, openTarget, stoppedIn } from '../format'
+import { airs, caughtUp, clock, episodeLabel, isEpisodic, nameOf, openTarget, stoppedIn } from '../format'
+import { grouped } from '../groups'
 import { useAction, useItems, useTitle } from '../hooks'
 import { sectionNames, useLook } from '../look'
 import { sorts } from '../sorts'
-import type { Item, Kind } from '../types'
+import type { Group, Item } from '../types'
 
 export function HomePage() {
   useTitle('')
@@ -27,7 +28,7 @@ export function HomePage() {
   const parts = look.home.flatMap((name) => sections[name] ?? [])
   const all = items.data.filter((i) => parts.some((s) => s.has(i)))
   const here = { ...filters, status: '' }
-  const found = filtered(all, here)
+  const found = filtered(all, here, look.groups)
   const filtering = [here.kind, here.tag, here.site, here.query.trim()].some(Boolean)
   return (
     <div className="home">
@@ -63,62 +64,59 @@ const sections: Record<string, { has: (item: Item) => boolean; order?: Compare; 
   completed: { has: (i) => i.status === 'completed', order: lastFinished, library: 'status=completed' },
 }
 const shelfLength = 12
-/** How many saved titles of each type show until the person looks for something. */
+/** How many titles of each group show until the person looks for something. */
 const groupLength = 6
 
 function Section({ name, items, filters, filtering }: { name: string; items: Item[]; filters: Filters; filtering: boolean }) {
+  const { look } = useLook()
   const section = sections[name]
   if (!section) return null
   const found = items.filter(section.has)
   const order = sorts[filters.sort]?.compare ?? section.order
   if (order) found.sort(order)
-  if (name === 'continue') return <Continue items={found} grouped={!filters.kind} filtering={filtering} />
+  if (name === 'continue') return <Continue items={found} divided={!filters.kind} filtering={filtering} />
   if (found.length === 0) return null
-  if (name === 'waiting') return <Waiting items={found} />
 
+  const show = (some: Item[]) => (name === 'waiting' ? <Waiting items={some} /> : <Entries items={some} />)
   const inLibrary = (kind: string) => {
     const params = new URLSearchParams(section.library)
     for (const [key, value] of Object.entries({ kind, tag: filters.tag, site: filters.site, q: filters.query })) if (value) params.set(key, value)
     return `/library?${params}`
   }
-  if (name === 'planned')
+  // What is planned or waiting can be seen here in full, the rest only starts here.
+  const complete = name === 'waiting' || (name === 'planned' && (filtering || Boolean(filters.kind)))
+  if (filters.kind)
     return (
       <section>
-        <h2>{sectionNames[name]}</h2>
-        {filters.kind ? (
-          <Entries items={found} />
-        ) : (
-          byKind(found).map(([kind, group]) => (
-            <Group key={kind} kind={kind} count={group.length} all={!filtering && group.length > groupLength ? inLibrary(kind) : ''}>
-              <Entries items={filtering ? group : group.slice(0, groupLength)} />
-            </Group>
-          ))
-        )}
+        <header className="section-head">
+          <h2>{sectionNames[name]}</h2>
+          {!complete && found.length > shelfLength && <Link to={inLibrary(filters.kind)}>All {found.length}</Link>}
+        </header>
+        {show(complete ? found : found.slice(0, shelfLength))}
       </section>
     )
   return (
     <section>
-      <header className="section-head">
-        <h2>{sectionNames[name]}</h2>
-        {found.length > shelfLength && <Link to={inLibrary(filters.kind)}>All {found.length}</Link>}
-      </header>
-      <Entries items={found.slice(0, shelfLength)} />
+      <h2>{sectionNames[name]}</h2>
+      {grouped(found, look.groups).map(({ group, items: its }) => (
+        <GroupPart key={group.id} group={group} count={its.length} all={!complete && its.length > groupLength ? inLibrary(group.id) : ''}>
+          {show(complete ? its : its.slice(0, groupLength))}
+        </GroupPart>
+      ))}
     </section>
   )
 }
 
-const byKind = (items: Item[]) => kinds.map((kind) => [kind, items.filter((i) => i.kind === kind)] as const).filter(([, group]) => group.length > 0)
-
-/** The titles of one type within a section. */
-function Group({ kind, count, all = '', children }: { kind: Kind; count: number; all?: string; children: ReactNode }) {
+/** The titles of one group within a section. */
+function GroupPart({ group, count, all = '', children }: { group: Group; count: number; all?: string; children: ReactNode }) {
   return (
     <div className="kind-group">
       <header className="section-head">
         <h3>
-          {kindPlurals[kind]} <span className="nums">{count}</span>
+          {group.name} <span className="nums">{count}</span>
         </h3>
         {all && (
-          <Link to={all} aria-label={`All ${count} ${kindPlurals[kind]}`}>
+          <Link to={all} aria-label={`All ${count} ${group.name}`}>
             All {count}
           </Link>
         )}
@@ -128,7 +126,8 @@ function Group({ kind, count, all = '', children }: { kind: Kind; count: number;
   )
 }
 
-function Continue({ items, grouped, filtering }: { items: Item[]; grouped: boolean; filtering: boolean }) {
+function Continue({ items, divided, filtering }: { items: Item[]; divided: boolean; filtering: boolean }) {
+  const { groups } = useLook().look
   if (items.length === 0 && filtering) return null
   const books = items.some((i) => i.kind === 'book')
   const others = items.some((i) => i.kind !== 'book')
@@ -146,11 +145,11 @@ function Continue({ items, grouped, filtering }: { items: Item[]; grouped: boole
         <p className="muted">
           Nothing is in progress. Pick something from <Link to="/library?status=planned">what you planned</Link>, or <Link to="/add">add a title</Link>.
         </p>
-      ) : grouped ? (
-        byKind(items).map(([kind, group]) => (
-          <Group key={kind} kind={kind} count={group.length}>
-            {cards(group)}
-          </Group>
+      ) : divided ? (
+        grouped(items, groups).map(({ group, items: its }) => (
+          <GroupPart key={group.id} group={group} count={its.length}>
+            {cards(its)}
+          </GroupPart>
         ))
       ) : (
         cards(items)
@@ -161,24 +160,21 @@ function Continue({ items, grouped, filtering }: { items: Item[]; grouped: boole
 
 function Waiting({ items }: { items: Item[] }) {
   return (
-    <section>
-      <h2>{sectionNames.waiting}</h2>
-      <ul className="waiting">
-        {items.map((item) => (
-          <li key={item.id}>
-            <Link to={`/item/${item.id}`}>
-              <Cover item={item} />
-              <span>
-                <strong>{item.title}</strong>
-                <span className="muted">
-                  {item.next_airs_at ? `Episode ${item.next_air_episode || item.next_episode} airs ${airs(item.next_airs_at)}` : 'No date announced yet'}
-                </span>
+    <ul className="waiting">
+      {items.map((item) => (
+        <li key={item.id}>
+          <Link to={`/item/${item.id}`}>
+            <Cover item={item} />
+            <span>
+              <strong>{item.title}</strong>
+              <span className="muted">
+                {item.next_airs_at ? `Episode ${item.next_air_episode || item.next_episode} airs ${airs(item.next_airs_at)}` : 'No date announced yet'}
               </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   )
 }
 

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 
+import { usualGroups } from './groups'
 import type { Look } from './types'
 
 export const defaultLook: Look = {
@@ -14,6 +15,7 @@ export const defaultLook: Look = {
   view: 'covers',
   sort: 'recent',
   home: ['continue', 'waiting', 'planned'],
+  groups: usualGroups,
   css: '',
 }
 

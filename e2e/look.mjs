@@ -170,6 +170,77 @@ try {
     await until('the videos in the library', async () => (await web.locator('.poster').count()) === 9)
   })
 
+  await step('the groups can be edited, and are the same on Watch and in the library', async () => {
+    const phone = await context.newPage()
+    phone.on('pageerror', (e) => problems.push(e.message))
+    await phone.setViewportSize({ width: 390, height: 844 })
+    await phone.goto(`${server}/library`)
+    const tabs = async (page) => (await page.getByRole('group', { name: 'Group', exact: true }).getByRole('button').allTextContents()).map((t) => t.trim()).join()
+    const under = async (name) =>
+      (await web.locator('.home section', { has: web.getByRole('heading', { name, exact: true, level: 2 }) }).locator('h3').allTextContents()).map((t) => t.trim()).join()
+    await until('the usual groups', async () => (await tabs(phone)) === 'All 14,Anime 1,TV shows 1,Books 1,Videos 9,Bookmarks 2')
+    await web.goto(server)
+    await web.getByRole('link', { name: 'Edit groups' }).click()
+    await web.getByRole('heading', { name: 'Groups', exact: true }).waitFor()
+    const dialog = web.getByRole('dialog')
+
+    // Two types in one group, with a new name.
+    await web.getByRole('button', { name: 'Edit TV shows' }).click()
+    await dialog.getByLabel('Name', { exact: true }).fill('Shows')
+    await dialog.getByLabel('Anime').check()
+    await dialog.getByText('moves here from “Anime”').waitFor()
+    await web.screenshot({ path: join(shots, 'group-edit.png') })
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    // A group for a tag.
+    await web.evaluate(async () => {
+      const all = await fetch('/api/v1/items').then((r) => r.json())
+      for (const title of ['Talk number 1', 'Onion soup'])
+        await fetch(`/api/v1/items/${all.find((i) => i.title === title).id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: ['kitchen'] }) })
+    })
+    await web.getByRole('button', { name: 'Add group' }).click()
+    await dialog.getByLabel('Name', { exact: true }).fill('Cooking')
+    assert.ok(await dialog.getByRole('button', { name: 'Save' }).isDisabled(), 'a group with nothing in it')
+    await dialog.getByLabel('Everything with this tag').fill('Kitchen')
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    for (let i = 0; i < 4; i += 1) await web.getByRole('button', { name: 'Move Cooking up' }).click()
+    await web.getByRole('button', { name: 'Remove Bookmarks' }).click()
+    await web.getByText('In no group: Bookmarks.').waitFor()
+    await web.locator('#groups').screenshot({ path: join(shots, 'groups-settings.png') })
+
+    const now = 'All 14,Shows 2,Cooking 2,Books 1,Videos 8,Other 1'
+    await until('the groups on the phone', async () => (await tabs(phone)) === now)
+    await phone.getByRole('button', { name: /^Cooking/ }).click()
+    await until('what is tagged', async () => (await phone.locator('.poster').count()) === 2)
+    await phone.goto(`${server}/library?kind=link`)
+    await until('everything, because that group is gone', async () => (await phone.locator('.poster').count()) === 14)
+    for (const path of ['/', '/library', '/customize']) {
+      await phone.goto(server + path)
+      await phone.locator('main h1').first().waitFor({ state: 'attached' })
+      await phone.waitForTimeout(300)
+      assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, `${path} scrolls sideways on a phone`)
+      await phone.screenshot({ path: join(shots, `groups-phone${path.replace('/', '-')}.png`) })
+    }
+    await web.getByLabel('Recently added', { exact: true }).check()
+    await web.getByRole('navigation').getByRole('link', { name: 'Watch' }).click()
+    await until('the groups on Watch', async () => (await tabs(web)) === now)
+    assert.equal(await under('Continue watching and reading'), 'Shows 2,Books 1')
+    assert.equal(await under('Saved for later'), 'Cooking 2,Videos 8,Other 1')
+    assert.equal(await under('Recently added'), 'Shows 2,Cooking 2,Books 1,Videos 8,Other 1')
+    await web.screenshot({ path: join(shots, 'watch-groups.png'), fullPage: true })
+    await web.getByRole('link', { name: 'Edit groups' }).click()
+    await web.getByRole('button', { name: 'Back to one group for each type' }).click()
+    await web.getByLabel('Recently added', { exact: true }).uncheck()
+    await web.evaluate(async () => {
+      const all = await fetch('/api/v1/items').then((r) => r.json())
+      for (const { id } of all.filter((i) => i.tags.includes('kitchen')))
+        await fetch(`/api/v1/items/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tags: [] }) })
+    })
+    await phone.goto(`${server}/library`)
+    await until('the usual tabs', async () => (await tabs(phone)) === 'All 14,Anime 1,TV shows 1,Books 1,Videos 9,Bookmarks 2')
+    await phone.close()
+  })
+
   await step('own pages can be made, named, filled and put in order', async () => {
     const phone = await context.newPage()
     phone.on('pageerror', (e) => problems.push(e.message))
