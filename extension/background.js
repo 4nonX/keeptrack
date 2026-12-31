@@ -1,4 +1,4 @@
-import { api, belongsTo, connection, connectTo, everywhere, ext, originPattern, followed, missingPlayers, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
+import { api, belongsTo, connection, connectTo, everywhere, ext, hostPattern, originPattern, parseCode, followed, missingPlayers, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
 
@@ -66,6 +66,47 @@ async function finishConnecting() {
   if (!wantConnect || !(await ext.permissions.contains({ origins: [originPattern(wantConnect.server)] }))) return
   await ext.storage.session.remove('wantConnect')
   await connectTo(wantConnect)
+}
+
+/** How long a page may take to be allowed, with signing in on the way. */
+const connectFor = 15 * 60_000
+
+let lastConnect = Promise.resolve()
+/** Opens the server's page where the person allows this browser, once the browser has granted access to the server. */
+function connectAtHome() {
+  const run = async () => {
+    const { wantHome } = await ext.storage.session.get('wantHome')
+    if (!wantHome || !(await ext.permissions.contains({ origins: [hostPattern(wantHome)] }))) return
+    // The browser may report the permission a second time, but the page opens once.
+    await ext.storage.session.remove('wantHome')
+    const tab = await ext.tabs.create({ url: `${wantHome}/connect/browser` })
+    await ext.storage.session.set({ connecting: { tabId: tab.id, host: new URL(wantHome).host, until: Date.now() + connectFor } })
+    // The page may have loaded before this was stored.
+    if ((await ext.tabs.get(tab.id)).status === 'complete') await greet(tab.id)
+  }
+  const work = lastConnect.then(run)
+  lastConnect = work.catch(() => undefined)
+  return work
+}
+
+/** The connection that waits in this tab, as long as it shows the server it is for. */
+async function connectingIn(tab) {
+  const { connecting } = await ext.storage.session.get('connecting')
+  if (!connecting || connecting.tabId !== tab?.id || Date.now() > connecting.until || !tab.url) return null
+  return new URL(tab.url).host === connecting.host ? connecting : null
+}
+
+/** Tells the server's page that the extension is there. The way to it may lead over a sign-in page elsewhere, so every page in that tab is tried. */
+async function greet(tabId) {
+  if (await connectingIn(await ext.tabs.get(tabId))) await ext.scripting.executeScript({ target: { tabId }, files: ['connect.js'] })
+}
+
+/** The person allowed this browser. Only the page that "Connect" opened may say so, and only for its own server. */
+async function onTakeCode({ code }, { tab, frameId }) {
+  const to = parseCode(code)
+  if (frameId !== 0 || !to || !(await connectingIn(tab)) || new URL(tab.url).origin !== to.server) throw new ServerError(0, 'This page can’t connect the extension any more. Choose “Connect” in it again.')
+  await connectTo(to)
+  await ext.storage.session.remove('connecting')
 }
 
 async function unfollow(site) {
@@ -341,10 +382,12 @@ async function showWaiting() {
 }
 
 ext.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'complete') continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
+  if (change.status !== 'complete') return
+  continueHandOver(tabId).catch((error) => console.warn('KeepTrack: the file was not handed over', error))
+  greet(tabId).catch((error) => console.warn('KeepTrack: could not connect', error))
 })
 
-const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'open-link': onOpenLink, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site), 'follow-again': ({ site }) => followAgain(site) }
+const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, 'open-link': onOpenLink, 'resume-at': onResumeAt, 'resume-point': onResumePoint, resumed: onResumed, picked: onPicked, 'hand-over': startHandOver, 'handed-over': onHandedOver, 'finish-connecting': finishConnecting, 'connect-at-home': connectAtHome, 'take-code': onTakeCode, 'open-options': async () => void (await ext.runtime.openOptionsPage()), 'finish-following': finishFollowing, unfollow: ({ site }) => unfollow(site), 'follow-again': ({ site }) => followAgain(site) }
 
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
@@ -375,6 +418,7 @@ ext.runtime.onConnect.addListener((port) => {
 ext.permissions.onAdded.addListener(() => {
   void finishFollowing()
   finishConnecting().catch((error) => console.warn('KeepTrack: could not connect', error))
+  connectAtHome().catch((error) => console.warn('KeepTrack: could not connect', error))
   startHandOver().catch((error) => console.warn('KeepTrack: the file was not handed over', error))
 })
 ext.storage.onChanged.addListener((changes, area) => {

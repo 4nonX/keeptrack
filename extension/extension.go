@@ -16,7 +16,7 @@ var files embed.FS
 // Unpacked packs the extension for "Load unpacked", in a folder that is named after its version.
 // Chromium remembers an unpacked extension by its folder. Versions before 2.0 had another identity, so
 // one of them replaced in its own folder leaves a record behind that keeps the new one from starting with the browser.
-func Unpacked() ([]byte, error) {
+func Unpacked(server string) ([]byte, error) {
 	data, err := files.ReadFile("manifest.json")
 	if err != nil {
 		return nil, err
@@ -30,21 +30,29 @@ func Unpacked() ([]byte, error) {
 	if manifest.Version == "" {
 		return nil, errors.New("the extension's manifest has no version")
 	}
-	return Zip("keeptrack-extension-" + manifest.Version + "/")
+	return Zip("keeptrack-extension-"+manifest.Version+"/", server)
 }
 
 // Zip packs the extension into one download. The folder, which may be empty,
 // goes in front of every file: browsers that install the archive itself expect none.
-func Zip(folder string) ([]byte, error) {
+// The server is the address it was downloaded from, where "Connect" leads.
+func Zip(folder, server string) ([]byte, error) {
+	home, err := json.Marshal(map[string]string{"server": server})
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	err := fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
+	err = fs.WalkDir(files, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
 		data, err := files.ReadFile(path)
 		if err != nil {
 			return err
+		}
+		if path == "home.json" {
+			data = home
 		}
 		w, err := zw.Create(folder + path)
 		if err != nil {
