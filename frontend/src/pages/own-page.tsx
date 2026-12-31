@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router'
 
 import { messageOf } from '../api'
 import { ItemBrowser } from '../components/item-browser'
+import { ButtonLink } from '../components/ui/button'
 import { Words } from '../components/words'
 import { useItems, usePages, useTitle } from '../hooks'
 import { t } from '../language'
@@ -28,9 +29,9 @@ export function OwnPage() {
     <>
       <header className="page-head">
         <h1>{page.name}</h1>
-        <Link className="button" to={`/add?page=${page.id}`}>
-          <Plus aria-hidden /> {t('Add to this page')}
-        </Link>
+        <ButtonLink icon={Plus} to={`/add?page=${page.id}`}>
+          {t('Add to this page')}
+        </ButtonLink>
       </header>
       <ItemBrowser
         key={page.id}

@@ -1,8 +1,11 @@
-import { useEffect, useState, type ChangeEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
 import { api } from '../api'
 import { Outcome } from '../components/outcome'
+import { Button, FileButton } from '../components/ui/button'
+import { InlineForm, Select } from '../components/ui/field'
+import { Actions, Section } from '../components/ui/layout'
 import { Words } from '../components/words'
 import { kindNames, kinds, nameOf } from '../format'
 import { useAction, useTitle } from '../hooks'
@@ -28,7 +31,11 @@ const counted = (s: ImportSummary) =>
 
 const finished = (summary: ImportSummary) => (
   <Words
-    text={summary.source ? '{source} import finished: {counts}. Cover art arrives in the background. <0>Open the library</0>' : 'Import finished: {counts}. Cover art arrives in the background. <0>Open the library</0>'}
+    text={
+      summary.source
+        ? '{source} import finished: {counts}. Cover art arrives in the background. <0>Open the library</0>'
+        : 'Import finished: {counts}. Cover art arrives in the background. <0>Open the library</0>'
+    }
     tags={[<Link to="/library" />]}
     values={{ source: summary.source, counts: counted(summary) }}
   />
@@ -90,11 +97,6 @@ export function ImportPage() {
   }
 
   const change = (index: number, patch: Partial<Row>) => setRows((old) => old.map((r, i) => (i === index ? { ...r, ...patch } : r)))
-  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = event.target.files?.[0]
-    event.target.value = ''
-    if (chosen) read(await chosen.text())
-  }
 
   const kept = rows.filter((r) => r.keep).length
   if (reviewing)
@@ -115,13 +117,13 @@ export function ImportPage() {
                   </a>
                   {row.entry.known && <span className="known">{t('Already in your library as {name}', { name: nameOf(row.entry.known) })}</span>}
                 </div>
-                <select value={row.kind} aria-label={t('Type')} onChange={(e) => change(i, { kind: e.target.value as Kind })}>
+                <Select value={row.kind} aria-label={t('Type')} onChange={(e) => change(i, { kind: e.target.value as Kind })}>
                   {kinds.map((k) => (
                     <option key={k} value={k}>
                       {kindNames[k]}
                     </option>
                   ))}
-                </select>
+                </Select>
                 {episodic && (
                   <span className="review-numbers">
                     <label>
@@ -141,12 +143,10 @@ export function ImportPage() {
           })}
         </ul>
         <div className="sticky-actions">
-          <button type="button" className="button" onClick={() => setRows([])}>
-            {t('Cancel')}
-          </button>
-          <button type="button" className="button button-main" disabled={kept === 0 || save.isPending} onClick={() => save.mutate()}>
+          <Button onClick={() => setRows([])}>{t('Cancel')}</Button>
+          <Button variant="main" disabled={kept === 0 || save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? t('Importing…') : t('Import {n} pages', { n: kept })}
-          </button>
+          </Button>
         </div>
       </section>
     )
@@ -154,32 +154,26 @@ export function ImportPage() {
   return (
     <section className="narrow">
       <h1>{t('Import')}</h1>
-      <section>
-        <h2>{t('Open tabs and links')}</h2>
+      <Section title={t('Open tabs and links')}>
         <p className="muted">
-          <Words
-            text="The <0>browser extension</0> reads your open tabs for you. Without it, paste addresses here, one per line, with or without titles."
-            tags={[<Link to="/settings#extension" />]}
-          />
+          <Words text="The <0>browser extension</0> reads your open tabs for you. Without it, paste addresses here, one per line, with or without titles." tags={[<Link to="/settings#extension" />]} />
         </p>
         <label className="visually-hidden" htmlFor="links">
           {t('Links')}
         </label>
         <textarea id="links" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'https://example.com/show/episode-5\nhttps://www.youtube.com/watch?v=…'} />
-        <div className="row">
-          <button type="button" className="button button-main" disabled={!text.trim() || parse.isPending} onClick={() => read(text)}>
+        <Actions>
+          <Button variant="main" disabled={!text.trim() || parse.isPending} onClick={() => read(text)}>
             {parse.isPending ? t('Reading…') : t('Read links')}
-          </button>
-          <label className="button file-button">
+          </Button>
+          <FileButton accept=".html,.htm,.txt,.md" onFile={(chosen) => void chosen.text().then(read)}>
             {t('Open a bookmarks file')}
-            <input type="file" accept=".html,.htm,.txt,.md" onChange={(e) => void readFile(e)} />
-          </label>
-        </div>
+          </FileButton>
+        </Actions>
         <Outcome action={parse} />
         <Outcome action={save}>{finished}</Outcome>
-      </section>
-      <section>
-        <h2>{t('List from another service')}</h2>
+      </Section>
+      <Section title={t('List from another service')}>
         <p>{t('Choose the file you exported there. KeepTrack recognises it by itself, and importing it again later adds nothing twice.')}</p>
         <ul className="sources">
           <li>
@@ -198,47 +192,30 @@ export function ImportPage() {
             <strong>MyAnimeList</strong>: {t('Profile, Export. Many anime sites offer the same format.')}
           </li>
         </ul>
-        <div className="row">
-          <label className="button file-button">
+        <Actions>
+          <FileButton accept=".csv,.zip,.xml,.gz" disabled={file.isPending} onFile={(chosen) => file.mutate(chosen)}>
             {file.isPending ? t('Importing…') : t('Choose file')}
-            <input
-              type="file"
-              accept=".csv,.zip,.xml,.gz"
-              disabled={file.isPending}
-              onChange={(e) => {
-                const chosen = e.target.files?.[0]
-                e.target.value = ''
-                if (chosen) file.mutate(chosen)
-              }}
-            />
-          </label>
-        </div>
+          </FileButton>
+        </Actions>
         <Outcome action={file} busy={t('Importing your file. A long list can take a few minutes.')}>
           {finished}
         </Outcome>
         <p className="muted">
           <Words text="Using more than one service side by side? <0>Connect them</0> and they stay in step without files." tags={[<Link to="/connections" />]} />
         </p>
-      </section>
-      <section>
-        <h2>{t('AniList profile')}</h2>
+      </Section>
+      <Section title={t('AniList profile')}>
         <p className="muted">{t('Your AniList list has to be public. No password is needed.')}</p>
-        <form
-          className="joined"
-          onSubmit={(e) => {
-            e.preventDefault()
-            anilist.mutate()
-          }}
-        >
+        <InlineForm onSubmit={() => anilist.mutate()}>
           <input aria-label={t('AniList user name')} placeholder={t('User name')} required value={user} onChange={(e) => setUser(e.target.value)} />
-          <button type="submit" className="button" disabled={anilist.isPending}>
+          <Button type="submit" disabled={anilist.isPending}>
             {anilist.isPending ? t('Importing…') : t('Import')}
-          </button>
-        </form>
+          </Button>
+        </InlineForm>
         <Outcome action={anilist} busy={t('Importing your AniList list. A long one can take a few minutes.')}>
           {finished}
         </Outcome>
-      </section>
+      </Section>
     </section>
   )
 }

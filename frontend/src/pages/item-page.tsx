@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Heart, Minus, Plus, RotateCcw, Trash2 } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Check as CheckMark, ChevronLeft, ChevronRight, ExternalLink, Heart, Minus, Plus, RotateCcw, Trash2, type LucideIcon } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError, api, messageOf } from '../api'
@@ -9,6 +9,11 @@ import { Dialog } from '../components/dialog'
 import { Outcome } from '../components/outcome'
 import { progressText, Ticks } from '../components/progress'
 import { TitleSearch } from '../components/title-search'
+import { Button, ButtonAnchor, FileButton, IconButton, TextButton } from '../components/ui/button'
+import { Check, Field, FieldLabel, InlineForm, Select } from '../components/ui/field'
+import { Actions, Notice, Section } from '../components/ui/layout'
+import { List, ListRow, RowButton } from '../components/ui/list'
+import { Rating } from '../components/ui/rating'
 import { ago, airs, clock, episodeLabel, isEpisodic, kindNames, kinds, nameOf, onDate, openTarget, statuses, statusName } from '../format'
 import { useAction, useItem, useItems, usePages, useTitle } from '../hooks'
 import { inSentence, locale, said, t } from '../language'
@@ -27,8 +32,7 @@ export function ItemPage() {
   const item = useItem(id)
   useTitle(item.data ? nameOf(item.data) : '')
   if (item.isPending) return null
-  if (item.isError)
-    return <p className="problem">{item.error instanceof ApiError && item.error.status === 404 ? t('This item is no longer in your library.') : messageOf(item.error)}</p>
+  if (item.isError) return <p className="problem">{item.error instanceof ApiError && item.error.status === 404 ? t('This item is no longer in your library.') : messageOf(item.error)}</p>
   return <ItemView key={item.data.id} item={item.data} />
 }
 
@@ -86,77 +90,61 @@ function ItemView({ item }: { item: Detail }) {
               ))}
             </p>
           )}
-          <div className="item-actions">
+          <Actions>
             {target && (
-              <a className="button button-main" href={target.url} target="_blank" rel="noreferrer">
-                <ExternalLink aria-hidden /> {target.label}
-              </a>
+              <ButtonAnchor variant="main" icon={ExternalLink} href={target.url} target="_blank" rel="noreferrer">
+                {target.label}
+              </ButtonAnchor>
             )}
-            <select aria-label={t('Status')} value={item.status} onChange={(e) => update.mutate({ status: e.target.value as Status })}>
+            <Select aria-label={t('Status')} value={item.status} onChange={(e) => update.mutate({ status: e.target.value as Status })}>
               {statuses.map((s) => (
                 <option key={s} value={s}>
                   {statusName(item, s)}
                 </option>
               ))}
-            </select>
-            <button
-              type="button"
-              className="icon-button"
-              aria-pressed={item.favorite}
-              aria-label={t('Favorite')}
-              onClick={() => update.mutate({ favorite: !item.favorite })}
-            >
-              <Heart aria-hidden />
-            </button>
+            </Select>
+            <IconButton icon={Heart} aria-pressed={item.favorite} label={t('Favorite')} onClick={() => update.mutate({ favorite: !item.favorite })} />
             {item.status === 'completed' && item.kind !== 'link' && (
-              <button type="button" className="button" disabled={rewatch.isPending} onClick={() => rewatch.mutate(true)}>
-                <RotateCcw aria-hidden /> {again}
-              </button>
+              <Button icon={RotateCcw} disabled={rewatch.isPending} onClick={() => rewatch.mutate(true)}>
+                {again}
+              </Button>
             )}
-          </div>
+          </Actions>
         </header>
       </div>
 
       {item.rewatching && (
-        <p className="notice">
+        <Notice>
           {t(
             item.kind === 'book'
               ? 'You are reading this for the {nth} time. What you read before is still in the history.'
               : 'You are watching this for the {nth} time. What you watched before is still in the history.',
             { nth: item.rewatches + 2 },
           )}{' '}
-          <button type="button" className="link" disabled={rewatch.isPending} onClick={() => rewatch.mutate(false)}>
+          <TextButton disabled={rewatch.isPending} onClick={() => rewatch.mutate(false)}>
             {t('Stop, and mark it as completed again')}
-          </button>
-        </p>
+          </TextButton>
+        </Notice>
       )}
       {item.meta_state === 'pending' && (
-        <p className="notice">
+        <Notice>
           {item.meta_error ? t('The title database did not answer, so this will be retried. Reason: {reason}.', { reason: said(item.meta_error) }) : t('Looking up cover art and details…')}
-        </p>
+        </Notice>
       )}
       {item.meta_state === 'unmatched' && (
-        <p className="notice">
-          {t('No database entry matched this title.')}{' '}
-          <button type="button" className="link" onClick={() => setPanel('match')}>
-            {t('Find it yourself')}
-          </button>
-        </p>
+        <Notice>
+          {t('No database entry matched this title.')} <TextButton onClick={() => setPanel('match')}>{t('Find it yourself')}</TextButton>
+        </Notice>
       )}
 
       <div className="item-columns">
         <div>
           {isEpisodic(item) && (
-            <section>
-              <h2>{t('Progress')}</h2>
+            <Section title={t('Progress')}>
               <div className="stepper">
-                <button type="button" className="icon-button" aria-label={t('One episode back')} disabled={advance.isPending || item.watched_count === 0} onClick={() => advance.mutate(-1)}>
-                  <Minus aria-hidden />
-                </button>
+                <IconButton icon={Minus} label={t('One episode back')} disabled={advance.isPending || item.watched_count === 0} onClick={() => advance.mutate(-1)} />
                 <strong className="nums">{progressText(item) || t('Not started')}</strong>
-                <button type="button" className="icon-button" aria-label={t('One episode forward')} disabled={advance.isPending || item.next_episode === 0} onClick={() => advance.mutate(1)}>
-                  <Plus aria-hidden />
-                </button>
+                <IconButton icon={Plus} label={t('One episode forward')} disabled={advance.isPending || item.next_episode === 0} onClick={() => advance.mutate(1)} />
               </div>
               <Ticks item={item} />
               {item.next_airs_at && (
@@ -167,21 +155,17 @@ function ItemView({ item }: { item: Detail }) {
                 </p>
               )}
               {episodes.length > 0 && <Episodes item={item} episodes={episodes} onPick={(season, episode) => update.mutate({ progress_season: season, progress_episode: episode })} />}
-            </section>
+            </Section>
           )}
           {item.kind === 'book' && <Pages item={item} save={(page) => edit.mutate({ progress_episode: page })} />}
           {!isEpisodic(item) && item.duration_seconds > 0 && (
-            <section>
-              <h2>{t('Progress')}</h2>
-              <p className="nums">
-                {t('{time} of {length}', { time: clock(item.position_seconds), length: clock(item.duration_seconds) })}
-              </p>
+            <Section title={t('Progress')}>
+              <p className="nums">{t('{time} of {length}', { time: clock(item.position_seconds), length: clock(item.duration_seconds) })}</p>
               <Ticks item={item} />
-            </section>
+            </Section>
           )}
           {(item.description || item.simkl_url) && (
-            <section>
-              <h2>{t('About')}</h2>
+            <Section title={t('About')}>
               {item.description && <p className="description">{item.description}</p>}
               {item.description && item.provider_url && item.provider !== 'youtube' && (
                 <p>
@@ -197,7 +181,7 @@ function ItemView({ item }: { item: Detail }) {
                   </a>
                 </p>
               )}
-            </section>
+            </Section>
           )}
           {item.kind !== 'link' && <History item={item} history={history} onAdd={() => setPanel('viewing')} />}
         </div>
@@ -206,47 +190,25 @@ function ItemView({ item }: { item: Detail }) {
           <Links item={item} links={links} />
           {numbering.length > 0 && <Counting item={item} rules={numbering} />}
           <OnPages item={item} />
-          <section>
-            <h2 id="rating-label">{t('Your rating')}</h2>
-            <div className="rating" role="group" aria-labelledby="rating-label">
-              {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                <button key={n} type="button" aria-pressed={(item.rating ?? 0) >= n} aria-label={t('{rating} of 10', { rating: n })} onClick={() => update.mutate({ rating: item.rating === n ? 0 : n })}>
-                  {n}
-                </button>
-              ))}
-            </div>
-          </section>
+          <Section title={<span id="rating-label">{t('Your rating')}</span>}>
+            <Rating labelledBy="rating-label" value={item.rating ?? 0} onPick={(rating) => update.mutate({ rating })} />
+          </Section>
           <Notes item={item} save={(patch) => edit.mutate(patch)} />
-          <section>
-            <h2>{t('Manage')}</h2>
+          <Section title={t('Manage')}>
             <div className="stack">
-              <button type="button" className="button" onClick={() => setPanel('edit')}>
-                {t('Edit title and type')}
-              </button>
-              {item.kind === 'movie' && item.provider && (
-                <button type="button" className="button" onClick={() => setPanel('version')}>
-                  {t('Add another version')}
-                </button>
-              )}
-              {item.kind !== 'link' && item.kind !== 'video' && (
-                <button type="button" className="button" onClick={() => setPanel('match')}>
-                  {item.kind === 'book' ? t('Wrong book? Match again') : t('Wrong show? Match again')}
-                </button>
-              )}
-              <button type="button" className="button" onClick={() => setPanel('cover')}>
-                {t('Change cover')}
-              </button>
-              <button type="button" className="button" onClick={() => setPanel('merge')}>
-                {t('Merge with another item')}
-              </button>
-              <button type="button" className="button" disabled={refresh.isPending} onClick={() => refresh.mutate()}>
+              <Button onClick={() => setPanel('edit')}>{t('Edit title and type')}</Button>
+              {item.kind === 'movie' && item.provider && <Button onClick={() => setPanel('version')}>{t('Add another version')}</Button>}
+              {item.kind !== 'link' && item.kind !== 'video' && <Button onClick={() => setPanel('match')}>{item.kind === 'book' ? t('Wrong book? Match again') : t('Wrong show? Match again')}</Button>}
+              <Button onClick={() => setPanel('cover')}>{t('Change cover')}</Button>
+              <Button onClick={() => setPanel('merge')}>{t('Merge with another item')}</Button>
+              <Button disabled={refresh.isPending} onClick={() => refresh.mutate()}>
                 {t('Refresh details')}
-              </button>
-              <button type="button" className="button button-danger" onClick={() => setPanel('delete')}>
-                <Trash2 aria-hidden /> {t('Delete')}
-              </button>
+              </Button>
+              <Button variant="danger" icon={Trash2} onClick={() => setPanel('delete')}>
+                {t('Delete')}
+              </Button>
             </div>
-          </section>
+          </Section>
         </aside>
       </div>
 
@@ -263,8 +225,7 @@ function ItemView({ item }: { item: Detail }) {
 
 function Pages({ item, save }: { item: Item; save: (page: number) => void }) {
   return (
-    <section>
-      <h2>{t('Progress')}</h2>
+    <Section title={t('Progress')}>
       <form
         className="stepper"
         key={item.progress_episode}
@@ -274,14 +235,12 @@ function Pages({ item, save }: { item: Item; save: (page: number) => void }) {
         }}
       >
         <label htmlFor="page">{t('On page')}</label>
-        <input id="page" name="page" type="number" className="page-number" min={0} max={item.total_episodes || 10000} defaultValue={item.progress_episode} />
+        <input id="page" name="page" type="number" min={0} max={item.total_episodes || 10000} defaultValue={item.progress_episode} />
         {item.total_episodes > 0 && <span className="muted">{t('of {total}', { total: item.total_episodes })}</span>}
-        <button type="submit" className="button">
-          {t('Save')}
-        </button>
+        <Button type="submit">{t('Save')}</Button>
       </form>
       <Ticks item={item} />
-    </section>
+    </Section>
   )
 }
 
@@ -290,17 +249,15 @@ function Episodes({ item, episodes, onPick }: { item: Item; episodes: Episode[];
   const [season, setSeason] = useState(() => (seasons.includes(item.next_season) ? item.next_season : (seasons.at(-1) ?? 1)))
   const index = seasons.indexOf(season)
   const isSeen = (e: Episode) => e.season < item.progress_season || (e.season === item.progress_season && e.number <= item.progress_episode)
-  const step = (by: number, label: string, icon: ReactNode) => (
-    <button type="button" className="icon-button" aria-label={label} disabled={seasons[index + by] === undefined} onClick={() => setSeason(seasons[index + by] ?? season)}>
-      {icon}
-    </button>
+  const step = (by: number, label: string, Icon: LucideIcon) => (
+    <IconButton icon={Icon} label={label} disabled={seasons[index + by] === undefined} onClick={() => setSeason(seasons[index + by] ?? season)} />
   )
   return (
     <>
       <div className="season-head">
-        {step(-1, t('Previous season'), <ChevronLeft aria-hidden />)}
+        {step(-1, t('Previous season'), ChevronLeft)}
         <h3>{t('Season {season}', { season })}</h3>
-        {step(1, t('Next season'), <ChevronRight aria-hidden />)}
+        {step(1, t('Next season'), ChevronRight)}
       </div>
       <ol className="episodes">
         {episodes
@@ -310,16 +267,15 @@ function Episodes({ item, episodes, onPick }: { item: Item; episodes: Episode[];
             const future = e.airs_at !== null && new Date(e.airs_at) > new Date()
             return (
               <li key={e.number} className={seen ? 'seen' : future ? 'unaired' : ''}>
-                <button
-                  type="button"
+                <RowButton
                   aria-pressed={seen}
                   title={seen ? t('Mark this and later episodes as not watched') : t('Mark as watched up to here')}
                   onClick={() => onPick(e.season, seen ? e.number - 1 : e.number)}
                 >
                   <span className="nums">{e.number}</span>
                   <span>{e.name}</span>
-                  {seen ? <Check aria-hidden /> : <span className="muted">{e.airs_at ? onDate(e.airs_at) : ''}</span>}
-                </button>
+                  {seen ? <CheckMark aria-hidden /> : <span className="muted">{e.airs_at ? onDate(e.airs_at) : ''}</span>}
+                </RowButton>
               </li>
             )
           })}
@@ -333,37 +289,34 @@ function Links({ item, links }: { item: Detail; links: NonNullable<Detail['links
   const add = useAction({ run: () => api('POST', `/items/${item.id}/links`, { url }), onDone: () => setUrl(''), done: t('Link added') })
   const remove = useAction({ run: (link: string) => api('DELETE', `/items/${item.id}/links/${link}`), done: t('Link removed') })
   return (
-    <section>
-      <h2>{item.kind === 'book' ? t('Links') : t('Where you watch it')}</h2>
-      <ul className="links">
+    <Section title={item.kind === 'book' ? t('Links') : t('Where you watch it')}>
+      <List>
         {links.map((link) => (
-          <li key={link.id}>
-            <a href={link.url} target="_blank" rel="noreferrer" title={link.page_title || link.url}>
-              {link.site}
-            </a>
-            <span className="muted">
-              {link.episode > 0 && `${link.season === 0 ? t('special {episode}', { episode: link.episode }) : t('ep. {episode}', { episode: link.episode })}, `}
-              {ago(link.visited_at)}
-            </span>
-            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name: link.site })} onClick={() => remove.mutate(link.id)}>
-              <Minus aria-hidden />
-            </button>
-          </li>
+          <ListRow
+            key={link.id}
+            title={
+              <a href={link.url} target="_blank" rel="noreferrer" title={link.page_title || link.url}>
+                {link.site}
+              </a>
+            }
+            note={
+              <>
+                {link.episode > 0 && `${link.season === 0 ? t('special {episode}', { episode: link.episode }) : t('ep. {episode}', { episode: link.episode })}, `}
+                {ago(link.visited_at)}
+              </>
+            }
+          >
+            <IconButton quiet icon={Trash2} label={t('Remove {name}', { name: link.site })} onClick={() => remove.mutate(link.id)} />
+          </ListRow>
         ))}
-      </ul>
-      <form
-        className="joined"
-        onSubmit={(e) => {
-          e.preventDefault()
-          add.mutate()
-        }}
-      >
+      </List>
+      <InlineForm onSubmit={() => add.mutate()}>
         <input type="url" required placeholder="https://" aria-label={t('Address of a page')} value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button type="submit" className="button" disabled={add.isPending}>
+        <Button type="submit" disabled={add.isPending}>
           {t('Add')}
-        </button>
-      </form>
-    </section>
+        </Button>
+      </InlineForm>
+    </Section>
   )
 }
 
@@ -376,43 +329,38 @@ function History({ item, history, onAdd }: { item: Item; history: Watch[]; onAdd
   }
   const shown = all ? history : history.slice(0, 30)
   return (
-    <section>
-      <header className="section-head">
-        <h2>{t('History')}</h2>
-        <button type="button" className="link" onClick={onAdd}>
-          {t('Add an entry')}
-        </button>
-      </header>
+    <Section title={t('History')} aside={<TextButton onClick={onAdd}>{t('Add an entry')}</TextButton>}>
       {history.length === 0 && <p className="muted">{item.kind === 'book' ? t('No days are noted yet.') : t('Nothing has been watched yet.')}</p>}
-      <ul className="history">
+      <List className="history">
         {shown.map((w) => (
-          <li key={w.id}>
-            <span>
-              {name(w)}
-              {w.times > 1 && <span className="muted">, {t('{nth} time', { nth: w.times })}</span>}
-              {!w.finished && w.duration_seconds > 0 && <span className="muted nums"> {t('stopped at {time}', { time: clock(w.position_seconds) })}</span>}
-            </span>
+          <ListRow
+            key={w.id}
+            title={
+              <>
+                {name(w)}
+                {w.times > 1 && <span className="muted">, {t('{nth} time', { nth: w.times })}</span>}
+                {!w.finished && w.duration_seconds > 0 && <span className="muted nums"> {t('stopped at {time}', { time: clock(w.position_seconds) })}</span>}
+              </>
+            }
+            note={
+              <>
+                {w.site && `${w.site}, `}
+                {ago(w.last_at)}
+              </>
+            }
+          >
             {w.resume_url && (
               <a className="nums" href={w.resume_url} target="_blank" rel="noreferrer">
                 {t('Resume at {time}', { time: clock(w.position_seconds) })}
               </a>
             )}
-            <span className="muted">
-              {w.site && `${w.site}, `}
-              {ago(w.last_at)}
-            </span>
-            <button type="button" className="icon-button" aria-label={t('Remove {name} from the history', { name: name(w) })} disabled={remove.isPending} onClick={() => remove.mutate(w)}>
-              <Minus aria-hidden />
-            </button>
-          </li>
+
+            <IconButton quiet icon={Trash2} label={t('Remove {name} from the history', { name: name(w) })} disabled={remove.isPending} onClick={() => remove.mutate(w)} />
+          </ListRow>
         ))}
-      </ul>
-      {shown.length < history.length && (
-        <button type="button" className="button" onClick={() => setAll(true)}>
-          {t('Show all {n}', { n: history.length })}
-        </button>
-      )}
-    </section>
+      </List>
+      {shown.length < history.length && <Button onClick={() => setAll(true)}>{t('Show all {n}', { n: history.length })}</Button>}
+    </Section>
   )
 }
 
@@ -427,23 +375,16 @@ function counting(item: Item, rule: Numbering): string {
 function Counting({ item, rules }: { item: Item; rules: Numbering[] }) {
   const forget = useAction({ run: (rule: Numbering) => api('DELETE', `/items/${item.id}/numbering/${rule.id}`), done: t('Forgotten') })
   return (
-    <section>
-      <h2>{t('Episode numbers')}</h2>
+    <Section title={t('Episode numbers')}>
       <p className="muted">{t('Learnt from your corrections.')}</p>
-      <ul className="history">
+      <List className="history">
         {rules.map((rule) => (
-          <li key={rule.id}>
-            <span>
-              {rule.site}
-              <span className="muted counting">{counting(item, rule)}</span>
-            </span>
-            <button type="button" className="icon-button" aria-label={t('Forget the correction for {name}', { name: rule.site })} disabled={forget.isPending} onClick={() => forget.mutate(rule)}>
-              <Minus aria-hidden />
-            </button>
-          </li>
+          <ListRow key={rule.id} title={rule.site} note={counting(item, rule)}>
+            <IconButton quiet icon={Trash2} label={t('Forget the correction for {name}', { name: rule.site })} disabled={forget.isPending} onClick={() => forget.mutate(rule)} />
+          </ListRow>
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   )
 }
 
@@ -469,29 +410,24 @@ function ViewingDialog({ item, onClose }: { item: Item; onClose: () => void }) {
     <Dialog title={t('Add to the history')} onClose={onClose}>
       <form className="fields" onSubmit={submit}>
         {item.kind === 'tv' && (
-          <label>
-            {t('Season, 0 for specials')}
+          <Field label={t('Season, 0 for specials')}>
             <input name="season" type="number" min={0} max={200} required defaultValue={item.next_season || item.progress_season} />
-          </label>
+          </Field>
         )}
         {isEpisodic(item) && (
-          <label>
-            {t('Episode')}
+          <Field label={t('Episode')}>
             <input name="episode" type="number" min={0.1} max={10000} step="any" required defaultValue={item.next_episode || ''} />
-          </label>
+          </Field>
         )}
-        {item.kind === 'anime' && (
-          <label className="check">
-            <input name="special" type="checkbox" /> {t('It is a special')}
-          </label>
-        )}
-        <label>
-          {t('Day')}
+        {item.kind === 'anime' && <Check name="special">{t('It is a special')}</Check>}
+        <Field label={t('Day')}>
           <input name="day" type="date" min="1900-01-01" max={day} required defaultValue={day} />
-        </label>
-        <button type="submit" className="button button-main" disabled={add.isPending}>
-          {t('Add')}
-        </button>
+        </Field>
+        <Actions>
+          <Button variant="main" type="submit" disabled={add.isPending}>
+            {t('Add')}
+          </Button>
+        </Actions>
       </form>
     </Dialog>
   )
@@ -509,17 +445,16 @@ function VersionDialog({ item, onClose, onDone }: { item: Item; onClose: () => v
         }}
       >
         <p>
-          {item.version
-            ? t('It gets its own progress, rating and history, next to the {name} version.', { name: item.version })
-            : t('It gets its own progress, rating and history, next to this one.')}
+          {item.version ? t('It gets its own progress, rating and history, next to the {name} version.', { name: item.version }) : t('It gets its own progress, rating and history, next to this one.')}
         </p>
-        <label>
-          {t('Version')}
+        <Field label={t('Version')}>
           <input name="version" required maxLength={100} placeholder={t('Director’s Cut')} />
-        </label>
-        <button type="submit" className="button button-main" disabled={add.isPending}>
-          {t('Add')}
-        </button>
+        </Field>
+        <Actions>
+          <Button variant="main" type="submit" disabled={add.isPending}>
+            {t('Add')}
+          </Button>
+        </Actions>
       </form>
     </Dialog>
   )
@@ -538,24 +473,21 @@ function OnPages({ item }: { item: Detail }) {
   if (own.length === 0) return null
   const checked = (page: Page) => (put.isPending && put.variables.page.id === page.id ? put.variables.on : isOn(item, page))
   return (
-    <section>
-      <h2>{t('On your pages')}</h2>
+    <Section title={t('On your pages')}>
       <div className="stack">
         {own.map((page) => (
-          <label key={page.id} className="check">
-            <input type="checkbox" checked={checked(page)} disabled={put.isPending} onChange={(e) => put.mutate({ page, on: e.target.checked })} />
+          <Check key={page.id} checked={checked(page)} disabled={put.isPending} onChange={(e) => put.mutate({ page, on: e.target.checked })}>
             {page.name}
-          </label>
+          </Check>
         ))}
       </div>
-    </section>
+    </Section>
   )
 }
 
 function Notes({ item, save }: { item: Item; save: (patch: Patch) => void }) {
   return (
-    <section>
-      <h2>{t('Notes and tags')}</h2>
+    <Section title={t('Notes and tags')}>
       <label className="visually-hidden" htmlFor="notes">
         {t('Notes')}
       </label>
@@ -570,7 +502,7 @@ function Notes({ item, save }: { item: Item; save: (patch: Patch) => void }) {
         key={`t${item.tags.join()}`}
         onBlur={(e) => e.target.value !== item.tags.join(', ') && save({ tags: e.target.value.split(',') })}
       />
-    </section>
+    </Section>
   )
 }
 
@@ -596,55 +528,50 @@ function EditDialog({ item, busy, onClose, save }: { item: Item; busy: boolean; 
   return (
     <Dialog title={t('Edit title and type')} onClose={onClose}>
       <form className="fields" onSubmit={submit}>
-        <label>
-          {t('Title')}
+        <Field label={t('Title')}>
           <input name="title" defaultValue={item.title} required />
-        </label>
+        </Field>
         {item.kind === 'movie' && (
-          <label>
-            {t('Version, empty for the usual one')}
+          <Field label={t('Version, empty for the usual one')}>
             <input name="version" defaultValue={item.version} maxLength={100} placeholder={t('Director’s Cut')} />
-          </label>
+          </Field>
         )}
-        <label>
-          {t('Type')}
-          <select name="kind" defaultValue={item.kind}>
+        <Field label={t('Type')}>
+          <Select name="kind" defaultValue={item.kind}>
             {kinds.map((k) => (
               <option key={k} value={k}>
                 {kindNames[k]}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
         {item.kind === 'book' && (
-          <label>
-            {t('Pages in your edition, 0 if unknown')}
+          <Field label={t('Pages in your edition, 0 if unknown')}>
             <input name="total" type="number" min={0} max={10000} defaultValue={item.total_episodes} />
-          </label>
+          </Field>
         )}
         {isEpisodic(item) && (
           <>
             {item.kind === 'tv' && (
-              <label>
-                {t('Watched up to season')}
+              <Field label={t('Watched up to season')}>
                 <input name="season" type="number" min={1} max={200} defaultValue={item.progress_season} />
-              </label>
+              </Field>
             )}
-            <label>
-              {t('Watched up to episode')}
+            <Field label={t('Watched up to episode')}>
               <input name="episode" type="number" min={0} max={10000} defaultValue={item.progress_episode} />
-            </label>
+            </Field>
             {item.meta_state !== 'matched' && (
-              <label>
-                {t('Episodes in total, 0 if unknown')}
+              <Field label={t('Episodes in total, 0 if unknown')}>
                 <input name="total" type="number" min={0} max={10000} defaultValue={item.total_episodes} />
-              </label>
+              </Field>
             )}
           </>
         )}
-        <button type="submit" className="button button-main" disabled={busy}>
-          {t('Save')}
-        </button>
+        <Actions>
+          <Button variant="main" type="submit" disabled={busy}>
+            {t('Save')}
+          </Button>
+        </Actions>
       </form>
     </Dialog>
   )
@@ -660,24 +587,16 @@ function MatchDialog({ item, onClose, onDone }: { item: Item; onClose: () => voi
   })
   return (
     <Dialog title={t('Which title is it?')} onClose={onClose}>
-      <form
-        className="joined"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setQuery(text.trim())
-        }}
-      >
+      <InlineForm onSubmit={() => setQuery(text.trim())}>
         <input aria-label={t('Title')} value={text} onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="button">
-          {t('Search')}
-        </button>
-      </form>
+        <Button type="submit">{t('Search')}</Button>
+      </InlineForm>
       <TitleSearch
         query={query}
         action={(hit) => (
-          <button type="button" className="button" disabled={match.isPending} onClick={() => match.mutate({ provider: hit.provider, id: hit.id })}>
+          <Button disabled={match.isPending} onClick={() => match.mutate({ provider: hit.provider, id: hit.id })}>
             {hit.known_id && hit.known_id !== item.id ? t('Merge into this') : t('This one')}
-          </button>
+          </Button>
         )}
       />
     </Dialog>
@@ -695,31 +614,23 @@ function CoverDialog({ item, onClose }: { item: Item; onClose: () => void }) {
   return (
     <Dialog title={t('Change cover')} onClose={onClose}>
       <div className="fields">
-        <label>
-          {t('Image file')}
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-            disabled={set.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) set.mutate(file)
-            }}
-          />
-        </label>
+        <Actions>
+          <FileButton accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={set.isPending} onFile={(file) => set.mutate(file)}>
+            {t('Image file')}
+          </FileButton>
+        </Actions>
         <form
           onSubmit={(e) => {
             e.preventDefault()
             set.mutate(url)
           }}
         >
-          <label htmlFor="cover-url">{t('Or the address of an image')}</label>
+          <FieldLabel htmlFor="cover-url">{t('Or the address of an image')}</FieldLabel>
           <div className="joined">
             <input id="cover-url" type="url" required placeholder="https://" value={url} onChange={(e) => setUrl(e.target.value)} />
-            <button type="submit" className="button" disabled={set.isPending}>
+            <Button type="submit" disabled={set.isPending}>
               {t('Use it')}
-            </button>
+            </Button>
           </div>
         </form>
         <Outcome action={set} busy={t('Loading the image…')} />
@@ -738,19 +649,15 @@ function MergeDialog({ item, onClose, onDone }: { item: Item; onClose: () => voi
     <Dialog title={t('Merge with another item')} onClose={onClose}>
       <p>{t('The links, history and furthest progress of “{name}” move to the item you choose. This can’t be undone.', { name: nameOf(item) })}</p>
       <input type="search" aria-label={t('Filter')} placeholder={t('Filter by title')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-      <ul className="hits">
+      <List className="hits">
         {others.map((o) => (
-          <li key={o.id}>
-            <span className="hit-text">
-              <strong>{nameOf(o)}</strong>
-              <span className="muted">{kindNames[o.kind]}</span>
-            </span>
-            <button type="button" className="button" disabled={merge.isPending} onClick={() => merge.mutate(o.id)}>
+          <ListRow key={o.id} title={nameOf(o)} note={kindNames[o.kind]}>
+            <Button disabled={merge.isPending} onClick={() => merge.mutate(o.id)}>
               {t('Merge into this')}
-            </button>
-          </li>
+            </Button>
+          </ListRow>
         ))}
-      </ul>
+      </List>
     </Dialog>
   )
 }
@@ -760,14 +667,12 @@ function DeleteDialog({ item, onClose, onDone }: { item: Item; onClose: () => vo
   return (
     <Dialog title={t('Delete “{name}”?', { name: nameOf(item) })} onClose={onClose}>
       <p>{t('Its progress, history, notes and links go with it. This can’t be undone.')}</p>
-      <div className="dialog-actions">
-        <button type="button" className="button" onClick={onClose}>
-          {t('Keep it')}
-        </button>
-        <button type="button" className="button button-danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+      <Actions>
+        <Button onClick={onClose}>{t('Keep it')}</Button>
+        <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
           {t('Delete')}
-        </button>
-      </div>
+        </Button>
+      </Actions>
     </Dialog>
   )
 }

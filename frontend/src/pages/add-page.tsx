@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import { api } from '../api'
 import { TitleSearch } from '../components/title-search'
+import { Button, ButtonLink } from '../components/ui/button'
+import { FieldLabel } from '../components/ui/field'
+import { Actions } from '../components/ui/layout'
 import { useAction, usePages, useTitle } from '../hooks'
 import { t } from '../language'
 import type { Item, SearchHit, Status } from '../types'
@@ -55,39 +58,35 @@ export function AddPage() {
   return (
     <section className="narrow">
       <h1>{page ? t('Add to {name}', { name: page.name ?? '' }) : t('Add something to watch or read')}</h1>
-      <form className="add-form" onSubmit={submit}>
-        <label htmlFor="add-text">{t('Title or web address')}</label>
+      <form className="fields" onSubmit={submit}>
+        <FieldLabel htmlFor="add-text">{t('Title or web address')}</FieldLabel>
         <div className="joined">
           <input id="add-text" value={text} onChange={(e) => setText(e.target.value)} autoFocus required autoComplete="off" />
-          <button type="submit" className="button button-main" disabled={addLink.isPending}>
+          <Button variant="main" type="submit" disabled={addLink.isPending}>
             {link ? t('Save link') : t('Search')}
-          </button>
+          </Button>
         </div>
-        <p className="muted">
-          {addLink.isPending ? t('Reading the page…') : t('Any address works: an episode, a YouTube video, or a page you want to come back to.')}
-        </p>
+        <p className="muted">{addLink.isPending ? t('Reading the page…') : t('Any address works: an episode, a YouTube video, or a page you want to come back to.')}</p>
       </form>
       {!link && (
         <TitleSearch
           query={query}
           action={(hit) =>
             hit.known_id && page ? (
-              <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
+              <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
                 {t('In library, put on this page')}
-              </button>
+              </Button>
             ) : hit.known_id ? (
-              <Link className="button" to={`/item/${hit.known_id}`}>
-                {t('In library')}
-              </Link>
+              <ButtonLink to={`/item/${hit.known_id}`}>{t('In library')}</ButtonLink>
             ) : (
-              <span className="hit-actions">
-                <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
+              <Actions>
+                <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
                   {hit.kind === 'book' ? t('Want to read') : t('Plan')}
-                </button>
-                <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'watching' })}>
+                </Button>
+                <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'watching' })}>
                   {hit.kind === 'book' ? t('Reading') : t('Watching')}
-                </button>
-              </span>
+                </Button>
+              </Actions>
             )
           }
         />

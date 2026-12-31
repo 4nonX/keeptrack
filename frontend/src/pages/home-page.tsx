@@ -7,6 +7,8 @@ import { Cover } from '../components/cover'
 import { FilterBar } from '../components/filter-bar'
 import { Entries } from '../components/poster'
 import { progressText, Ticks } from '../components/progress'
+import { Button, ButtonAnchor, ButtonLink } from '../components/ui/button'
+import { Actions, Section, SectionHead } from '../components/ui/layout'
 import { Words } from '../components/words'
 import { filtered, useFilters, type Filters } from '../filters'
 import { airs, caughtUp, clock, episodeLabel, isEpisodic, nameOf, openTarget, stoppedIn } from '../format'
@@ -39,7 +41,7 @@ export function HomePage() {
       {filtering && found.length === 0 ? (
         <p className="muted">{t('Nothing on this page matches these filters.')}</p>
       ) : (
-        look.home.map((section) => <Section key={section} name={section} items={found} filters={here} filtering={filtering} />)
+        look.home.map((section) => <HomeSection key={section} name={section} items={found} filters={here} filtering={filtering} />)
       )}
       {look.home.length === 0 && (
         <p className="muted">
@@ -69,7 +71,7 @@ const shelfLength = 12
 /** How many titles of each group show until the person looks for something. */
 const groupLength = 6
 
-function Section({ name, items, filters, filtering }: { name: string; items: Item[]; filters: Filters; filtering: boolean }) {
+function HomeSection({ name, items, filters, filtering }: { name: string; items: Item[]; filters: Filters; filtering: boolean }) {
   const { look } = useLook()
   const section = sections[name]
   if (!section) return null
@@ -89,23 +91,18 @@ function Section({ name, items, filters, filtering }: { name: string; items: Ite
   const complete = name === 'waiting' || (name === 'planned' && (filtering || Boolean(filters.kind)))
   if (filters.kind)
     return (
-      <section>
-        <header className="section-head">
-          <h2>{sectionNames[name]}</h2>
-          {!complete && found.length > shelfLength && <Link to={inLibrary(filters.kind)}>{t('All {n}', { n: found.length })}</Link>}
-        </header>
+      <Section title={sectionNames[name]} aside={!complete && found.length > shelfLength && <Link to={inLibrary(filters.kind)}>{t('All {n}', { n: found.length })}</Link>}>
         {show(complete ? found : found.slice(0, shelfLength))}
-      </section>
+      </Section>
     )
   return (
-    <section>
-      <h2>{sectionNames[name]}</h2>
+    <Section title={sectionNames[name]}>
       {grouped(found, look.groups).map(({ group, items: its }) => (
         <GroupPart key={group.id} group={group} count={its.length} all={!complete && its.length > groupLength ? inLibrary(group.id) : ''}>
           {show(complete ? its : its.slice(0, groupLength))}
         </GroupPart>
       ))}
-    </section>
+    </Section>
   )
 }
 
@@ -113,16 +110,19 @@ function Section({ name, items, filters, filtering }: { name: string; items: Ite
 function GroupPart({ group, count, all = '', children }: { group: Group; count: number; all?: string; children: ReactNode }) {
   return (
     <div className="kind-group">
-      <header className="section-head">
+      <SectionHead
+        aside={
+          all && (
+            <Link to={all} aria-label={t('All {n} {name}', { n: count, name: groupName(group) })}>
+              {t('All {n}', { n: count })}
+            </Link>
+          )
+        }
+      >
         <h3>
-          {groupName(group)} <span className="nums">{count}</span>
+          {groupName(group)} <span className="nums count">{count}</span>
         </h3>
-        {all && (
-          <Link to={all} aria-label={t('All {n} {name}', { n: count, name: groupName(group) })}>
-            {t('All {n}', { n: count })}
-          </Link>
-        )}
-      </header>
+      </SectionHead>
       {children}
     </div>
   )
@@ -141,8 +141,7 @@ function Continue({ items, divided, filtering }: { items: Item[]; divided: boole
     </ul>
   )
   return (
-    <section>
-      <h2>{!books ? sectionNames.continue : others ? t('Continue watching and reading') : t('Continue reading')}</h2>
+    <Section title={!books ? sectionNames.continue : others ? t('Continue watching and reading') : t('Continue reading')}>
       {items.length === 0 ? (
         <p className="muted">
           <Words text="Nothing is in progress. Pick something from <0>what you planned</0>, or <1>add a title</1>." tags={[<Link to="/library?status=planned" />, <Link to="/add" />]} />
@@ -156,7 +155,7 @@ function Continue({ items, divided, filtering }: { items: Item[]; divided: boole
       ) : (
         cards(items)
       )}
-    </section>
+    </Section>
   )
 }
 
@@ -203,25 +202,21 @@ function ResumeCard({ item }: { item: Item }) {
         )}
         {item.kind === 'book' && <p className="muted">{[item.original_title, progressText(item)].filter(Boolean).join(', ')}</p>}
         {(current !== null || !isEpisodic(item)) && item.duration_seconds > 0 && item.position_seconds > 0 && (
-          <p className="muted nums">
-            {t('{time} of {length}', { time: clock(item.position_seconds), length: clock(item.duration_seconds) })}
-          </p>
+          <p className="muted nums">{t('{time} of {length}', { time: clock(item.position_seconds), length: clock(item.duration_seconds) })}</p>
         )}
         <Ticks item={item} />
-        <div className="resume-actions">
+        <Actions>
           {target ? (
-            <a className="button button-main" href={target.url} target="_blank" rel="noreferrer">
-              <ExternalLink aria-hidden /> {target.label}
-            </a>
+            <ButtonAnchor variant="main" icon={ExternalLink} href={target.url} target="_blank" rel="noreferrer">
+              {target.label}
+            </ButtonAnchor>
           ) : (
-            <Link className="button" to={`/item/${item.id}`}>
-              {t('Add a link')}
-            </Link>
+            <ButtonLink to={`/item/${item.id}`}>{t('Add a link')}</ButtonLink>
           )}
-          <button type="button" className="button" disabled={advance.isPending} onClick={() => advance.mutate()}>
-            <Check aria-hidden /> {isEpisodic(item) && item.next_episode ? t('Watched {episode}', { episode: item.next_episode }) : item.kind === 'book' ? t('Read') : t('Watched')}
-          </button>
-        </div>
+          <Button icon={Check} disabled={advance.isPending} onClick={() => advance.mutate()}>
+            {isEpisodic(item) && item.next_episode ? t('Watched {episode}', { episode: item.next_episode }) : item.kind === 'book' ? t('Read') : t('Watched')}
+          </Button>
+        </Actions>
       </div>
     </li>
   )

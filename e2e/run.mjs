@@ -802,7 +802,7 @@ try {
     await page.locator('#extension .notice').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, 'copy-code.png') })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.locator('#extension .links').scrollIntoViewIfNeeded()
+    await page.locator('#extension .list').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, 'copy-code-phone.png') })
     await page.getByRole('button', { name: 'Disconnect Laptop' }).click()
     await page.getByText('Disconnected').waitFor()

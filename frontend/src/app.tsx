@@ -4,6 +4,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router'
 
 import { messageOf } from './api'
 import { LookProvider } from './components/look-provider'
+import { Button, buttonClass } from './components/ui/button'
 import { useLiveUpdates, usePages, useStatus } from './hooks'
 import { t } from './language'
 import { entryOf, usualPages } from './menu'
@@ -29,9 +30,7 @@ export function App() {
     return (
       <main className="sign-in">
         <p className="problem">{messageOf(status.error)}</p>
-        <button type="button" className="button" onClick={() => void status.refetch()}>
-          {t('Try again')}
-        </button>
+        <Button onClick={() => void status.refetch()}>{t('Try again')}</Button>
       </main>
     )
   if (!status.data.signed_in) return <SignInPage setup={status.data.setup_required} onDone={() => void client.resetQueries()} />
@@ -56,12 +55,12 @@ function SignedIn({ status }: { status: ServerStatus }) {
         {(pages.data ?? usualPages).map((page) => {
           const { name, to, icon: Icon } = entryOf(page)
           return (
-            <NavLink key={page.id} to={to} end={to === '/'}>
+            <NavLink key={page.id} to={to} end={to === '/'} className={buttonClass('quiet')}>
               <Icon aria-hidden /> <span className="nav-name">{name}</span>
             </NavLink>
           )
         })}
-        <NavLink to="/add" className="nav-add">
+        <NavLink to="/add" className={buttonClass('main', 'nav-add')}>
           <Plus aria-hidden /> {t('Add')}
         </NavLink>
       </nav>

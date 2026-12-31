@@ -1,0 +1,302 @@
+/* Everything that can be clicked or filled in. The components are in components/ui. */
+
+/* The frame that buttons, fields and choices share. */
+.button,
+.choice,
+select,
+input:not([type='checkbox'], [type='radio'], [type='file']),
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-height: var(--control);
+  padding: var(--space-1) var(--control-pad);
+}
+button:disabled,
+.button:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* Buttons */
+.button,
+.choice {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.button {
+  font-weight: var(--strong);
+  line-height: 1.25;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.button:hover,
+.choice:hover {
+  background: var(--raised);
+}
+.button-main {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.button-main:hover {
+  background: color-mix(in oklab, var(--accent) 88%, var(--text));
+}
+.button-danger {
+  color: var(--danger);
+}
+/* No frame of its own: in the menu, tab strips, rows and headers. */
+.button-quiet {
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+.button-quiet:hover,
+.button-quiet.active,
+.button-quiet[aria-pressed='true'] {
+  color: var(--text);
+}
+.button-quiet.active,
+.button-quiet[aria-pressed='true'] {
+  background: var(--raised);
+}
+.icon-button {
+  flex: none;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+}
+.icon-button[aria-pressed='true']:not(.button-quiet) {
+  color: var(--accent);
+}
+.icon-button[aria-pressed='true']:not(.button-quiet) svg {
+  fill: currentColor;
+}
+.file-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+.file-button:focus-within {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.link {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+/* One of a few choices, all of them in view */
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.choice:has(:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.choice:has(:focus-visible) {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+.choices {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.choices legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: var(--strong);
+}
+.choices > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Fields */
+input:not([type='checkbox'], [type='radio'], [type='file']),
+textarea {
+  width: 100%;
+}
+textarea {
+  display: block;
+  resize: vertical;
+  padding-block: var(--space-2);
+}
+input[type='color'] {
+  width: calc(var(--control) * 1.6);
+  padding: var(--space-1);
+  cursor: pointer;
+}
+input[type='checkbox'] {
+  width: var(--box);
+  height: var(--box);
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+.select {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+}
+.select select {
+  appearance: none;
+  width: 100%;
+  padding-inline-end: calc(var(--control-pad) + var(--icon) + var(--space-2));
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.select svg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--space-3);
+  margin-block: auto;
+  color: var(--muted);
+  pointer-events: none;
+}
+.field {
+  display: grid;
+  gap: var(--space-1);
+  font-weight: var(--strong);
+}
+.field :is(input, select, textarea) {
+  font-weight: 400;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control);
+  cursor: pointer;
+}
+.check span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fields {
+  display: grid;
+  gap: var(--space-4);
+}
+.joined {
+  display: flex;
+  gap: var(--space-2);
+}
+.joined input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Buttons that belong together */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.stack {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Tabs look like the menu above them, and what belongs to them has the same height. */
+.tabs {
+  display: flex;
+  align-items: start;
+  gap: var(--space-1);
+}
+.tabs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.segments {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  height: var(--control);
+  padding: calc(var(--space-1) - 1px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.segments .icon-button {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: calc(var(--radius) - var(--space-1));
+}
+.rating {
+  display: flex;
+  gap: 3px;
+}
+.rating button {
+  flex: 1;
+  min-width: 0;
+  height: var(--control);
+  padding: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--raised);
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.rating button[aria-pressed='true'] {
+  background: var(--seen);
+  color: #1c1503;
+  font-weight: var(--heading);
+}
+
+@media (max-width: 700px) {
+  /* Some languages need more words than others. */
+  .button {
+    white-space: normal;
+  }
+  .joined .button,
+  .tabs .button {
+    white-space: nowrap;
+  }
+  /* The tabs move sideways, and the button after them stays where it is. */
+  .tabs > div {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-inline-end: var(--space-5);
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--space-5)), transparent);
+  }
+  [dir='rtl'] .tabs > div {
+    mask-image: linear-gradient(to left, #000 calc(100% - var(--space-5)), transparent);
+  }
+  .tabs .button {
+    flex: none;
+  }
+  .tabs :focus-visible {
+    outline-offset: -3px;
+  }
+}

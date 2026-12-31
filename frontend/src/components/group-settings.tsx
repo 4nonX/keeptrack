@@ -8,6 +8,10 @@ import { locale, t } from '../language'
 import { useLook } from '../look'
 import type { Group, Kind } from '../types'
 import { Dialog } from './dialog'
+import { Button, IconButton } from './ui/button'
+import { Check, Field } from './ui/field'
+import { Actions, Section } from './ui/layout'
+import { List, ListRow } from './ui/list'
 
 const maxGroups = 40
 
@@ -36,46 +40,31 @@ export function GroupSettings() {
     setEditing(null)
   }
   return (
-    <section id="groups">
-      <h2>{t('Groups')}</h2>
+    <Section id="groups" title={t('Groups')}>
       <p>{t('The library, the Watch page and your own pages are divided into these groups, in this order. Groups without titles stay hidden.')}</p>
-      <ul className="order">
-        {groups.map((group, index) => ({ group, index, name: groupName(group) })).map(({ group, index, name }) => (
-          <li key={group.id}>
-            <span>
-              {name} <span className="muted">{contentOf(group) !== name && contentOf(group)}</span>
-            </span>
-            <button type="button" className="icon-button" aria-label={t('Edit {name}', { name })} onClick={() => setEditing(group)}>
-              <Pencil aria-hidden />
-            </button>
-            <button type="button" className="icon-button" aria-label={t('Remove {name}', { name })} onClick={() => change({ groups: groups.filter((g) => g !== group) })}>
-              <Trash2 aria-hidden />
-            </button>
-            <button type="button" className="icon-button" aria-label={t('Move {name} up', { name })} disabled={index === 0} onClick={() => move(index, -1)}>
-              <ArrowUp aria-hidden />
-            </button>
-            <button type="button" className="icon-button" aria-label={t('Move {name} down', { name })} disabled={index === groups.length - 1} onClick={() => move(index, 1)}>
-              <ArrowDown aria-hidden />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <List>
+        {groups
+          .map((group, index) => ({ group, index, name: groupName(group) }))
+          .map(({ group, index, name }) => (
+            <ListRow key={group.id} title={name} note={contentOf(group) !== name && contentOf(group)}>
+              <IconButton quiet icon={Pencil} label={t('Edit {name}', { name })} onClick={() => setEditing(group)} />
+              <IconButton quiet icon={Trash2} label={t('Remove {name}', { name })} onClick={() => change({ groups: groups.filter((g) => g !== group) })} />
+              <IconButton quiet icon={ArrowUp} label={t('Move {name} up', { name })} disabled={index === 0} onClick={() => move(index, -1)} />
+              <IconButton quiet icon={ArrowDown} label={t('Move {name} down', { name })} disabled={index === groups.length - 1} onClick={() => move(index, 1)} />
+            </ListRow>
+          ))}
+      </List>
       {loose.length > 0 && <p className="muted">{t('In no group: {types}. They are shown last, under “Other”.', { types: loose.map((k) => kindPlurals[k]).join(', ') })}</p>}
-      <div className="group-actions">
-        <button
-          type="button"
-          className="button"
-          disabled={groups.length >= maxGroups}
-          onClick={() => setEditing({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name: '', kinds: [], tag: '' })}
-        >
+      <Actions>
+        <Button disabled={groups.length >= maxGroups} onClick={() => setEditing({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name: '', kinds: [], tag: '' })}>
           {t('Add group')}
-        </button>
-        <button type="button" className="button" disabled={JSON.stringify(groups) === JSON.stringify(usualGroups)} onClick={() => change({ groups: usualGroups })}>
+        </Button>
+        <Button disabled={JSON.stringify(groups) === JSON.stringify(usualGroups)} onClick={() => change({ groups: usualGroups })}>
           {t('Back to one group for each type')}
-        </button>
-      </div>
+        </Button>
+      </Actions>
       {editing && <GroupDialog group={editing} groups={groups} onSave={save} onClose={() => setEditing(null)} />}
-    </section>
+    </Section>
   )
 }
 
@@ -93,40 +82,35 @@ function GroupDialog({ group, groups, onSave, onClose }: { group: Group; groups:
   return (
     <Dialog title={group.name ? t('Edit {name}', { name: groupName(group) }) : t('Add group')} onClose={onClose}>
       <form className="fields" onSubmit={submit}>
-        <label>
-          {t('Name')}
+        <Field label={t('Name')}>
           <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
+        </Field>
         <fieldset className="choices">
           <legend>{t('Types in this group')}</legend>
           {kinds.map((kind) => {
             const from = groups.find((g) => g.id !== group.id && g.kinds.includes(kind))
             return (
-              <label key={kind} className="check">
-                <input type="checkbox" checked={has.includes(kind)} onChange={(e) => setHas(e.target.checked ? [...has, kind] : has.filter((k) => k !== kind))} />
-                <span>
-                  {kindPlurals[kind]}
-                  {from && has.includes(kind) && <span className="muted"> {t('moves here from “{name}”', { name: groupName(from) })}</span>}
-                </span>
-              </label>
+              <Check key={kind} checked={has.includes(kind)} onChange={(e) => setHas(e.target.checked ? [...has, kind] : has.filter((k) => k !== kind))}>
+                {kindPlurals[kind]}
+                {from && has.includes(kind) && <span className="muted"> {t('moves here from “{name}”', { name: groupName(from) })}</span>}
+              </Check>
             )
           })}
         </fieldset>
-        <label>
-          {t('Everything with this tag')}
+        <Field label={t('Everything with this tag')}>
           <input maxLength={40} list="group-tags" placeholder={t('Optional, such as Manga')} value={tag} onChange={(e) => setTag(e.target.value)} />
           <datalist id="group-tags">
             {tags.map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
-        </label>
-        <p className="muted">
-          {tag.includes(',') ? t('A tag can’t contain a comma.') : t('Pick at least one type or a tag. A title with the tag is in this group instead of the one for its type.')}
-        </p>
-        <button type="submit" className="button button-main" disabled={!fits}>
-          {t('Save')}
-        </button>
+        </Field>
+        <p className="muted">{tag.includes(',') ? t('A tag can’t contain a comma.') : t('Pick at least one type or a tag. A title with the tag is in this group instead of the one for its type.')}</p>
+        <Actions>
+          <Button variant="main" type="submit" disabled={!fits}>
+            {t('Save')}
+          </Button>
+        </Actions>
       </form>
     </Dialog>
   )

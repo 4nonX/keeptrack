@@ -5,6 +5,7 @@ import { api, messageOf } from '../api'
 import { kindNames, kindPlurals } from '../format'
 import { inSentence, listed, t } from '../language'
 import type { Kind, SearchHit } from '../types'
+import { List, ListRow } from './ui/list'
 
 interface Props {
   query: string
@@ -27,25 +28,25 @@ export function TitleSearch({ query, kind, action }: Props) {
   return (
     <>
       {failed.length > 0 && (
-        <p className="problem">
-          {t('The {types} database did not answer, so those results are missing. Try again in a minute.', { types: listed(failed.map((k) => inSentence(kindPlurals[k]))) })}
-        </p>
+        <p className="problem">{t('The {types} database did not answer, so those results are missing. Try again in a minute.', { types: listed(failed.map((k) => inSentence(kindPlurals[k]))) })}</p>
       )}
       {results.length === 0 && failed.length === 0 && <p className="muted">{t('Nothing found for “{query}”. Try the original title or fewer words.', { query })}</p>}
-      <ul className="hits">
+      <List className="hits">
         {results.map((hit) => (
-          <li key={`${hit.provider}/${hit.id}`}>
-            <span className="hit-text">
-              <strong>{hit.title}</strong>
-              <span className="muted">
+          <ListRow
+            key={`${hit.provider}/${hit.id}`}
+            title={hit.title}
+            note={
+              <>
                 {[kindNames[hit.kind], hit.year || '', hit.total_episodes ? t(hit.kind === 'book' ? '{n} pages' : '{n} episodes', { n: hit.total_episodes }) : ''].filter(Boolean).join(', ')}
                 {hit.original_title && hit.original_title !== hit.title && <span className="hit-original">{hit.original_title}</span>}
-              </span>
-            </span>
+              </>
+            }
+          >
             {action(hit)}
-          </li>
+          </ListRow>
         ))}
-      </ul>
+      </List>
     </>
   )
 }

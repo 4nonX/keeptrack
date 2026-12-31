@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 
 import { api, messageOf } from '../api'
+import { Button } from '../components/ui/button'
+import { Field } from '../components/ui/field'
 import { useTitle } from '../hooks'
 import { t } from '../language'
 
@@ -35,38 +37,35 @@ export function SignInPage({ setup, onDone }: { setup: boolean; onDone: () => vo
       <h1>{setup ? t('Create your account') : t('Sign in to KeepTrack')}</h1>
       {setup && (
         <p className="muted">
-          {t('This account owns the server. You can add more people later, each with a library of their own. To show that the server is yours, enter the setup code from its log:')} <code>docker compose logs app</code>
+          {t('This account owns the server. You can add more people later, each with a library of their own. To show that the server is yours, enter the setup code from its log:')}{' '}
+          <code>docker compose logs app</code>
         </p>
       )}
-      <form onSubmit={(event) => void submit(event)}>
+      <form className="fields" onSubmit={(event) => void submit(event)}>
         {setup && (
-          <label>
-            {t('Setup code')}
+          <Field label={t('Setup code')}>
             <input name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="XXXX-XXXX-XXXX" required autoFocus />
-          </label>
+          </Field>
         )}
-        <label>
-          {t('User name')}
+        <Field label={t('User name')}>
           <input name="username" autoComplete="username" required autoFocus={!setup} />
-        </label>
-        <label>
-          {t('Password')}
+        </Field>
+        <Field label={t('Password')}>
           <input name="password" type="password" autoComplete={setup ? 'new-password' : 'current-password'} required minLength={setup ? 8 : undefined} />
-        </label>
+        </Field>
         {setup && (
-          <label>
-            {t('Repeat password')}
+          <Field label={t('Repeat password')}>
             <input name="repeat" type="password" autoComplete="new-password" required />
-          </label>
+          </Field>
         )}
         {problem && (
           <p className="problem" role="alert">
             {problem}
           </p>
         )}
-        <button type="submit" className="button button-main" disabled={busy}>
+        <Button variant="main" type="submit" disabled={busy}>
           {setup ? t('Create account') : t('Sign in')}
-        </button>
+        </Button>
       </form>
     </main>
   )

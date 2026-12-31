@@ -5,6 +5,9 @@ import { Link, useNavigate } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Outcome } from '../components/outcome'
+import { Button, ButtonAnchor, TextButton } from '../components/ui/button'
+import { Check, Field, InlineForm } from '../components/ui/field'
+import { Actions, Section } from '../components/ui/layout'
 import { Words } from '../components/words'
 import { ago } from '../format'
 import { useAction, useTitle } from '../hooks'
@@ -62,7 +65,14 @@ const accounts: AccountService[] = [
 
 const profiles = [
   { id: 'letterboxd', name: 'Letterboxd', covers: t('Films'), field: t('User name or profile address'), placeholder: 'https://letterboxd.com/you', gets: t('It brings in the films you log.') },
-  { id: 'goodreads', name: 'Goodreads', covers: t('Books'), field: t('Address of your profile'), placeholder: 'https://www.goodreads.com/user/show/123-you', gets: t('It brings in title, author, cover and stars of the books you read, are reading and want to read, up to 100 each. Goodreads shows other apps no reading dates or reviews.') },
+  {
+    id: 'goodreads',
+    name: 'Goodreads',
+    covers: t('Books'),
+    field: t('Address of your profile'),
+    placeholder: 'https://www.goodreads.com/user/show/123-you',
+    gets: t('It brings in title, author, cover and stars of the books you read, are reading and want to read, up to 100 each. Goodreads shows other apps no reading dates or reviews.'),
+  },
 ]
 
 export function ConnectionsPage() {
@@ -97,28 +107,17 @@ export function ConnectionsPage() {
   )
 }
 
-function Head({ name, covers }: { name: string; covers: string }) {
-  return (
-    <header className="section-head">
-      <h2>{name}</h2>
-      <span className="muted">{covers}</span>
-    </header>
-  )
-}
-
 function AccountSection({ service, connection }: { service: AccountService; connection: Connection | undefined }) {
   const [open, setOpen] = useState(false)
   if (connection?.state === 'active')
     return (
-      <section aria-label={service.name}>
-        <Head {...service} />
+      <Section aria-label={service.name} title={service.name} aside={<span className="muted">{service.covers}</span>}>
         <Active connection={connection} pushText={t('Send my progress and ratings from here')} />
         {service.note && <p className="muted">{service.note}</p>}
-      </section>
+      </Section>
     )
   return (
-    <section aria-label={service.name}>
-      <Head {...service} />
+    <Section aria-label={service.name} title={service.name} aside={<span className="muted">{service.covers}</span>}>
       {connection?.last_error && <p className="problem">{said(connection.last_error)}</p>}
       {connection?.state === 'pending' ? (
         <Login service={service} connection={connection} />
@@ -127,12 +126,10 @@ function AccountSection({ service, connection }: { service: AccountService; conn
       ) : (
         <>
           {service.note && <p className="muted">{service.note}</p>}
-          <button type="button" className="button" onClick={() => setOpen(true)}>
-            {t('Connect {name}', { name: service.name })}
-          </button>
+          <Button onClick={() => setOpen(true)}>{t('Connect {name}', { name: service.name })}</Button>
         </>
       )}
-    </section>
+    </Section>
   )
 }
 
@@ -156,13 +153,11 @@ function Setup({ service, connection, onCancel }: { service: AccountService; con
         <li>{t('Copy what it shows into these fields.')}</li>
       </ol>
       <form className="fields" onSubmit={submit}>
-        <label>
-          {t('Client ID')}
+        <Field label={t('Client ID')}>
           <input name="id" required autoComplete="off" defaultValue={connection?.client_id ?? ''} />
-        </label>
+        </Field>
         {service.secret !== 'none' && (
-          <label>
-            {service.secret === 'required' ? t('Client secret') : t('Client secret, if it shows one')}
+          <Field label={service.secret === 'required' ? t('Client secret') : t('Client secret, if it shows one')}>
             <input
               name="secret"
               type="password"
@@ -170,20 +165,17 @@ function Setup({ service, connection, onCancel }: { service: AccountService; con
               required={service.secret === 'required' && !connection}
               placeholder={connection?.client_id ? t('Saved. Leave empty to keep it.') : ''}
             />
-          </label>
+          </Field>
         )}
-        <label className="check">
-          <input name="push" type="checkbox" defaultChecked={connection?.push ?? true} />
-          <span>{t('Also send my progress and ratings from here to {name}', { name: service.name })}</span>
-        </label>
-        <div className="row">
-          <button type="submit" className="button button-main" disabled={start.isPending}>
+        <Check name="push" defaultChecked={connection?.push ?? true}>
+          {t('Also send my progress and ratings from here to {name}', { name: service.name })}
+        </Check>
+        <Actions>
+          <Button variant="main" type="submit" disabled={start.isPending}>
             {t('Continue')}
-          </button>
-          <button type="button" className="button" onClick={() => (connection ? remove.mutate() : onCancel())}>
-            {connection ? t('Remove') : t('Cancel')}
-          </button>
-        </div>
+          </Button>
+          <Button onClick={() => (connection ? remove.mutate() : onCancel())}>{connection ? t('Remove') : t('Cancel')}</Button>
+        </Actions>
         <Outcome action={start} busy={t('Asking {name} whether it accepts your app.', { name: service.name })} />
       </form>
     </>
@@ -205,14 +197,12 @@ function Login({ service, connection }: { service: AccountService; connection: C
       ) : (
         <p>{t('Approve KeepTrack on {name}.', { name: service.name })}</p>
       )}
-      <div className="row">
-        <a className="button button-main" href={connection.open_url} target="_blank" rel="noreferrer">
-          <ExternalLink aria-hidden /> {t('Open {name}', { name: service.name })}
-        </a>
-        <button type="button" className="button" onClick={() => cancel.mutate()}>
-          {t('Cancel')}
-        </button>
-      </div>
+      <Actions>
+        <ButtonAnchor variant="main" icon={ExternalLink} href={connection.open_url} target="_blank" rel="noreferrer">
+          {t('Open {name}', { name: service.name })}
+        </ButtonAnchor>
+        <Button onClick={() => cancel.mutate()}>{t('Cancel')}</Button>
+      </Actions>
       {byCode ? (
         <p className="muted" role="status">
           {t('Waiting for your approval. This page notices it by itself.')}
@@ -221,21 +211,17 @@ function Login({ service, connection }: { service: AccountService; connection: C
         <>
           <p className="muted">
             {service.id === 'anilist'
-              ? t('AniList then shows a long token. Paste it here. If it shows an error after you signed in, the client ID or the redirect address of your client is wrong: choose Cancel and check both.')
+              ? t(
+                  'AniList then shows a long token. Paste it here. If it shows an error after you signed in, the client ID or the redirect address of your client is wrong: choose Cancel and check both.',
+                )
               : t('You are then sent back to KeepTrack and it is done. If that page does not open, paste its address here.')}
           </p>
-          <form
-            className="joined"
-            onSubmit={(e) => {
-              e.preventDefault()
-              finish.mutate()
-            }}
-          >
+          <InlineForm onSubmit={() => finish.mutate()}>
             <input aria-label={service.id === 'anilist' ? t('Token') : t('Address')} required autoComplete="off" value={answer} onChange={(e) => setAnswer(e.target.value)} />
-            <button type="submit" className="button" disabled={finish.isPending}>
+            <Button type="submit" disabled={finish.isPending}>
               {t('Finish')}
-            </button>
-          </form>
+            </Button>
+          </InlineForm>
           <Outcome action={finish} />
         </>
       )}
@@ -261,29 +247,24 @@ function Active({ connection, pushText }: { connection: Connection; pushText: st
         <span className="muted">, {connection.busy ? t('checking now…') : `${facts.join(', ')}.`}</span>
       </p>
       {connection.last_error && <p className="problem">{said(connection.last_error)}</p>}
-      <label className="check">
-        <input type="checkbox" checked={connection.push} disabled={push.isPending} onChange={(e) => push.mutate(e.target.checked)} />
-        <span>{pushText}</span>
-      </label>
-      <div className="row">
-        <button type="button" className="button" disabled={connection.busy || sync.isPending} onClick={() => sync.mutate()}>
-          <RefreshCw aria-hidden /> {t('Check now')}
-        </button>
+      <Check checked={connection.push} disabled={push.isPending} onChange={(e) => push.mutate(e.target.checked)}>
+        {pushText}
+      </Check>
+      <Actions>
+        <Button icon={RefreshCw} disabled={connection.busy || sync.isPending} onClick={() => sync.mutate()}>
+          {t('Check now')}
+        </Button>
         {leaving ? (
           <>
-            <button type="button" className="button button-danger" onClick={() => remove.mutate()}>
+            <Button variant="danger" onClick={() => remove.mutate()}>
               {t('Disconnect, keep my library')}
-            </button>
-            <button type="button" className="button" onClick={() => setLeaving(false)}>
-              {t('Stay connected')}
-            </button>
+            </Button>
+            <Button onClick={() => setLeaving(false)}>{t('Stay connected')}</Button>
           </>
         ) : (
-          <button type="button" className="button" onClick={() => setLeaving(true)}>
-            {t('Disconnect')}
-          </button>
+          <Button onClick={() => setLeaving(true)}>{t('Disconnect')}</Button>
         )}
-      </div>
+      </Actions>
     </>
   )
 }
@@ -319,9 +300,9 @@ function Waiting({ service, name }: { service: string; name: string }) {
           h.last_at && (
             <p className="muted" key={h.list}>
               {t('{titles} filled in {when}. Not confirmed there?', { titles: counted[h.list](h.last_sent), when: ago(h.last_at) })}{' '}
-              <button type="button" className="link" disabled={again.isPending} onClick={() => again.mutate(h.list)}>
+              <TextButton disabled={again.isPending} onClick={() => again.mutate(h.list)}>
                 {t('Offer again')}
-              </button>
+              </TextButton>
             </p>
           ),
       )}
@@ -333,8 +314,7 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
   const [profile, setProfile] = useState('')
   const follow = useAction({ run: () => api('POST', `/connections/${service.id}`, { profile, push: true }), quiet: true })
   return (
-    <section aria-label={service.name}>
-      <Head {...service} />
+    <Section aria-label={service.name} title={service.name} aside={<span className="muted">{service.covers}</span>}>
       {connection ? (
         <>
           <Active connection={connection} pushText={t('Offer my changes for {name} in the browser extension', { name: service.name })} />
@@ -345,18 +325,12 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
           <p className="muted">
             {service.gets} <Words text="Your profile has to be public. For your full list, <0>import its export file</0> once." tags={[<Link to="/import" />]} />
           </p>
-          <form
-            className="joined"
-            onSubmit={(e) => {
-              e.preventDefault()
-              follow.mutate()
-            }}
-          >
+          <InlineForm onSubmit={() => follow.mutate()}>
             <input aria-label={service.field} placeholder={service.placeholder} required value={profile} onChange={(e) => setProfile(e.target.value)} />
-            <button type="submit" className="button" disabled={follow.isPending}>
+            <Button type="submit" disabled={follow.isPending}>
               {t('Follow')}
-            </button>
-          </form>
+            </Button>
+          </InlineForm>
           <Outcome action={follow} />
         </>
       )}
@@ -364,7 +338,11 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
         {service.id === 'letterboxd' ? (
           <Words
             text="Without the extension, or for your whole list: download <0>your seen films</0> or <1>your planned films</1> and import the file on <2>{address}</2>."
-            tags={[<a href="/api/v1/export/letterboxd" download />, <a href="/api/v1/export/letterboxd?list=planned" download />, <a href="https://letterboxd.com/import/" target="_blank" rel="noreferrer" />]}
+            tags={[
+              <a href="/api/v1/export/letterboxd" download />,
+              <a href="/api/v1/export/letterboxd?list=planned" download />,
+              <a href="https://letterboxd.com/import/" target="_blank" rel="noreferrer" />,
+            ]}
             values={{ address: 'letterboxd.com/import' }}
           />
         ) : (
@@ -376,7 +354,7 @@ function ProfileSection({ service, connection }: { service: (typeof profiles)[nu
         )}{' '}
         {t('Your notes are left out, because they would become public reviews there.')}
       </p>
-    </section>
+    </Section>
   )
 }
 
