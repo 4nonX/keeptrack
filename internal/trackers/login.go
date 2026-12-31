@@ -31,6 +31,9 @@ type Pending struct {
 // Waiting reports whether the server has to keep asking the service for the outcome.
 func (p Pending) Waiting() bool { return p.UserCode != "" }
 
+// Late reports whether the time to finish this login has run out.
+func (p Pending) Late() bool { return time.Now().After(p.ExpiresAt) }
+
 // ErrPending means that the person has not approved the connection yet.
 var ErrPending = errors.New("not approved yet")
 
@@ -123,7 +126,7 @@ func (s *Set) startDevice(ctx context.Context, r request) (Pending, error) {
 // Poll asks whether a login with a code was approved. It returns ErrPending
 // while it wasn't, after moving p.NextPollAt.
 func (s *Set) Poll(ctx context.Context, service string, app App, p *Pending) (Tokens, error) {
-	if time.Now().After(p.ExpiresAt) {
+	if p.Late() {
 		return Tokens{}, UserError("The code ran out. Start again for a new one.")
 	}
 	var out tokenAnswer
@@ -170,8 +173,8 @@ func (s *Set) Poll(ctx context.Context, service string, app App, p *Pending) (To
 // shows, or the address to which MyAnimeList led.
 func (s *Set) Finish(ctx context.Context, service string, app App, p Pending, answer string) (Tokens, error) {
 	answer = strings.TrimSpace(answer)
-	if time.Now().After(p.ExpiresAt) {
-		return Tokens{}, UserError("That took more than an hour. Start again.")
+	if p.Late() {
+		return Tokens{}, ErrLate
 	}
 	switch service {
 	case AniList:

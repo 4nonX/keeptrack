@@ -4,6 +4,10 @@ What changed in each version of KeepTrack. The format follows [Keep a Changelog]
 
 ## [Unreleased]
 
+### Fixed
+
+- A login to MyAnimeList or AniList that was started more than an hour ago is no longer offered again, only to be refused after you approve it. The form comes back with the reason, and Continue starts a new one.
+
 ## [2.1.0] - 2026-12-30
 
 The first start adds a table to the database. Update the server, then load the new extension from Settings in each browser. Chromium based browsers load it from its own new folder, so don't unpack it over an old one: [how to update the extension](docs/browsers.md#update-the-extension).

@@ -49,6 +49,9 @@ func (e UserError) Error() string { return string(e) }
 // ErrSpent marks a login that the service turned down for good, so that the person has to start again.
 var ErrSpent = errors.New("the login can't be finished")
 
+// ErrLate is the end of a login that the person brought back after its time.
+var ErrLate = errors.Join(UserError("That took more than an hour. Start again."), ErrSpent)
+
 // State is the part of an entry that is kept the same on both sides.
 type State struct {
 	Status  string `json:"status"`

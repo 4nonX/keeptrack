@@ -428,6 +428,40 @@ func TestMyAnimeListLoginMistakes(t *testing.T) {
 	}
 }
 
+func TestLateLogin(t *testing.T) {
+	l, _ := setup(t)
+	ctx := context.Background()
+	start := func() {
+		t.Helper()
+		if err := l.Connect(ctx, trackers.MyAnimeList, ConnectRequest{App: trackers.App{ClientID: "mal-client"}, Origin: "http://nas:8080"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start()
+	if got := conn(t, l, trackers.MyAnimeList); got.State != connPending || got.OpenURL == "" {
+		t.Fatalf("%+v", got)
+	}
+	if _, err := l.db.Exec(ctx, `UPDATE connections SET pending=jsonb_set(pending, '{expires_at}', to_jsonb(now() - interval '1 minute'))`); err != nil {
+		t.Fatal(err)
+	}
+	// The old way to the service is gone before anyone takes it, and the form keeps the client ID.
+	late := func() {
+		t.Helper()
+		if got := conn(t, l, trackers.MyAnimeList); got.State != connExpired || got.OpenURL != "" || got.ClientID != "mal-client" || !strings.Contains(got.LastError, "more than an hour") {
+			t.Fatalf("%+v", got)
+		}
+	}
+	late()
+	if err := l.FinishConnect(ctx, trackers.MyAnimeList, "http://nas:8080/connect/myanimelist?code=x"); err == nil || !strings.Contains(err.Error(), "more than an hour") {
+		t.Fatalf("%v", err)
+	}
+	late()
+	start()
+	if got := conn(t, l, trackers.MyAnimeList); got.State != connPending || got.OpenURL == "" || got.LastError != "" {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func TestAniListNeedsANumber(t *testing.T) {
 	l, _ := setup(t)
 	if err := l.Connect(context.Background(), trackers.AniList, ConnectRequest{App: trackers.App{ClientID: "sam"}}); err == nil || !strings.Contains(err.Error(), "is a number") {
