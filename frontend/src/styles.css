@@ -423,7 +423,7 @@ button:disabled {
   margin: 0 auto;
   padding: 1rem clamp(1rem, 4vw, 3rem) 5rem;
 }
-.version {
+.running-version {
   max-width: 1500px;
   margin: 0 auto;
   padding: 0 clamp(1rem, 4vw, 3rem) 1rem;
@@ -1269,7 +1269,7 @@ button:disabled {
   }
 }
 @media (max-width: 700px) {
-  .version {
+  .running-version {
     padding-bottom: calc(7rem + env(safe-area-inset-bottom));
   }
   .nav {
