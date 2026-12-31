@@ -68,7 +68,8 @@ try {
     await options.getByRole('button', { name: 'Connect' }).click()
     await options.getByText(`Connected to ${server}`).waitFor()
     assert.equal(await options.getByLabel('Connection code').isVisible(), false, 'a connected browser is asked for a code')
-    await options.screenshot({ path: join(shots, 'extension-options.png') })
+    await options.getByText(`KeepTrack extension ${JSON.parse(readFileSync(join(extension, 'manifest.json'), 'utf8')).version}`).waitFor()
+    await options.screenshot({ path: join(shots, 'extension-options.png'), fullPage: true })
     await options.close()
   })
 
@@ -824,6 +825,10 @@ try {
       await web.waitForTimeout(150)
       const overflow = await web.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       assert.equal(overflow, 0, `${path} scrolls sideways on a phone`)
+      const version = web.getByText('KeepTrack dev', { exact: true }) // releases take theirs from the tag
+      await version.scrollIntoViewIfNeeded()
+      assert.ok(await version.evaluate((e) => document.elementFromPoint(e.getBoundingClientRect().left + 30, e.getBoundingClientRect().top + 5) === e), `the version is covered on ${path}`)
+      if (name === 'settings') await web.screenshot({ path: join(shots, 'version-phone.png') })
       await web.screenshot({ path: join(shots, `${name}-phone.png`) })
     }
   })

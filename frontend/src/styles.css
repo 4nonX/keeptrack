@@ -419,8 +419,16 @@ button:disabled {
 }
 .page {
   max-width: 1500px;
+  min-height: calc(100svh - 7rem);
   margin: 0 auto;
   padding: 1rem clamp(1rem, 4vw, 3rem) 5rem;
+}
+.version {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 4vw, 3rem) 1rem;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 .page section + section,
 .narrow > * + section {
@@ -1261,6 +1269,9 @@ button:disabled {
   }
 }
 @media (max-width: 700px) {
+  .version {
+    padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+  }
   .nav {
     position: fixed;
     inset: auto 0 0;
@@ -1298,7 +1309,7 @@ button:disabled {
     display: none;
   }
   .page {
-    padding-bottom: 7rem;
+    padding-bottom: 3rem;
   }
   .toast-region {
     bottom: 5rem;

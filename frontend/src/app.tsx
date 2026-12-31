@@ -81,6 +81,7 @@ function SignedIn({ status }: { status: ServerStatus }) {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
+      <footer className="version">KeepTrack {status.version}</footer>
     </>
   )
 }
