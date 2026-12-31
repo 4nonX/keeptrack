@@ -2,7 +2,7 @@
 // A text is looked up by its English wording, so whatever has no translation is shown in English.
 
 /** The word lists in the folder "languages". */
-export const available = ['ar', 'de', 'en']
+export const available = ['ar', 'de', 'en', 'es', 'fr', 'it', 'nl', 'pt']
 
 const written = (tag) => {
   try {
