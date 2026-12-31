@@ -1,18 +1,23 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link2, Palette } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Outcome } from '../components/outcome'
 import { PageSettings } from '../components/page-settings'
+import { Button, ButtonAnchor, ButtonLink, FileButton } from '../components/ui/button'
+import { Field, InlineForm } from '../components/ui/field'
+import { Actions, Notice, Section } from '../components/ui/layout'
+import { List, ListRow } from '../components/ui/list'
 import { useToast } from '../components/toast'
+import { Words } from '../components/words'
 import { ago, onDate } from '../format'
 import { useAction, useTitle } from '../hooks'
+import { t } from '../language'
 import type { ImportSummary, Person, ServerStatus, SiteRule, Token } from '../types'
 
 export function SettingsPage({ status }: { status: ServerStatus }) {
-  useTitle('Settings')
+  useTitle(t('Settings'))
   const client = useQueryClient()
   useEffect(() => {
     document.getElementById(location.hash.slice(1))?.scrollIntoView()
@@ -20,45 +25,46 @@ export function SettingsPage({ status }: { status: ServerStatus }) {
   const signOut = useAction({ run: () => api('POST', '/logout'), onDone: () => void client.resetQueries() })
   return (
     <div className="narrow">
-      <h1>Settings</h1>
-      <section>
-        <h2>Look and layout</h2>
-        <p>Colors, fonts, cover size, list view and what the Watch page shows.</p>
-        <Link className="button" to="/customize">
-          <Palette aria-hidden /> Customize
-        </Link>
-      </section>
+      <h1>{t('Settings')}</h1>
+      <Section title={t('Look and layout')}>
+        <p>{t('Colors, fonts, cover size, list view and what the Watch page shows.')}</p>
+        <ButtonLink icon={Palette} to="/customize">
+          {t('Customize')}
+        </ButtonLink>
+      </Section>
       <PageSettings />
-      <section>
-        <h2>Connected services</h2>
-        <p>Keep AniList, MyAnimeList, Trakt, Simkl, Letterboxd and Goodreads in step with KeepTrack.</p>
-        <Link className="button" to="/connections">
-          <Link2 aria-hidden /> Connect services
-        </Link>
-      </section>
+      <Section title={t('Connected services')}>
+        <p>{t('Keep AniList, MyAnimeList, Trakt, Simkl, Letterboxd and Goodreads in step with KeepTrack.')}</p>
+        <ButtonLink icon={Link2} to="/connections">
+          {t('Connect services')}
+        </ButtonLink>
+      </Section>
       <Extension />
       <SaveButton />
       <TaughtSites />
       <Backup />
       <Password />
       {status.owner && <People />}
-      <section>
-        <h2>This device</h2>
+      <Section title={t('This device')}>
         <p>
-          Signed in as <strong>{status.username}</strong>.
+          <Words text="Signed in as <0>{name}</0>." tags={[<strong />]} values={{ name: status.username ?? '' }} />
         </p>
-        <button type="button" className="button" onClick={() => signOut.mutate()}>
-          Sign out
-        </button>
-      </section>
+        <Button onClick={() => signOut.mutate()}>{t('Sign out')}</Button>
+      </Section>
       <p className="muted credits">
         <a href="https://www.themoviedb.org">
           <img src="/tmdb.svg" alt="TMDB" width="92" height="12" />
         </a>
-        Anime details come from <a href="https://anilist.co">AniList</a>, TV details from <a href="https://www.tvmaze.com">TVmaze</a> under CC BY-SA, films from
-        Cinemeta or <a href="https://www.themoviedb.org">TMDB</a>, books from <a href="https://openlibrary.org">Open Library</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.
-        KeepTrack uses Trakt but is not endorsed or certified by Trakt. It can also stay in step with <a href="https://simkl.com">Simkl</a>.
-        KeepTrack is free software under the AGPL-3.0: <a href="https://github.com/4nonX/keeptrack">source code</a>, <a href="/licenses.txt">licenses of the software it contains</a>.
+        <Words
+          text="Anime details come from <0>AniList</0>, TV details from <1>TVmaze</1> under CC BY-SA, films from Cinemeta or <2>TMDB</2>, books from <3>Open Library</3>."
+          tags={[<a href="https://anilist.co" />, <a href="https://www.tvmaze.com" />, <a href="https://www.themoviedb.org" />, <a href="https://openlibrary.org" />]}
+        />{' '}
+        {t('This product uses the TMDB API but is not endorsed or certified by TMDB.')} {t('KeepTrack uses Trakt but is not endorsed or certified by Trakt.')}{' '}
+        <Words text="It can also stay in step with <0>Simkl</0>." tags={[<a href="https://simkl.com" />]} />{' '}
+        <Words
+          text="KeepTrack is free software under the AGPL-3.0: <0>source code</0>, <1>licenses of the software it contains</1>."
+          tags={[<a href="https://github.com/4nonX/keeptrack" />, <a href="/licenses.txt" />]}
+        />
       </p>
     </div>
   )
@@ -75,15 +81,15 @@ function Extension() {
   const copy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code)
-      toast('Copied')
+      toast(t('Copied'))
     } catch {
-      toast('Copying is blocked on plain http addresses. Select the code and copy it by hand.', 'error')
+      toast(t('Copying is blocked on plain http addresses. Select the code and copy it by hand.'), 'error')
     }
   }
   const create = useAction({
     run: () => api<{ token: string }>('POST', '/tokens', { name }),
     onDone: ({ token }) => {
-      setShown({ name: name.trim() || 'Browser', code: codeOf(token) })
+      setShown({ name: name.trim() || t('Browser'), code: codeOf(token) })
       setName('')
       reload()
     },
@@ -102,148 +108,161 @@ function Extension() {
       setShown(null) // it may be the code that just stopped working
       reload()
     },
-    done: 'Disconnected',
+    done: t('Disconnected'),
   })
   return (
-    <section id="extension">
-      <h2>Browser extension</h2>
-      <p>It saves open tabs and your place in the shows and films in your library, on every site you allow and whichever account you use there.</p>
+    <Section id="extension" title={t('Browser extension')}>
+      <p>{t('It saves open tabs and your place in the shows and films in your library, on every site you allow and whichever account you use there.')}</p>
       <h3>Vivaldi, Helium, Chrome, Edge, Brave</h3>
       <ol className="steps">
         <li>
-          <a href="/keeptrack-extension.zip" download>
-            Download the .zip
-          </a>{' '}
-          and unpack it to a place that you keep, not among your downloads. The browser reads the extension from there at every start.
+          <Words
+            text="<0>Download the .zip</0> and unpack it to a place that you keep, not among your downloads. The browser reads the extension from there at every start."
+            tags={[<a href="/keeptrack-extension.zip" download />]}
+          />
         </li>
         <li>
-          Open <code>chrome://extensions</code>, turn on Developer mode, choose “Load unpacked” and pick the folder with the version in its name.
+          <Words text="Open <0>chrome://extensions</0>, turn on Developer mode, choose “Load unpacked” and pick the folder with the version in its name." tags={[<code />]} />
         </li>
       </ol>
       <h3>Floorp</h3>
       <ol className="steps">
         <li>
-          <a href="/keeptrack-extension.xpi" download>
-            Download the .xpi
-          </a>
-          .
+          <Words text="<0>Download the .xpi</0>." tags={[<a href="/keeptrack-extension.xpi" download />]} />
         </li>
         <li>
-          In <code>about:addons</code>, open the gear menu, choose “Install Add-on From File” and pick the .xpi. It stays installed.
+          <Words text="In <0>about:addons</0>, open the gear menu, choose “Install Add-on From File” and pick the .xpi. It stays installed." tags={[<code />]} />
         </li>
       </ol>
       <p className="muted">
-        Other browsers based on Firefox may first need <code>xpinstall.signatures.required</code> set to false in <code>about:config</code>. The regular Firefox ignores that and only keeps signed extensions, so follow the steps for Firefox below.
+        <Words
+          text="Other browsers based on Firefox may first need <0>xpinstall.signatures.required</0> set to false in <1>about:config</1>. The regular Firefox ignores that and only keeps signed extensions, so follow the steps for Firefox below."
+          tags={[<code />, <code />]}
+        />
       </p>
       <h3>Ladybird</h3>
-      <p className="muted">Needs version 2026.51 or later, which exists for macOS and Linux.</p>
+      <p className="muted">{t('Needs version 2026.51 or later, which exists for macOS and Linux.')}</p>
       <ol className="steps">
         <li>
-          <a href="/keeptrack-extension.xpi" download>
-            Download the .xpi
-          </a>
-          .
+          <Words text="<0>Download the .xpi</0>." tags={[<a href="/keeptrack-extension.xpi" download />]} />
         </li>
         <li>
-          Open <code>about:settings#advanced</code> and turn on “Allow unsigned extensions”.
+          <Words text="Open <0>about:settings#advanced</0> and turn on “Allow unsigned extensions”." tags={[<code />]} />
         </li>
         <li>
-          In <code>about:extensions</code>, choose “Install from file…”, pick the .xpi, tick “I trust this extension” and choose “Add”. If the file is not listed, rename it to end in <code>.zip</code>.
+          <Words
+            text="In <0>about:extensions</0>, choose “Install from file…”, pick the .xpi, tick “I trust this extension” and choose “Add”. If the file is not listed, rename it to end in <1>.zip</1>."
+            tags={[<code />, <code />]}
+          />
         </li>
       </ol>
-      <h3>Android phone: Titanium</h3>
+      <h3>{t('Android phone: Titanium')}</h3>
+      <p className="muted">{t('Titanium is an open-source browser built on Vanadium, the browser of GrapheneOS, that also runs extensions. Chrome and Vanadium itself don’t run them.')}</p>
+      <ol className="steps">
+        <li>
+          <Words text="Install <0>Titanium</0> and open this page in it." tags={[<a href="https://github.com/jqssun/android-titanium-browser/releases/latest" />]} />
+        </li>
+        <li>
+          <Words text="<0>Download the .zip</0>. It stays packed." tags={[<a href="/keeptrack-extension.zip" download />]} />
+        </li>
+        <li>
+          <Words text="Open <0>chrome://extensions</0>, go to the options of the extension “Titanium”, and choose the .zip under “Install from file”. Then confirm." tags={[<code />]} />
+        </li>
+      </ol>
+      <h3>{t('Firefox on Android, and the regular Firefox')}</h3>
       <p className="muted">
-        Titanium is an open-source browser built on Vanadium, the browser of GrapheneOS, that also runs extensions. Chrome and Vanadium itself don’t run them.
+        <Words
+          text="Firefox only keeps extensions that Mozilla has signed. That is free, and the extension stays private: it is not listed anywhere. On GrapheneOS, its makers <0>advise against Firefox</0> for security reasons."
+          tags={[<a href="https://grapheneos.org/usage#web-browsing" />]}
+        />
       </p>
       <ol className="steps">
         <li>
-          Install <a href="https://github.com/jqssun/android-titanium-browser/releases/latest">Titanium</a> and open this page in it.
+          <Words text="<0>Download the .xpi</0>." tags={[<a href="/keeptrack-extension.xpi" download />]} />
         </li>
         <li>
-          <a href="/keeptrack-extension.zip" download>
-            Download the .zip
-          </a>
-          . It stays packed.
+          <Words
+            text="Sign in at <0>addons.mozilla.org/developers</0> with a Mozilla account, submit a new add-on, choose “On your own” and upload the .xpi. Tick Firefox and Firefox for Android. The code is not minified, so no source code is needed."
+            tags={[<a href="https://addons.mozilla.org/developers/" />]}
+          />
         </li>
+        <li>{t('When Mozilla’s email arrives, open the add-on there under “My Add-ons” and download the signed file.')}</li>
         <li>
-          Open <code>chrome://extensions</code>, go to the options of the extension “Titanium”, and choose the .zip under “Install from file”. Then confirm.
+          <Words
+            text="On Android (Firefox 142 or later): in Settings, open “About Firefox” and tap the logo five times. Settings then has “Install extension from file”. On a computer: open <0>about:addons</0>, then “Install Add-on From File” in the gear menu."
+            tags={[<code />]}
+          />
         </li>
+        <li>{t('After an update of KeepTrack, upload the new .xpi there as a new version, and install the signed file over the old one.')}</li>
       </ol>
-      <h3>Firefox on Android, and the regular Firefox</h3>
-      <p className="muted">
-        Firefox only keeps extensions that Mozilla has signed. That is free, and the extension stays private: it is not listed anywhere. On GrapheneOS, its makers <a href="https://grapheneos.org/usage#web-browsing">advise against Firefox</a> for security reasons.
-      </p>
-      <ol className="steps">
-        <li>
-          <a href="/keeptrack-extension.xpi" download>
-            Download the .xpi
-          </a>
-          .
-        </li>
-        <li>
-          Sign in at <a href="https://addons.mozilla.org/developers/">addons.mozilla.org/developers</a> with a Mozilla account, submit a new add-on, choose “On your own” and upload the .xpi. Tick Firefox and Firefox for Android. The code is not minified, so no source code is needed.
-        </li>
-        <li>When Mozilla’s email arrives, open the add-on there under “My Add-ons” and download the signed file.</li>
-        <li>
-          On Android (Firefox 142 or later): in Settings, open “About Firefox” and tap the logo five times. Settings then has “Install extension from file”. On a computer: open <code>about:addons</code>, then “Install Add-on From File” in the gear menu.
-        </li>
-        <li>After an update of KeepTrack, upload the new .xpi there as a new version, and install the signed file over the old one.</li>
-      </ol>
-      <h3>Update the extension</h3>
-      <p>Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.</p>
-      <p className="muted">
-        One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Connect the new version, choose that browser from the list, allow your sites there again, and then remove the old one.
+      <h3>{t('Update the extension')}</h3>
+      <p>
+        {t(
+          'Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.',
+        )}
       </p>
       <p className="muted">
-        If KeepTrack is gone or asks for a code again whenever the browser starts, remove every KeepTrack on <code>chrome://extensions</code>, unpack the download to a new place, load that folder and connect once more. Don’t unpack a new version over an older folder.
+        {t(
+          'One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Connect the new version, choose that browser from the list, allow your sites there again, and then remove the old one.',
+        )}
       </p>
-      <h3>Connect it</h3>
-      <p>Choose “Connect” on the page that opens when the extension is installed, or in its window in the toolbar or menu. This KeepTrack then opens, and you choose “Allow”. A browser that lost its connection gets it back the same way: choose it from the list there.</p>
-      <h3>Connection code</h3>
-      <p>The way by hand, for example if a browser reaches KeepTrack under another address than the one you downloaded the extension from. Create a code and paste it into the extension’s options.</p>
-      <form
-        className="joined"
-        onSubmit={(e) => {
-          e.preventDefault()
-          create.mutate()
-        }}
-      >
-        <input aria-label="Name for this browser" placeholder="Name, such as Laptop" value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="button button-main" disabled={create.isPending}>
-          Create code
-        </button>
-      </form>
+      <p className="muted">
+        <Words
+          text="If KeepTrack is gone or asks for a code again whenever the browser starts, remove every KeepTrack on <0>chrome://extensions</0>, unpack the download to a new place, load that folder and connect once more. Don’t unpack a new version over an older folder."
+          tags={[<code />]}
+        />
+      </p>
+      <h3>{t('Connect it')}</h3>
+      <p>
+        {t(
+          'Choose “Connect” on the page that opens when the extension is installed, or in its window in the toolbar or menu. This KeepTrack then opens, and you choose “Allow”. A browser that lost its connection gets it back the same way: choose it from the list there.',
+        )}
+      </p>
+      <h3>{t('Connection code')}</h3>
+      <p>
+        {t(
+          'The way by hand, for example if a browser reaches KeepTrack under another address than the one you downloaded the extension from. Create a code and paste it into the extension’s options.',
+        )}
+      </p>
+      <InlineForm onSubmit={() => create.mutate()}>
+        <input aria-label={t('Name for this browser')} placeholder={t('Name, such as Laptop')} value={name} onChange={(e) => setName(e.target.value)} />
+        <Button variant="main" type="submit" disabled={create.isPending}>
+          {t('Create code')}
+        </Button>
+      </InlineForm>
       {shown && (
-        <div className="notice">
+        <Notice>
           <p>
-            This is the code of <strong>{shown.name}</strong>. Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste the code into the extension of another browser. It gives access to your library, so keep it private.
+            <Words
+              text="This is the code of <0>{name}</0>. Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste the code into the extension of another browser. It gives access to your library, so keep it private."
+              tags={[<strong />]}
+              values={{ name: shown.name }}
+            />
           </p>
           <div className="joined">
-            <input readOnly data-keeptrack-code aria-label="Connection code" value={shown.code} onFocus={(e) => e.target.select()} />
-            <button type="button" className="button" onClick={() => void copy(shown.code)}>
-              Copy
-            </button>
+            <input readOnly data-keeptrack-code aria-label={t('Connection code')} value={shown.code} onFocus={(e) => e.target.select()} />
+            <Button onClick={() => void copy(shown.code)}>{t('Copy')}</Button>
           </div>
-        </div>
+        </Notice>
       )}
       {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
-      <ul className="links browsers">
-        {(tokens.data ?? []).map((t) => (
-          <li key={t.id}>
-            <strong>{t.name}</strong>
-            <span className="muted">{t.last_used_at ? `last used ${ago(t.last_used_at)}` : `created ${onDate(t.created_at)}, not used yet`}</span>
-            <div className="row">
-              <button type="button" className="button" aria-label={`Copy code of ${t.name}`} disabled={grab.isPending} onClick={() => grab.mutate(t)}>
-                Copy code
-              </button>
-              <button type="button" className="button" aria-label={`Disconnect ${t.name}`} onClick={() => remove.mutate(t.id)}>
-                Disconnect
-              </button>
-            </div>
-          </li>
+      <List>
+        {(tokens.data ?? []).map((token) => (
+          <ListRow
+            key={token.id}
+            title={token.name}
+            note={token.last_used_at ? t('last used {when}', { when: ago(token.last_used_at) }) : t('created {date}, not used yet', { date: onDate(token.created_at) })}
+          >
+            <Button aria-label={t('Copy code of {name}', { name: token.name })} disabled={grab.isPending} onClick={() => grab.mutate(token)}>
+              {t('Copy code')}
+            </Button>
+            <Button aria-label={t('Disconnect {name}', { name: token.name })} onClick={() => remove.mutate(token.id)}>
+              {t('Disconnect')}
+            </Button>
+          </ListRow>
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   )
 }
 
@@ -253,14 +272,14 @@ function People() {
   const people = useQuery({ queryKey: ['people'], queryFn: () => api<Person[]>('GET', '/people') })
   const [leaving, setLeaving] = useState('')
   const reload = () => void client.invalidateQueries({ queryKey: ['people'] })
-  const add = useAction({ run: (input: { username: string; password: string }) => api('POST', '/people', input), onDone: reload, done: 'Added' })
+  const add = useAction({ run: (input: { username: string; password: string }) => api('POST', '/people', input), onDone: reload, done: t('Added') })
   const remove = useAction({
     run: (id: string) => api('DELETE', `/people/${id}`),
     onDone: () => {
       setLeaving('')
       reload()
     },
-    done: 'Removed',
+    done: t('Removed'),
   })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -269,55 +288,54 @@ function People() {
     add.mutate({ username: String(data.get('username')), password: String(data.get('password')) }, { onSuccess: () => form.reset() })
   }
   return (
-    <section aria-label="People">
-      <h2>People</h2>
-      <p>Everyone signs in with a name of their own and has their own library, connected services, browsers and look. Nobody sees another person’s library here.</p>
+    <Section aria-label={t('People')} title={t('People')}>
+      <p>{t('Everyone signs in with a name of their own and has their own library, connected services, browsers and look. Nobody sees another person’s library here.')}</p>
       {people.isError && <p className="problem">{messageOf(people.error)}</p>}
-      <ul className="links">
+      <List>
         {(people.data ?? []).map((p) => (
-          <li key={p.id}>
-            <strong>{p.username}</strong>
-            <span className="muted">{p.owner ? 'you, the owner of this server' : `added ${onDate(p.created_at)}`}</span>
+          <ListRow key={p.id} title={p.username} note={p.owner ? t('you, the owner of this server') : t('added {date}', { date: onDate(p.created_at) })}>
             {!p.owner && leaving !== p.id && (
-              <button type="button" className="button" aria-label={`Remove ${p.username}`} onClick={() => setLeaving(p.id)}>
-                Remove
-              </button>
+              <Button aria-label={t('Remove {name}', { name: p.username })} onClick={() => setLeaving(p.id)}>
+                {t('Remove')}
+              </Button>
             )}
-          </li>
+          </ListRow>
         ))}
-      </ul>
+      </List>
       {people.data
         ?.filter((p) => p.id === leaving)
         .map((p) => (
-          <div className="notice" key={p.id} role="alert">
+          <Notice key={p.id} role="alert">
             <p>
-              This deletes the library and the login of <strong>{p.username}</strong> for good. If they want to keep it, they can download a backup in their settings first.
+              <Words
+                text="This deletes the library and the login of <0>{name}</0> for good. If they want to keep it, they can download a backup in their settings first."
+                tags={[<strong />]}
+                values={{ name: p.username }}
+              />
             </p>
-            <div className="row">
-              <button type="button" className="button button-danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
-                Delete {p.username} and their library
-              </button>
-              <button type="button" className="button" onClick={() => setLeaving('')}>
-                Keep
-              </button>
-            </div>
-          </div>
+            <Actions>
+              <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
+                {t('Delete {name} and their library', { name: p.username })}
+              </Button>
+              <Button onClick={() => setLeaving('')}>{t('Keep')}</Button>
+            </Actions>
+          </Notice>
         ))}
       <form className="fields" onSubmit={submit}>
-        <label>
-          Name of the new person
+        <Field label={t('Name of the new person')}>
           <input name="username" autoComplete="off" maxLength={100} required />
-        </label>
-        <label>
-          Their first password
+        </Field>
+        <Field label={t('Their first password')}>
           <input name="password" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-        <button type="submit" className="button" disabled={add.isPending}>
-          Add person
-        </button>
+        </Field>
+        <Actions>
+          <Button type="submit" disabled={add.isPending}>
+            {t('Add person')}
+          </Button>
+        </Actions>
       </form>
-      <p className="muted">Tell them the password. They can change it in their own settings.</p>
-    </section>
+      <p className="muted">{t('Tell them the password. They can change it in their own settings.')}</p>
+    </Section>
   )
 }
 
@@ -336,17 +354,18 @@ function SaveButton() {
   // React refuses to write script addresses, and this one is meant to be kept as a bookmark.
   const attach = (link: HTMLAnchorElement | null) => link?.setAttribute('href', code)
   return (
-    <section id="save-button">
-      <h2>Any other browser</h2>
+    <Section id="save-button" title={t('Any other browser')}>
       <p>
-        Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode and, where it can see the player, the time. It needs no extension, but it can’t follow a video while you watch. After a “Resume” link, click it once to jump to the saved time.
+        {t(
+          'Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode and, where it can see the player, the time. It needs no extension, but it can’t follow a video while you watch. After a “Resume” link, click it once to jump to the saved time.',
+        )}
       </p>
-      <a ref={attach} className="button" onClick={(event) => event.preventDefault()}>
-        Save to KeepTrack
-      </a>
-      <p className="muted">If dragging doesn’t work, make a new bookmark and paste this as its address:</p>
-      <input readOnly aria-label="Bookmark address" value={code} onFocus={(event) => event.target.select()} />
-    </section>
+      <ButtonAnchor ref={attach} onClick={(event) => event.preventDefault()}>
+        {t('Save to KeepTrack')}
+      </ButtonAnchor>
+      <p className="muted">{t('If dragging doesn’t work, make a new bookmark and paste this as its address:')}</p>
+      <input readOnly aria-label={t('Bookmark address')} value={code} onFocus={(event) => event.target.select()} />
+    </Section>
   )
 }
 
@@ -356,56 +375,40 @@ function TaughtSites() {
   const forget = useAction({
     run: (site: string) => api('DELETE', `/site-rules/${encodeURIComponent(site)}`),
     onDone: () => void client.invalidateQueries({ queryKey: ['site-rules'] }),
-    done: 'Forgotten',
+    done: t('Forgotten'),
   })
   if (!rules.data?.length) return null
   return (
-    <section>
-      <h2>Sites you taught</h2>
-      <p className="muted">On these sites you pointed out where the title or episode is shown.</p>
-      <ul className="links">
+    <Section title={t('Sites you taught')}>
+      <p className="muted">{t('On these sites you pointed out where the title or episode is shown.')}</p>
+      <List>
         {rules.data.map((r) => (
-          <li key={r.site}>
-            <strong>{r.site}</strong>
-            <span />
-            <button type="button" className="button" onClick={() => forget.mutate(r.site)}>
-              Forget
-            </button>
-          </li>
+          <ListRow key={r.site} title={r.site}>
+            <Button onClick={() => forget.mutate(r.site)}>{t('Forget')}</Button>
+          </ListRow>
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   )
 }
 
 function Backup() {
-  const restore = useAction({ run: async (file: File) => api<ImportSummary>('POST', '/restore', file), done: 'Backup restored', quiet: true })
+  const restore = useAction({ run: async (file: File) => api<ImportSummary>('POST', '/restore', file), done: t('Backup restored'), quiet: true })
   return (
-    <section>
-      <h2>Backup</h2>
-      <p className="muted">The file holds your whole library, but not the logins of connected services. Restoring adds what is missing and leaves existing items alone.</p>
-      <div className="row">
-        <a className="button" href="/api/v1/export" download>
-          Download backup
-        </a>
-        <label className="button file-button">
-          {restore.isPending ? 'Restoring…' : 'Restore a backup'}
-          <input
-            type="file"
-            accept=".json"
-            disabled={restore.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) restore.mutate(file)
-            }}
-          />
-        </label>
-      </div>
-      <Outcome action={restore} busy="Restoring your backup. A large one can take a few minutes.">
-        {(summary) => `${summary.added} ${summary.added === 1 ? 'item' : 'items'} restored, ${summary.skipped} already here.`}
+    <Section title={t('Backup')}>
+      <p className="muted">{t('The file holds your whole library, but not the logins of connected services. Restoring adds what is missing and leaves existing items alone.')}</p>
+      <Actions>
+        <ButtonAnchor href="/api/v1/export" download>
+          {t('Download backup')}
+        </ButtonAnchor>
+        <FileButton accept=".json" disabled={restore.isPending} onFile={(file) => restore.mutate(file)}>
+          {restore.isPending ? t('Restoring…') : t('Restore a backup')}
+        </FileButton>
+      </Actions>
+      <Outcome action={restore} busy={t('Restoring your backup. A large one can take a few minutes.')}>
+        {(summary) => t('{n} items restored, {skipped} already here.', { n: summary.added, skipped: summary.skipped })}
       </Outcome>
-    </section>
+    </Section>
   )
 }
 
@@ -414,7 +417,7 @@ function Password() {
   const change = useAction({
     run: (input: { current: string; new: string }) => api('POST', '/password', input),
     onDone: () => void client.invalidateQueries({ queryKey: ['tokens'] }),
-    done: 'Password changed. Other devices are signed out and extensions are disconnected.',
+    done: t('Password changed. Other devices are signed out and extensions are disconnected.'),
   })
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -423,22 +426,21 @@ function Password() {
     change.mutate({ current: String(data.get('current')), new: String(data.get('new')) }, { onSuccess: () => form.reset() })
   }
   return (
-    <section>
-      <h2>Password</h2>
-      <p>A new password signs out your other devices and disconnects the extension in every browser. Connect it again afterwards.</p>
+    <Section title={t('Password')}>
+      <p>{t('A new password signs out your other devices and disconnects the extension in every browser. Connect it again afterwards.')}</p>
       <form className="fields" onSubmit={submit}>
-        <label>
-          Current password
+        <Field label={t('Current password')}>
           <input name="current" type="password" autoComplete="current-password" required />
-        </label>
-        <label>
-          New password
+        </Field>
+        <Field label={t('New password')}>
           <input name="new" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-        <button type="submit" className="button" disabled={change.isPending}>
-          Change password
-        </button>
+        </Field>
+        <Actions>
+          <Button type="submit" disabled={change.isPending}>
+            {t('Change password')}
+          </Button>
+        </Actions>
       </form>
-    </section>
+    </Section>
   )
 }

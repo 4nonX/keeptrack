@@ -10,7 +10,7 @@ import (
 	"io/fs"
 )
 
-//go:embed *.js *.html *.css *.json icons
+//go:embed *.js *.html *.css *.json icons languages
 var files embed.FS
 
 // Unpacked packs the extension for "Load unpacked", in a folder that is named after its version.

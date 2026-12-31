@@ -1,0 +1,305 @@
+/* The frame of the app and the parts that every page is put together from. */
+
+/* Menu */
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--edge);
+}
+.nav-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-end: var(--space-3);
+  color: var(--text);
+  font-size: var(--size-xl);
+  font-stretch: 80%;
+  font-weight: var(--heading);
+  text-decoration: none;
+}
+.nav-add {
+  margin-inline-start: auto;
+}
+
+/* Page */
+.page {
+  max-width: 1500px;
+  min-height: calc(100svh - 7rem);
+  margin: 0 auto;
+  padding: var(--space-4) var(--edge) var(--space-6);
+}
+.running-version {
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 0 var(--edge) var(--space-4);
+  color: var(--muted);
+  font-size: var(--size-s);
+}
+.narrow {
+  max-width: 46rem;
+}
+.narrow p {
+  max-width: 65ch;
+}
+.page h1 {
+  overflow-wrap: anywhere;
+}
+.narrow > h1,
+.page section > h1 {
+  margin-bottom: var(--space-4);
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+/* Sections: the same distance before each, and between what is in them. */
+.page section > * + * {
+  margin-top: var(--space-3);
+}
+.page section + section,
+.narrow > * + section {
+  margin-top: var(--space-6);
+}
+.narrow section > h3 {
+  margin-top: var(--space-5);
+}
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.section-head > :not(h2, h3) {
+  flex: none;
+  max-width: 50%;
+}
+
+/* A search field with choices next to it */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-5);
+}
+.filters > input {
+  flex: 1 1 16rem;
+  width: auto;
+  min-width: 0;
+}
+
+/* Rows with a name, what else there is to know, and buttons */
+.list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  min-height: calc(var(--control) + 2 * var(--space-2));
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.list-text {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.list-title {
+  font-weight: var(--strong);
+}
+.list-title .muted {
+  font-weight: 400;
+}
+.list-text > .muted {
+  font-size: var(--size-s);
+}
+.list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+/* Without a frame they can stand closer, and the last icon ends where the line does. */
+.list-actions .icon-button + .icon-button {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+.list-actions > .icon-button:last-child,
+.dialog-body > header .icon-button {
+  margin-inline-end: calc((var(--icon) - var(--control)) / 2);
+}
+
+.row-button {
+  display: grid;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: var(--control);
+  padding: var(--space-2);
+  font: inherit;
+  text-align: start;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.row-button:hover {
+  background: var(--raised);
+}
+.row-button:focus-visible {
+  outline-offset: -3px;
+}
+
+.notice {
+  background: var(--raised);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+}
+.notice > * + * {
+  margin-top: var(--space-3);
+}
+.notice > .link {
+  margin: 0;
+}
+.steps {
+  display: grid;
+  gap: var(--space-2);
+  padding-inline-start: var(--space-5);
+}
+
+/* Dialogs and messages */
+.dialog {
+  width: min(38rem, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--bg);
+  color: var(--text);
+}
+.dialog::backdrop {
+  background: rgb(4 12 14 / 0.65);
+}
+.dialog-body {
+  padding: var(--space-5);
+}
+.dialog-body > * + * {
+  margin-top: var(--space-4);
+}
+.dialog-body > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.dialog-body > .actions,
+.dialog-body > form > .actions {
+  justify-content: end;
+}
+.toast-region {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-5);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 10;
+  width: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: none;
+}
+.toast {
+  background: var(--text);
+  color: var(--bg);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  max-width: 34rem;
+}
+.toast-error {
+  background: var(--danger);
+}
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: end;
+  gap: var(--space-2);
+  padding: var(--space-4) 0;
+  background: var(--bg);
+}
+.sign-in {
+  max-width: 22rem;
+  min-height: 90dvh;
+  margin: 0 auto;
+  padding: var(--space-4);
+  display: grid;
+  align-content: center;
+  gap: var(--space-4);
+}
+
+@media (max-width: 700px) {
+  .nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 5;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: var(--space-1) var(--space-2) calc(var(--space-1) + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+  }
+  .nav .button {
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 0;
+    margin: 0;
+    min-width: 3rem;
+    padding: var(--space-1);
+    font-size: var(--size-xs);
+  }
+  .nav-name {
+    max-width: 7rem;
+  }
+  /* It stays in reach when the pages don't fit next to each other. */
+  .nav .nav-add {
+    position: sticky;
+    inset-inline-end: calc(-1 * var(--space-2));
+    background: var(--surface);
+    border-color: transparent;
+    color: var(--accent);
+  }
+  .nav .brand {
+    display: none;
+  }
+  .running-version {
+    padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+  }
+  .toast-region {
+    bottom: 5rem;
+  }
+  .sticky-actions {
+    bottom: 3.7rem;
+  }
+  /* The search field and how to show the titles in one line, the choices in pairs below. */
+  .filters > input {
+    flex-basis: calc(100% - 8rem);
+  }
+  .filters > .select {
+    order: 1;
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+}

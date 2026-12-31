@@ -1,0 +1,106 @@
+/* Plain elements and words, before any component. */
+:root {
+  color-scheme: light dark;
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-text-size-adjust: 100%;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+ul {
+  list-style: none;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-stretch: 88%;
+  font-weight: var(--heading);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+h1 {
+  font-size: var(--size-2xl);
+}
+h2 {
+  font-size: var(--size-xl);
+}
+h3,
+h4 {
+  font-size: var(--size-l);
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+code {
+  background: var(--raised);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-s);
+  overflow-wrap: anywhere;
+}
+svg.lucide {
+  width: var(--icon);
+  height: var(--icon);
+  flex: none;
+}
+/* Addresses and code read from left to right in every language. */
+code,
+input[type='url'],
+input[readonly],
+.css-field {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir='rtl'] .season-head svg {
+  transform: scaleX(-1);
+}
+
+.muted {
+  color: var(--muted);
+}
+.problem {
+  color: var(--danger);
+}
+.nums {
+  font-variant-numeric: tabular-nums;
+}
+/* How many there are, after a name. */
+.count {
+  font-weight: 400;
+  color: var(--muted);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

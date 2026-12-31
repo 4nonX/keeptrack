@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { api, messageOf } from '../api'
+import { t } from '../language'
 import { applyLook, defaultLook, LookContext, readOwn, writeOwn } from '../look'
 import type { Look } from '../types'
 import { useToast } from './toast'
@@ -33,7 +34,7 @@ export function LookProvider({ children }: { children: ReactNode }) {
   const keepHere = useCallback(
     (next: Look | null) => {
       if (writeOwn(next)) setOwnLook(next)
-      else toast('This browser does not allow KeepTrack to store settings.', 'error')
+      else toast(t('This browser does not allow KeepTrack to store settings.'), 'error')
     },
     [toast],
   )
@@ -46,7 +47,7 @@ export function LookProvider({ children }: { children: ReactNode }) {
         return
       }
       if (!saved.data) {
-        toast('Your saved look could not be loaded yet, so nothing was changed.', 'error')
+        toast(t('Your saved look could not be loaded yet, so nothing was changed.'), 'error')
         return
       }
       setDraft(next)

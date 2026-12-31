@@ -1,4 +1,7 @@
+import { t, translatePage } from './language.js'
 import { clock, everywhere, ext, followed, siteKey } from './shared.js'
+
+await translatePage()
 
 const $ = (id) => document.getElementById(id)
 const address = decodeURIComponent(location.hash.slice(1))
@@ -6,12 +9,12 @@ const site = siteKey(address) // empty unless it is a web address
 const at = /[#?&]keeptrack-t=(\d+)$/.exec(address)
 
 if (site && at) {
-  $('time').textContent = clock(Number(at[1]))
+  $('heading').textContent = t('Continue at {time}', { time: clock(Number(at[1])) })
   $('site').textContent = site
   $('open').href = address
   $('follow').addEventListener('click', async () => {
     if (!(await ext.permissions.request(everywhere))) {
-      $('message').textContent = 'Without access, the video starts at the beginning.'
+      $('message').textContent = t('Without access, the video starts at the beginning.')
       $('message').hidden = false
       return
     }

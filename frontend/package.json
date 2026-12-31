@@ -1,12 +1,12 @@
 {
   "name": "keeptrack-web",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "lint": "eslint ."
+    "lint": "eslint . && node ../scripts/languages.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.1",

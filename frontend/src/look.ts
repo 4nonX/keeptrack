@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react'
 
 import { usualGroups } from './groups'
+import { t } from './language'
 import type { Look } from './types'
 
 export const defaultLook: Look = {
@@ -20,13 +21,13 @@ export const defaultLook: Look = {
 }
 
 export const sectionNames: Record<string, string> = {
-  continue: 'Continue watching',
-  waiting: 'Waiting for new episodes',
-  planned: 'Saved for later',
-  favorites: 'Favorites',
-  added: 'Recently added',
-  paused: 'Paused',
-  completed: 'Recently finished',
+  continue: t('Continue watching'),
+  waiting: t('Waiting for new episodes'),
+  planned: t('Saved for later'),
+  favorites: t('Favorites'),
+  added: t('Recently added'),
+  paused: t('Paused'),
+  completed: t('Recently finished'),
 }
 
 export interface LookControl {

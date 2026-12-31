@@ -179,6 +179,15 @@ try {
     const under = async (name) =>
       (await web.locator('.home section', { has: web.getByRole('heading', { name, exact: true, level: 2 }) }).locator('h3').allTextContents()).map((t) => t.trim()).join()
     await until('the usual groups', async () => (await tabs(phone)) === 'All 14,Anime 1,TV shows 1,Books 1,Videos 9,Bookmarks 2')
+    // Every control of a page has the same height, and the pencil after the tabs stays in view on a phone.
+    for (const page of [phone, web]) {
+      await page.goto(`${server}/library`)
+      await page.locator('.filters').waitFor()
+      const heights = await page.evaluate(() => [...document.querySelectorAll('.tabs .button, .filters > input, .filters select, .segments')].map((e) => e.getBoundingClientRect().height))
+      assert.equal(new Set(heights).size, 1, `controls of different heights: ${heights}`)
+      const pencil = await page.getByRole('link', { name: 'Edit groups' }).boundingBox()
+      assert.ok(pencil.x >= 0 && pencil.x + pencil.width <= page.viewportSize().width, 'the pencil is out of view')
+    }
     await web.goto(server)
     await web.getByRole('link', { name: 'Edit groups' }).click()
     await web.getByRole('heading', { name: 'Groups', exact: true }).waitFor()

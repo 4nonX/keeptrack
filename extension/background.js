@@ -1,3 +1,4 @@
+import { languageReady, t } from './language.js'
 import { api, belongsTo, connection, connectTo, everywhere, ext, hostPattern, originPattern, parseCode, followed, missingPlayers, notAllowed, refreshRules, request, ruleFor, ServerError, siteKey, sitePatterns } from './shared.js'
 
 const scriptId = 'keeptrack-watch'
@@ -104,7 +105,7 @@ async function greet(tabId) {
 /** The person allowed this browser. Only the page that "Connect" opened may say so, and only for its own server. */
 async function onTakeCode({ code }, { tab, frameId }) {
   const to = parseCode(code)
-  if (frameId !== 0 || !to || !(await connectingIn(tab)) || new URL(tab.url).origin !== to.server) throw new ServerError(0, 'This page can’t connect the extension any more. Choose “Connect” in it again.')
+  if (frameId !== 0 || !to || !(await connectingIn(tab)) || new URL(tab.url).origin !== to.server) throw new ServerError(0, t('This page can’t connect the extension any more. Choose “Connect” in it again.'))
   await connectTo(to)
   await ext.storage.session.remove('connecting')
 }
@@ -293,7 +294,7 @@ async function save({ id, at, leaving, position, duration, names }, sender) {
   read.page.has_video ||= duration >= 1200
   try {
     const { item } = await send({ page: withNames(read.page, names), mode: 'auto', create: site.add, position, duration }, at)
-    if (item) await badge(tab.id, '✓', '#0c5f63', `KeepTrack: saved “${item.title}”`)
+    if (item) await badge(tab.id, '✓', '#0c5f63', `KeepTrack: ${t('saved “{name}”', { name: item.title })}`)
   } catch (error) {
     await badge(tab.id, '!', '#a92c22', `KeepTrack: ${error.message}`)
   }
@@ -307,7 +308,7 @@ async function onPlayers({ players }, { tab }) {
   const missing = await notAllowed(players)
   if (missing.length === 0) return
   const names = missing.map((origin) => new URL(origin).hostname).join(', ')
-  await badge(tab.id, '!', '#a92c22', `KeepTrack can’t see the player from ${names}, so your place is not saved. Open KeepTrack here and choose “Allow it”.`)
+  await badge(tab.id, '!', '#a92c22', t('KeepTrack can’t see the player from {names}, so your place is not saved. Open KeepTrack here and choose “Allow it”.', { names }))
 }
 
 /** Opens a link that continues a video. If this browser can't jump there yet, a page explains it and offers what is missing. */
@@ -350,6 +351,14 @@ function startHandOver() {
   return work
 }
 
+/** What the page of the other site is told to show, because it can't load the words itself. */
+const handOverWords = (n) => ({
+  close: t('Close'),
+  ready: t('KeepTrack has {n} titles ready. It adds the file as soon as this page shows its import form. Sign in or open “Import” here if you have to.', { n }),
+  refused: t('This browser does not let KeepTrack fill in the form. Download the file from Connected services in KeepTrack instead.'),
+  done: t('KeepTrack put {n} titles into this form. Check the list and confirm the import here.', { n }),
+})
+
 /** The page may send the person to sign in first, so every page in that tab is tried. */
 async function continueHandOver(tabId) {
   const { handOver } = await ext.storage.session.get('handOver')
@@ -361,8 +370,9 @@ async function continueHandOver(tabId) {
   const { url, titles, name, csv } = handOver.file
   const tab = await ext.tabs.get(tabId)
   if (!tab.url || !belongsTo(siteKey(tab.url), siteKey(url))) return
+  await languageReady
   await ext.scripting.executeScript({ target: { tabId }, files: ['hand-over.js'] })
-  await ext.scripting.executeScript({ target: { tabId }, func: (file) => globalThis.keeptrackHandOver(file), args: [{ url, titles, name, csv }] })
+  await ext.scripting.executeScript({ target: { tabId }, func: (file, words) => globalThis.keeptrackHandOver(file, words), args: [{ url, name, csv }, handOverWords(titles)] })
 }
 
 async function onHandedOver(_message, sender) {
@@ -392,7 +402,7 @@ const handlers = { started: onStarted, playing: onPlaying, players: onPlayers, '
 ext.runtime.onMessage.addListener((message, sender, reply) => {
   const handler = handlers[message.type]
   if (!handler) return false
-  handler(message, sender).then(
+  languageReady.then(() => handler(message, sender)).then(
     (answer) => reply({ ok: true, ...answer }),
     (error) => reply({ ok: false, error: error.message }),
   )

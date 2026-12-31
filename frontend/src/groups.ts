@@ -1,10 +1,24 @@
 import { kindPlurals, kinds } from './format'
-import type { Group, Item } from './types'
+import { t } from './language'
+import type { Group, Item, Kind } from './types'
+
+// Devices with different languages share the groups, so the usual names are stored in English.
+const englishNames: Record<Kind, string> = { anime: 'Anime', tv: 'TV shows', movie: 'Movies', book: 'Books', video: 'Videos', link: 'Bookmarks' }
 
 /** One group for each type. */
-export const usualGroups: Group[] = kinds.map((kind) => ({ id: kind, name: kindPlurals[kind], kinds: [kind], tag: '' }))
+export const usualGroups: Group[] = kinds.map((kind) => ({ id: kind, name: englishNames[kind], kinds: [kind], tag: '' }))
 
 const other: Group = { id: 'other', name: 'Other', kinds: [], tag: '' }
+
+/** The name of a group in the language of the browser, unless the person named it. */
+export const groupName = (group: Group): string => {
+  if (group === other) return t('Other')
+  const kind = kinds.find((k) => k === group.id)
+  return kind && group.name === englishNames[kind] ? kindPlurals[kind] : group.name
+}
+
+/** What to store when the person leaves or enters this name. */
+export const storedName = (group: Group, name: string) => (name === groupName(group) ? group.name : name)
 
 /** The group of an item: the first with one of its tags, or else the one with its type. */
 export const groupOf = (item: Item, groups: Group[]): Group =>

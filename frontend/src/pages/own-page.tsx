@@ -3,7 +3,10 @@ import { Link, useParams } from 'react-router'
 
 import { messageOf } from '../api'
 import { ItemBrowser } from '../components/item-browser'
+import { ButtonLink } from '../components/ui/button'
+import { Words } from '../components/words'
 import { useItems, usePages, useTitle } from '../hooks'
+import { t } from '../language'
 import { isOn } from '../menu'
 
 /** A page that the person made and named. */
@@ -19,22 +22,22 @@ export function OwnPage() {
   if (!page)
     return (
       <p className="muted">
-        This page no longer exists. Your pages are listed in <Link to="/settings#pages">Settings</Link>.
+        <Words text="This page no longer exists. Your pages are listed in <0>Settings</0>." tags={[<Link to="/settings#pages" />]} />
       </p>
     )
   return (
     <>
       <header className="page-head">
         <h1>{page.name}</h1>
-        <Link className="button" to={`/add?page=${page.id}`}>
-          <Plus aria-hidden /> Add to this page
-        </Link>
+        <ButtonLink icon={Plus} to={`/add?page=${page.id}`}>
+          {t('Add to this page')}
+        </ButtonLink>
       </header>
       <ItemBrowser
         key={page.id}
         items={items.data.filter((i) => isOn(i, page))}
         commonTag={page.name}
-        empty="Nothing is on this page yet. Add a title or any web address, or open something in your library and tick this page there."
+        empty={t('Nothing is on this page yet. Add a title or any web address, or open something in your library and tick this page there.')}
       />
     </>
   )

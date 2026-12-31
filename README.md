@@ -11,7 +11,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-dark.jpg">
-  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: three shows that resume at the second where they stopped, a book on page 88, and titles saved for later">
+  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: three shows that resume at the second where they stopped and a book on page 88, each in its group">
 </picture>
 
 ## What it does
@@ -23,6 +23,7 @@
 - **Talks to other services.** AniList, MyAnimeList, Trakt and Simkl sync both ways. Letterboxd, Goodreads, StoryGraph and IMDb files can be imported. [More about services](docs/services.md)
 - **Stays in step.** Every device shows changes at once, and Chrome on Android can install KeepTrack as an app.
 - **Works for a household.** Several people can share one server, each with their own login, library, connected services and browsers.
+- **Speaks your language.** KeepTrack and its extension follow the language of the browser, in 14 languages from Arabic to Turkish. For any other, the translation built into the browser works on its pages.
 - **Stays yours.** One small container and a PostgreSQL database on your own server, with a backup of the whole library as one file.
 
 <picture>

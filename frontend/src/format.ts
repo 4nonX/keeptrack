@@ -1,23 +1,38 @@
+import { locale, t } from './language'
 import type { Item, Kind, Status } from './types'
 
-export const kindNames: Record<Kind, string> = { anime: 'Anime', tv: 'TV show', movie: 'Movie', book: 'Book', video: 'Video', link: 'Bookmark' }
-export const kindPlurals: Record<Kind, string> = { anime: 'Anime', tv: 'TV shows', movie: 'Movies', book: 'Books', video: 'Videos', link: 'Bookmarks' }
+export const kindNames: Record<Kind, string> = {
+  anime: t('Anime'),
+  tv: t('TV show'),
+  movie: t('Movie'),
+  book: t('Book'),
+  video: t('Video'),
+  link: t('Bookmark'),
+}
+export const kindPlurals: Record<Kind, string> = {
+  anime: t('Anime'),
+  tv: t('TV shows'),
+  movie: t('Movies'),
+  book: t('Books'),
+  video: t('Videos'),
+  link: t('Bookmarks'),
+}
 export const kinds: Kind[] = ['anime', 'tv', 'movie', 'book', 'video', 'link']
 export const statusNames: Record<Status, string> = {
-  watching: 'Watching',
-  planned: 'Planned',
-  paused: 'Paused',
-  completed: 'Completed',
-  dropped: 'Dropped',
+  watching: t('Watching'),
+  planned: t('Planned'),
+  paused: t('Paused'),
+  completed: t('Completed'),
+  dropped: t('Dropped'),
 }
 export const statuses: Status[] = ['watching', 'planned', 'paused', 'completed', 'dropped']
 
 const bookStatusNames: Record<Status, string> = {
-  watching: 'Reading',
-  planned: 'Want to read',
-  paused: 'Paused',
-  completed: 'Read',
-  dropped: 'Did not finish',
+  watching: t('Reading'),
+  planned: t('Want to read'),
+  paused: t('Paused'),
+  completed: t('Read'),
+  dropped: t('Did not finish'),
 }
 
 /** A status in the words that fit the type: books are read, not watched. */
@@ -27,7 +42,7 @@ export const statusName = (item: { kind: Kind }, status: Status) => (item.kind =
 export function listStatusName(items: { kind: Kind }[], status: Status): string {
   const books = items.some((i) => i.kind === 'book')
   const others = items.some((i) => i.kind !== 'book')
-  if (books && others && status === 'watching') return 'Watching or reading'
+  if (books && others && status === 'watching') return t('Watching or reading')
   return (books && !others ? bookStatusNames : statusNames)[status]
 }
 
@@ -43,22 +58,14 @@ export function clock(seconds: number): string {
 /** The title together with its version, which tells two cuts of a film apart. */
 export const nameOf = (item: { title: string; version: string }) => (item.version ? `${item.title} (${item.version})` : item.title)
 
-const ordinal = new Intl.PluralRules('en', { type: 'ordinal' })
-const endings: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'st', two: 'nd', few: 'rd' }
-
-/** 1st, 2nd, 3rd and so on. */
-export const nth = (n: number) => `${n}${endings[ordinal.select(n)] ?? 'th'}`
-
 export function episodeLabel(item: { kind: Kind }, season: number, episode: number): string {
-  if (season === 0) return `Special ${episode}`
-  return item.kind === 'tv' ? `Season ${season}, episode ${episode}` : `Episode ${episode}`
+  if (season === 0) return t('Special {episode}', { episode })
+  return item.kind === 'tv' ? t('Season {season}, episode {episode}', { season, episode }) : t('Episode {episode}', { episode })
 }
 
-// The app speaks English, so its dates do too, whatever language the browser has.
-const language = navigator.language.startsWith('en') ? navigator.language : 'en-GB'
-const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
-const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', hour: 'numeric', minute: '2-digit' })
-const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' })
+const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
+const weekday = new Intl.DateTimeFormat(locale, { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })
 
 export function ago(iso: string): string {
   const minutes = (new Date(iso).getTime() - Date.now()) / 60000
@@ -104,10 +111,10 @@ export interface OpenTarget {
 
 /** Where the main button leads: the place where a video was stopped, the next episode when its address is known, or the last page. */
 export function openTarget(item: Item): OpenTarget | null {
-  if (item.resume_url) return { url: item.resume_url, label: `Resume at ${clock(item.position_seconds)}` }
-  if (item.next_url && !caughtUp(item)) return { url: item.next_url, label: `Open episode ${item.link_episode + 1}` }
+  if (item.resume_url) return { url: item.resume_url, label: t('Resume at {time}', { time: clock(item.position_seconds) }) }
+  if (item.next_url && !caughtUp(item)) return { url: item.next_url, label: t('Open episode {episode}', { episode: item.link_episode + 1 }) }
   if (!item.link_url) return null
   const current = unfinished(item)
-  if (current && current.season === item.link_season && current.episode === item.link_episode) return { url: item.link_url, label: `Open episode ${current.episode}` }
-  return { url: item.link_url, label: `Open ${item.link_site}` }
+  if (current && current.season === item.link_season && current.episode === item.link_episode) return { url: item.link_url, label: t('Open episode {episode}', { episode: current.episode }) }
+  return { url: item.link_url, label: t('Open {name}', { name: item.link_site }) }
 }

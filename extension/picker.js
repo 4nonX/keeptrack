@@ -1,6 +1,6 @@
 // Lets the person point at the title, season or episode on a page.
 
-globalThis.keeptrackPick = (field) => {
+globalThis.keeptrackPick = (field, words) => {
   document.querySelector('keeptrack-picker')?.remove()
   const ext = globalThis.browser ?? globalThis.chrome
   const host = document.createElement('keeptrack-picker')
@@ -16,12 +16,10 @@ globalThis.keeptrackPick = (field) => {
   const note = document.createElement('p')
   const text = document.createElement('span')
   const say = (message) => (text.textContent = message)
-  // Phones have no pointer to hover with and no Escape key.
-  const press = matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'
-  say(`${press} the ${field === 'title' ? 'name of the show' : field} on this page.`)
+  say(words.ask)
   const cancel = document.createElement('button')
   cancel.type = 'button'
-  cancel.textContent = 'Stop'
+  cancel.textContent = words.stop
   note.append(text, cancel)
   const frame = document.createElement('div')
   frame.hidden = true
@@ -89,11 +87,11 @@ globalThis.keeptrackPick = (field) => {
     if (!element) return
     const found = element.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)
     if (!found || (field !== 'title' && !/\d/.test(found))) {
-      say(field === 'title' ? `There is no text there. ${press} the name itself.` : `There is no number there. ${press} the ${field} number itself.`)
+      say(words.nothing)
       return
     }
     const answer = await ext.runtime.sendMessage({ type: 'picked', field, selector: selectorFor(element) })
-    finish(answer?.ok ? `Got it: “${found}”. KeepTrack will look there on this site from now on.` : `That could not be saved. ${answer?.error ?? ''}`)
+    finish(answer?.ok ? words.done.replace('{found}', () => found) : `${words.failed} ${answer?.error ?? ''}`)
   }
   cancel.addEventListener('click', stop)
   addEventListener('pointermove', move, true)

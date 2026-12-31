@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 
 import { api } from '../api'
 import { TitleSearch } from '../components/title-search'
+import { Button, ButtonLink } from '../components/ui/button'
+import { FieldLabel } from '../components/ui/field'
+import { Actions } from '../components/ui/layout'
 import { useAction, usePages, useTitle } from '../hooks'
+import { t } from '../language'
 import type { Item, SearchHit, Status } from '../types'
 
 const linkIn = (text: string) => /https?:\/\/\S+/.exec(text)?.[0] ?? ''
 
 export function AddPage() {
-  useTitle('Add')
+  useTitle(t('Add'))
   const [params] = useSearchParams()
   const navigate = useNavigate()
   // Phones put a shared address in either field.
@@ -29,12 +33,12 @@ export function AddPage() {
   const addLink = useAction({
     run: (url: string) => api<{ item: Item; created: boolean }>('POST', '/items', { url, ...(url === shared ? sharedDetails : {}), ...extra }),
     onDone: ({ item }) => show(item, true),
-    done: ({ created }) => (page ? `Added to ${page.name}` : created ? 'Added to your library' : 'Saved to a title you already have'),
+    done: ({ created }) => (page ? t('Added to {name}', { name: page.name ?? '' }) : created ? t('Added to your library') : t('Saved to a title you already have')),
   })
   const addTitle = useAction({
     run: ({ hit, status }: { hit: SearchHit; status: Status }) => api<{ item: Item; created: boolean }>('POST', '/items', { provider: hit.provider, id: hit.id, status, ...extra }),
     onDone: ({ item }) => show(item, false),
-    done: ({ created }) => (page ? `Added to ${page.name}` : created ? 'Added to your library' : 'Already in your library'),
+    done: ({ created }) => (page ? t('Added to {name}', { name: page.name ?? '' }) : created ? t('Added to your library') : t('Already in your library')),
   })
 
   const sent = useRef(false)
@@ -53,40 +57,36 @@ export function AddPage() {
   }
   return (
     <section className="narrow">
-      <h1>{page ? `Add to ${page.name}` : 'Add something to watch or read'}</h1>
-      <form className="add-form" onSubmit={submit}>
-        <label htmlFor="add-text">Title or web address</label>
+      <h1>{page ? t('Add to {name}', { name: page.name ?? '' }) : t('Add something to watch or read')}</h1>
+      <form className="fields" onSubmit={submit}>
+        <FieldLabel htmlFor="add-text">{t('Title or web address')}</FieldLabel>
         <div className="joined">
           <input id="add-text" value={text} onChange={(e) => setText(e.target.value)} autoFocus required autoComplete="off" />
-          <button type="submit" className="button button-main" disabled={addLink.isPending}>
-            {link ? 'Save link' : 'Search'}
-          </button>
+          <Button variant="main" type="submit" disabled={addLink.isPending}>
+            {link ? t('Save link') : t('Search')}
+          </Button>
         </div>
-        <p className="muted">
-          {addLink.isPending ? 'Reading the page…' : 'Any address works: an episode, a YouTube video, or a page you want to come back to.'}
-        </p>
+        <p className="muted">{addLink.isPending ? t('Reading the page…') : t('Any address works: an episode, a YouTube video, or a page you want to come back to.')}</p>
       </form>
       {!link && (
         <TitleSearch
           query={query}
           action={(hit) =>
             hit.known_id && page ? (
-              <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
-                In library, put on this page
-              </button>
+              <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
+                {t('In library, put on this page')}
+              </Button>
             ) : hit.known_id ? (
-              <Link className="button" to={`/item/${hit.known_id}`}>
-                In library
-              </Link>
+              <ButtonLink to={`/item/${hit.known_id}`}>{t('In library')}</ButtonLink>
             ) : (
-              <span className="hit-actions">
-                <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
-                  {hit.kind === 'book' ? 'Want to read' : 'Plan'}
-                </button>
-                <button type="button" className="button" disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'watching' })}>
-                  {hit.kind === 'book' ? 'Reading' : 'Watching'}
-                </button>
-              </span>
+              <Actions>
+                <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'planned' })}>
+                  {hit.kind === 'book' ? t('Want to read') : t('Plan')}
+                </Button>
+                <Button disabled={addTitle.isPending} onClick={() => addTitle.mutate({ hit, status: 'watching' })}>
+                  {hit.kind === 'book' ? t('Reading') : t('Watching')}
+                </Button>
+              </Actions>
             )
           }
         />

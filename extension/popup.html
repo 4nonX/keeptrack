@@ -9,31 +9,31 @@
   </head>
   <body class="popup">
     <p id="message" role="status" hidden></p>
-    <button type="button" id="connect" class="main" hidden>Connect to KeepTrack</button>
+    <button type="button" id="connect" class="main" hidden data-t>Connect to KeepTrack</button>
     <form id="save" hidden>
       <p id="known" class="good" hidden></p>
-      <label>Title <input id="title" required /></label>
+      <label><span data-t>Title</span> <input id="title" required /></label>
       <div class="row">
-        <label>Type <select id="kind"></select></label>
-        <label class="fixed" id="season-field" title="0 for specials">Season <input id="season" type="number" min="0" max="200" /></label>
-        <label class="fixed" id="episode-field">Episode <input id="episode" type="number" min="0" max="10000" step="any" /></label>
-        <label id="version-field">Version <input id="version" maxlength="100" placeholder="Usual" /></label>
+        <label><span data-t>Type</span> <select id="kind"></select></label>
+        <label class="fixed" id="season-field" title="0 for specials" data-t-for="title"><span data-t>Season</span> <input id="season" type="number" min="0" max="200" /></label>
+        <label class="fixed" id="episode-field"><span data-t>Episode</span> <input id="episode" type="number" min="0" max="10000" step="any" /></label>
+        <label id="version-field"><span data-t>Version</span> <input id="version" maxlength="100" placeholder="Usual" data-t-for="placeholder" /></label>
       </div>
-      <p id="learn" class="muted" hidden>KeepTrack will count this title’s later episodes on this site the same way.</p>
+      <p id="learn" class="muted" hidden data-t>KeepTrack will count this title’s later episodes on this site the same way.</p>
       <div class="row">
-        <button type="submit" class="main" value="save">Save</button>
-        <button type="submit" id="done" value="watched">Watched</button>
-        <button type="submit" value="close">Save, close tab</button>
+        <button type="submit" class="main" value="save" data-t>Save</button>
+        <button type="submit" id="done" value="watched" data-t>Watched</button>
+        <button type="submit" value="close" data-t>Save, close tab</button>
       </div>
     </form>
     <div id="site" class="part" hidden>
       <label class="check"><input type="checkbox" id="follow" /> <span id="follow-text"></span></label>
-      <label class="check" id="add-field"><input type="checkbox" id="add" /> Add new titles by itself</label>
-      <p id="player" hidden>
+      <label class="check" id="add-field"><input type="checkbox" id="add" /> <span data-t>Add new titles by itself</span></label>
+      <p id="player" hidden data-t>
         The player on this page comes from <strong id="player-name"></strong>, which KeepTrack can’t see yet. Until you allow it, your place in the video is not saved.
         <button type="button" id="allow-player" class="link">Allow it</button>
       </p>
-      <p class="muted">
+      <p class="muted" data-t>
         Read wrong? Show KeepTrack where to look:
         <button type="button" class="link" data-pick="title">title</button>,
         <button type="button" class="link" data-pick="season">season</button> or
@@ -42,8 +42,8 @@
     </div>
     <div id="send" class="part" hidden></div>
     <div id="more" class="part row" hidden>
-      <button type="button" id="all-tabs">Save open tabs…</button>
-      <button type="button" id="open">Open library</button>
+      <button type="button" id="all-tabs" data-t>Save open tabs…</button>
+      <button type="button" id="open" data-t>Open library</button>
     </div>
   </body>
 </html>
