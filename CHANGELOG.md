@@ -10,6 +10,7 @@ Update the server, then load the new extension from Settings in each browser. Do
 
 ### Added
 
+- The version that runs stands at the bottom of every page, and that of the extension at the bottom of its options.
 - The extension connects with one click. “Connect” opens your KeepTrack, and “Allow” there finishes it, with no code to copy. A browser that lost its connection gets it back the same way and keeps its place in the list. Connection codes still work.
 
 ### Changed
@@ -18,6 +19,7 @@ Update the server, then load the new extension from Settings in each browser. Do
 
 ### Fixed
 
+- Weekdays, dates and times such as “2 minutes ago” no longer appear in the browser’s language in the middle of English sentences.
 - A login to MyAnimeList or AniList that was started more than an hour ago is no longer offered again, only to be refused after you approve it. The form comes back with the reason, and Continue starts a new one.
 
 ## [2.1.0] - 2026-12-30

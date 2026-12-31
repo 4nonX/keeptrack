@@ -54,9 +54,11 @@ export function episodeLabel(item: { kind: Kind }, season: number, episode: numb
   return item.kind === 'tv' ? `Season ${season}, episode ${episode}` : `Episode ${episode}`
 }
 
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long', hour: 'numeric', minute: '2-digit' })
-const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+// The app speaks English, so its dates do too, whatever language the browser has.
+const language = navigator.language.startsWith('en') ? navigator.language : 'en-GB'
+const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
+const weekday = new Intl.DateTimeFormat(language, { weekday: 'long', hour: 'numeric', minute: '2-digit' })
+const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' })
 
 export function ago(iso: string): string {
   const minutes = (new Date(iso).getTime() - Date.now()) / 60000

@@ -120,6 +120,8 @@ $('all-sites').addEventListener('click', async () => {
   await show()
 })
 
+$('version').textContent = `KeepTrack extension ${ext.runtime.getManifest().version}`
+
 // The popup can connect this browser while this page is open.
 ext.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.server || changes.token)) void show()
