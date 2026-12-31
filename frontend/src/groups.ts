@@ -15,7 +15,9 @@ export function grouped(items: Item[], groups: Group[]): { group: Group; items: 
   const byId = new Map<string, Item[]>()
   for (const item of items) {
     const { id } = groupOf(item, groups)
-    byId.set(id, [...(byId.get(id) ?? []), item])
+    const its = byId.get(id)
+    if (its) its.push(item)
+    else byId.set(id, [item])
   }
   return [...groups, other].flatMap((group) => {
     const its = byId.get(group.id)
