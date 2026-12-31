@@ -11,7 +11,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watch-dark.jpg">
-  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: three shows that resume at the second where they stopped, a book on page 88, and titles saved for later">
+  <img src="docs/screenshots/watch-light.jpg" alt="The Watch page: three shows that resume at the second where they stopped and a book on page 88, each in its group">
 </picture>
 
 ## What it does

@@ -14,7 +14,7 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY extension/ extension/
 COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
-ARG VERSION=2.2.0
+ARG VERSION=2.3.0
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/keeptrack ./cmd/keeptrack && mkdir -p /out/data/covers
 
 FROM scratch

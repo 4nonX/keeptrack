@@ -35,8 +35,10 @@
 [hidden] {
   display: none !important;
 }
+/* Chromium shrinks the text of extension pages to three quarters unless they say otherwise. */
 body {
   margin: 0;
+  font: inherit;
 }
 body.popup button:not(.link) {
   white-space: nowrap;
@@ -188,6 +190,7 @@ ul {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  margin-top: var(--space-1);
   font-size: var(--size-s);
 }
 .actions {
