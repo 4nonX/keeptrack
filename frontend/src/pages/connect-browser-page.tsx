@@ -95,19 +95,21 @@ export function ConnectBrowserPage({ status }: { status: ServerStatus }) {
 
   if (allow.isSuccess)
     return (
-      <section className="narrow">
+      <div className="narrow">
         <h1>This browser is connected</h1>
-        <p>Settings lists it as “{allow.data}”.</p>
-        <p>To save your place in videos, the extension also needs access to the sites you watch on. Allow them in its options, all at once or one by one.</p>
-        <div className="row">
-          <button type="button" className="button button-main" onClick={() => tell({ keeptrack: 'options' })}>
-            Open the extension’s options
-          </button>
-          <Link className="button" to="/">
-            Go to my library
-          </Link>
-        </div>
-      </section>
+        <section>
+          <p>Settings lists it as “{allow.data}”.</p>
+          <p>To save your place in videos, the extension also needs access to the sites you watch on. Allow them in its options, all at once or one by one.</p>
+          <div className="row">
+            <button type="button" className="button button-main" onClick={() => tell({ keeptrack: 'options' })}>
+              Open the extension’s options
+            </button>
+            <Link className="button" to="/">
+              Go to my library
+            </Link>
+          </div>
+        </section>
+      </div>
     )
   if (!there)
     return (
@@ -123,27 +125,30 @@ export function ConnectBrowserPage({ status }: { status: ServerStatus }) {
       </section>
     )
   return (
-    <section className="narrow">
+    <div className="narrow">
       <h1>Connect this browser</h1>
-      <p>
-        The KeepTrack extension in this browser gets access to the library of <strong>{status.username}</strong>. You can disconnect it in Settings at any time.
-      </p>
-      <form
-        className="joined"
-        onSubmit={(e) => {
-          e.preventDefault()
-          allow.mutate(null)
-        }}
-      >
-        <input aria-label="Name for this browser" value={name} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
-        <button type="submit" className="button button-main" disabled={allow.isPending || tokens.isPending}>
-          Allow
-        </button>
-      </form>
-      <Outcome action={allow} busy="Connecting." />
-      {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
+      <section>
+        <p>
+          The KeepTrack extension in this browser gets access to the library of <strong>{status.username}</strong>. You can disconnect it in Settings at any time.
+        </p>
+        <p>Name it, so that you recognise it there:</p>
+        <form
+          className="joined"
+          onSubmit={(e) => {
+            e.preventDefault()
+            allow.mutate(null)
+          }}
+        >
+          <input aria-label="Name for this browser" value={name} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
+          <button type="submit" className="button button-main" disabled={allow.isPending || tokens.isPending}>
+            Allow
+          </button>
+        </form>
+        <Outcome action={allow} busy="Connecting." />
+        {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
+      </section>
       {tokens.data && tokens.data.length > 0 && (
-        <>
+        <section>
           <h2>Was it connected before?</h2>
           <p>Then choose it here, and it keeps its place in the list.</p>
           <ul className="links browsers">
@@ -157,8 +162,8 @@ export function ConnectBrowserPage({ status }: { status: ServerStatus }) {
               </li>
             ))}
           </ul>
-        </>
+        </section>
       )}
-    </section>
+    </div>
   )
 }
