@@ -603,6 +603,15 @@ button:disabled {
   padding: 0.6rem 1rem;
   cursor: pointer;
 }
+.kind-tabs .icon-button {
+  flex: none;
+  align-self: center;
+}
+.group-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
 .kind-tabs button:hover {
   color: var(--text);
 }

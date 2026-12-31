@@ -6,8 +6,12 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"keeptrack/internal/detect"
 )
 
 // Look is how the web app presents itself.
@@ -23,10 +27,26 @@ type Look struct {
 	View     string   `json:"view"`
 	Sort     string   `json:"sort"`
 	Home     []string `json:"home"` // sections of the Watch page, in order
+	Groups   []Group  `json:"groups"`
 	CSS      string   `json:"css"`
 }
 
-const maxCSS = 50_000
+// Group is what the library and the Watch page are divided into. An item belongs
+// to the first group with one of its tags, or else to the one with its type.
+// Items without a group are shown under "Other".
+type Group struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Kinds []string `json:"kinds"`
+	Tag   string   `json:"tag"`
+}
+
+const (
+	maxCSS       = 50_000
+	maxGroups    = 40
+	maxGroupText = 40
+	otherGroup   = "other" // the id that the web app uses for items without a group
+)
 
 var (
 	reAccent = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -45,6 +65,51 @@ var (
 	homeSections = []string{"continue", "waiting", "planned", "favorites", "added", "paused", "completed"}
 	defaultHome  = homeSections[:3]
 )
+
+// defaultGroups has one group for each type.
+func defaultGroups() []Group {
+	groups := []Group{}
+	for _, g := range [][2]string{
+		{detect.KindAnime, "Anime"}, {detect.KindTV, "TV shows"}, {detect.KindMovie, "Movies"},
+		{detect.KindBook, "Books"}, {detect.KindVideo, "Videos"}, {detect.KindLink, "Bookmarks"},
+	} {
+		groups = append(groups, Group{ID: g[0], Name: g[1], Kinds: []string{g[0]}})
+	}
+	return groups
+}
+
+// tidyGroups drops groups and types that are unknown, doubled or empty, and reports whether there were any.
+func tidyGroups(groups []Group) (out []Group, known bool) {
+	if groups == nil {
+		return defaultGroups(), true
+	}
+	out, known = []Group{}, true
+	ids, taken := map[string]bool{otherGroup: true, "": true}, map[string]bool{}
+	for _, g := range groups {
+		g.Name, g.Tag = strings.Join(strings.Fields(g.Name), " "), strings.TrimSpace(g.Tag)
+		kinds := []string{}
+		for _, k := range g.Kinds {
+			if !validKind(k) || taken[k] {
+				known = false
+				continue
+			}
+			taken[k] = true
+			kinds = append(kinds, k)
+		}
+		g.Kinds = kinds
+		if ids[g.ID] || len(g.ID) > maxGroupText || g.Name == "" || utf8.RuneCountInString(g.Name) > maxGroupText ||
+			utf8.RuneCountInString(g.Tag) > maxGroupText || strings.Contains(g.Tag, ",") || (g.Tag == "" && len(kinds) == 0) || len(out) == maxGroups {
+			known = false
+			for _, k := range kinds {
+				delete(taken, k)
+			}
+			continue
+		}
+		ids[g.ID] = true
+		out = append(out, g)
+	}
+	return out, known
+}
 
 // tidy replaces what is missing or unknown with defaults and reports whether anything was unknown.
 func (k *Look) tidy() (known bool) {
@@ -76,7 +141,9 @@ func (k *Look) tidy() (known bool) {
 		home = append(home, s)
 	}
 	k.Home = home
-	return known
+	groups, fine := tidyGroups(k.Groups)
+	k.Groups = groups
+	return known && fine
 }
 
 // Look returns the saved look, or the default one.

@@ -207,6 +207,16 @@ export interface Page {
   name?: string
 }
 
+/** What the library and the Watch page are divided into. */
+export interface Group {
+  id: string
+  name: string
+  /** The types that belong to it. */
+  kinds: Kind[]
+  /** Whatever has this tag belongs to it, whatever its type. */
+  tag: string
+}
+
 export interface Look {
   mode: string
   palette: string
@@ -219,5 +229,6 @@ export interface Look {
   view: string
   sort: string
   home: string[]
+  groups: Group[]
   css: string
 }

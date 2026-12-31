@@ -12,7 +12,7 @@ import { Entries } from './poster'
 export function ItemBrowser({ items, commonTag, empty }: { items: Item[]; commonTag?: string; empty: ReactNode }) {
   const { filters, set } = useFilters()
   const { look, change } = useLook()
-  const shown = filtered(items, filters).sort((sorts[filters.sort || look.sort] ?? sorts.recent!).compare)
+  const shown = filtered(items, filters, look.groups).sort((sorts[filters.sort || look.sort] ?? sorts.recent!).compare)
   return (
     <>
       <FilterBar items={items} filters={filters} set={set} usualSort={look.sort} commonTag={commonTag}>
