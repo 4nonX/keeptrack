@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Pencil, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 
 import { api, messageOf } from '../api'
 import { usePages } from '../hooks'
@@ -9,6 +9,10 @@ import { entryOf } from '../menu'
 import type { Page } from '../types'
 import { Dialog } from './dialog'
 import { useToast } from './toast'
+import { Button, IconButton } from './ui/button'
+import { Field, InlineForm } from './ui/field'
+import { Actions, Section } from './ui/layout'
+import { List, ListRow } from './ui/list'
 
 /** Changes the pages. Changes run one after the other, and only the last answer counts. */
 function usePageChange() {
@@ -48,47 +52,36 @@ export function PageSettings() {
     client.setQueryData(['pages'], next)
     change.mutate({ method: 'PUT', body: { order: next.map((p) => p.id) } })
   }
-  const add = (event: FormEvent) => {
-    event.preventDefault()
+  const add = () => {
     change.mutate({ method: 'POST', body: { name } }, { onSuccess: () => setName('') })
   }
   return (
-    <section id="pages">
-      <h2>{t('Pages')}</h2>
+    <Section id="pages" title={t('Pages')}>
       <p>{t('Make pages of your own for bookmarks or anything else, and put all pages in the order you like. Whatever has the name of a page as a tag is on that page.')}</p>
       {pages.isError && <p className="problem">{messageOf(pages.error)}</p>}
-      <ul className="order">
+      <List>
         {list.map((page, index) => {
           const title = entryOf(page).name
           return (
-            <li key={page.id}>
-              <span>{title}</span>
+            <ListRow key={page.id} title={title}>
               {page.name && (
                 <>
-                  <button type="button" className="icon-button" aria-label={t('Rename {name}', { name: title })} onClick={() => setRenaming(page)}>
-                    <Pencil aria-hidden />
-                  </button>
-                  <button type="button" className="icon-button" aria-label={t('Delete {name}', { name: title })} onClick={() => setDeleting(page)}>
-                    <Trash2 aria-hidden />
-                  </button>
+                  <IconButton quiet icon={Pencil} label={t('Rename {name}', { name: title })} onClick={() => setRenaming(page)} />
+                  <IconButton quiet icon={Trash2} label={t('Delete {name}', { name: title })} onClick={() => setDeleting(page)} />
                 </>
               )}
-              <button type="button" className="icon-button" aria-label={t('Move {name} up', { name: title })} disabled={index === 0} onClick={() => move(index, -1)}>
-                <ArrowUp aria-hidden />
-              </button>
-              <button type="button" className="icon-button" aria-label={t('Move {name} down', { name: title })} disabled={index === list.length - 1} onClick={() => move(index, 1)}>
-                <ArrowDown aria-hidden />
-              </button>
-            </li>
+              <IconButton quiet icon={ArrowUp} label={t('Move {name} up', { name: title })} disabled={index === 0} onClick={() => move(index, -1)} />
+              <IconButton quiet icon={ArrowDown} label={t('Move {name} down', { name: title })} disabled={index === list.length - 1} onClick={() => move(index, 1)} />
+            </ListRow>
           )
         })}
-      </ul>
-      <form className="joined" onSubmit={add}>
+      </List>
+      <InlineForm onSubmit={add}>
         <input aria-label={t('Name of the new page')} placeholder={t('Name, such as Recipes')} required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="button" disabled={change.isPending}>
+        <Button type="submit" disabled={change.isPending}>
           {t('Add page')}
-        </button>
-      </form>
+        </Button>
+      </InlineForm>
 
       {renaming && (
         <Dialog title={t('Rename page')} onClose={() => setRenaming(null)}>
@@ -99,29 +92,28 @@ export function PageSettings() {
               change.mutate({ method: 'PATCH', path: `/${renaming.id}`, body: { name: String(new FormData(e.currentTarget).get('name')) } }, { onSuccess: () => setRenaming(null) })
             }}
           >
-            <label>
-              {t('Name')}
+            <Field label={t('Name')}>
               <input name="name" defaultValue={renaming.name} required maxLength={40} />
-            </label>
-            <button type="submit" className="button button-main" disabled={change.isPending}>
-              {t('Save')}
-            </button>
+            </Field>
+            <Actions>
+              <Button variant="main" type="submit" disabled={change.isPending}>
+                {t('Save')}
+              </Button>
+            </Actions>
           </form>
         </Dialog>
       )}
       {deleting && (
         <Dialog title={t('Delete the page “{name}”?', { name: deleting.name ?? '' })} onClose={() => setDeleting(null)}>
           <p>{t('What is on it stays in your library and keeps the tag “{name}”. A new page with that name shows it again.', { name: deleting.name ?? '' })}</p>
-          <div className="dialog-actions">
-            <button type="button" className="button" onClick={() => setDeleting(null)}>
-              {t('Cancel')}
-            </button>
-            <button type="button" className="button button-danger" disabled={change.isPending} onClick={() => change.mutate({ method: 'DELETE', path: `/${deleting.id}` }, { onSuccess: () => setDeleting(null) })}>
+          <Actions>
+            <Button onClick={() => setDeleting(null)}>{t('Cancel')}</Button>
+            <Button variant="danger" disabled={change.isPending} onClick={() => change.mutate({ method: 'DELETE', path: `/${deleting.id}` }, { onSuccess: () => setDeleting(null) })}>
               {t('Delete page')}
-            </button>
-          </div>
+            </Button>
+          </Actions>
         </Dialog>
       )}
-    </section>
+    </Section>
   )
 }

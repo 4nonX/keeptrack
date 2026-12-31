@@ -11,6 +11,13 @@ Update the server, then load the new extension from Settings in each browser. Do
 - KeepTrack and its extension speak the language of the browser: Arabic, Chinese (simplified and traditional), Dutch, English, French, German, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish and Turkish. Dates and numbers follow it, and Arabic runs from right to left. There is nothing to set.
 - In any other language, KeepTrack stays in English and the translation that is built into browsers works on it. Before, it could break the page.
 
+### Changed
+
+- One design for every page and the extension: buttons, fields, tabs and the menu have the same height, lists are built the same way, and distances and text sizes come from one scale. On touch screens everything that can be tapped is larger.
+- The pencil next to the groups looks like it belongs there, and stays in view on a phone, however many groups there are.
+- On a phone, the filters stand in even pairs.
+- If you wrote CSS of your own: the colors and other variables listed under Settings, Customize are the same as before, but some names of classes changed.
+
 ## [2.2.0] - 2026-12-31
 
 Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.

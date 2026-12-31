@@ -1,0 +1,174 @@
+/*
+ * The scales everything is built from. Styles and pages use these names, never sizes of their own.
+ * --bg, --surface, --raised, --line, --text, --muted, --accent, --seen, --radius and --poster are also there for people's own CSS.
+ */
+:root {
+  /* Distances: 1 within a control, 2 between controls, 3 between lines, 4 between blocks, 5 below headers, 6 between sections. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2.5rem;
+  /* From the side of the window to the content. */
+  --edge: clamp(1rem, 4vw, 3rem);
+
+  /* Text */
+  --font: 'Archivo Variable', system-ui, sans-serif;
+  --size-xs: 0.75rem;
+  --size-s: 0.875rem;
+  --size-m: 1rem;
+  --size-l: 1.125rem;
+  --size-xl: 1.375rem;
+  --size-2xl: 2rem;
+  --size-3xl: 2.75rem;
+  --strong: 600;
+  --heading: 700;
+
+  /* Controls: everything that can be clicked or filled in has this height, on its own or in a row with others. */
+  --control: 2.5rem;
+  --control-pad: 0.875rem;
+  --icon: 1.125rem;
+  --box: 1.25rem;
+  --bar: 0.375rem;
+  --focus: 3px solid var(--accent);
+
+  /* Corners, all of them follow the choice on the Customize page. */
+  --corner: 1;
+  --radius-s: calc(5px * var(--corner));
+  --radius: calc(10px * var(--corner));
+  --radius-l: calc(14px * var(--corner));
+
+  /* Covers */
+  --poster: 150px;
+  --thumb: calc(var(--poster) * 0.3);
+}
+/* Fingers need larger targets. */
+@media (pointer: coarse) {
+  :root {
+    --control: 2.75rem;
+    --box: 1.5rem;
+  }
+}
+
+/* Palettes. Each works in light and dark, and can be shown on any element. */
+:root,
+[data-palette='sea'] {
+  --bg: light-dark(#edf2f1, #0f191c);
+  --surface: light-dark(#ffffff, #18272b);
+  --raised: light-dark(#dfe8e6, #22363b);
+  --line: light-dark(#c6d3d0, #2c4349);
+  --text: light-dark(#12262a, #e6efec);
+  --muted: light-dark(#4d6468, #9bb0b1);
+  --accent: light-dark(#0c5f63, #f4bf4f);
+  --seen: light-dark(#d9930d, #f4bf4f);
+  --rest: light-dark(#bccac7, #35505a);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+[data-palette='slate'] {
+  --bg: light-dark(#eceef2, #14161b);
+  --surface: light-dark(#ffffff, #1e2128);
+  --raised: light-dark(#dde1e9, #2b2f39);
+  --line: light-dark(#c4cad6, #383e4b);
+  --text: light-dark(#1a1d26, #e9ebf1);
+  --muted: light-dark(#565d6e, #a3aabb);
+  --accent: light-dark(#3a4db8, #a9b8ff);
+  --seen: light-dark(#7484ea, #a9b8ff);
+  --rest: light-dark(#b9c0cf, #444b5b);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+[data-palette='black'] {
+  --bg: light-dark(#ffffff, #000000);
+  --surface: light-dark(#f3f3f3, #111111);
+  --raised: light-dark(#e6e6e6, #202020);
+  --line: light-dark(#cccccc, #333333);
+  --text: light-dark(#000000, #f5f5f5);
+  --muted: light-dark(#555555, #a8a8a8);
+  --accent: light-dark(#0b57c2, #7fb8ff);
+  --seen: light-dark(#2f7de8, #7fb8ff);
+  --rest: light-dark(#c2c2c2, #454545);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+[data-palette='moss'] {
+  --bg: light-dark(#eef1e6, #141a11);
+  --surface: light-dark(#fbfcf7, #1e271a);
+  --raised: light-dark(#dfe5d2, #2b3725);
+  --line: light-dark(#c5ceb4, #394831);
+  --text: light-dark(#1d2716, #e9efe2);
+  --muted: light-dark(#56634a, #a7b59b);
+  --accent: light-dark(#3f6518, #bfd975);
+  --seen: light-dark(#739c2c, #bfd975);
+  --rest: light-dark(#bcc7a8, #46573c);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+[data-palette='plum'] {
+  --bg: light-dark(#f3eef4, #1a131f);
+  --surface: light-dark(#fefbff, #271d2e);
+  --raised: light-dark(#e7dcea, #372a41);
+  --line: light-dark(#d2c3d7, #483855);
+  --text: light-dark(#2a1a31, #f1e8f4);
+  --muted: light-dark(#675470, #b7a5c0);
+  --accent: light-dark(#7b2f78, #f2a5dc);
+  --seen: light-dark(#c668b4, #f2a5dc);
+  --rest: light-dark(#cdbad3, #56445f);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+[data-palette='rust'] {
+  --bg: light-dark(#f4eeec, #1c1412);
+  --surface: light-dark(#fffcfb, #2a1f1c);
+  --raised: light-dark(#ebdfdb, #3b2c28);
+  --line: light-dark(#d8c6c0, #4e3b35);
+  --text: light-dark(#30201b, #f4eae6);
+  --muted: light-dark(#6e5750, #bda69f);
+  --accent: light-dark(#a33a1b, #ffab82);
+  --seen: light-dark(#d2673c, #ffab82);
+  --rest: light-dark(#d3bfb8, #5c4740);
+  --on-accent: light-dark(#ffffff, #1c1503);
+  --danger: light-dark(#a92c22, #ff9c8c);
+}
+/* A chosen colour is made dark or light enough to stay readable. */
+:root[data-accent] {
+  --accent: light-dark(oklch(from var(--pick) min(l, 0.48) c h), oklch(from var(--pick) max(l, 0.75) c h));
+  --seen: light-dark(oklch(from var(--pick) clamp(0.62, l, 0.74) c h), oklch(from var(--pick) max(l, 0.75) c h));
+}
+:root[data-mode='light'] {
+  color-scheme: light;
+}
+:root[data-mode='dark'] {
+  color-scheme: dark;
+}
+:root[data-corners='square'] {
+  --corner: 0;
+}
+:root[data-corners='round'] {
+  --corner: 1.9;
+}
+:root[data-font='system'] {
+  --font: system-ui, sans-serif;
+}
+:root[data-font='serif'] {
+  --font: 'Iowan Old Style', Charter, 'Bitstream Charter', Cambria, Georgia, serif;
+}
+:root[data-font='mono'] {
+  --font: ui-monospace, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace;
+}
+:root[data-text='small'] {
+  font-size: 14.5px;
+}
+:root[data-text='large'] {
+  font-size: 18px;
+}
+:root[data-text='larger'] {
+  font-size: 20px;
+}
+:root[data-covers='small'] {
+  --poster: 112px;
+}
+:root[data-covers='large'] {
+  --poster: 215px;
+}

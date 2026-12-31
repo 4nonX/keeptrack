@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 import { messageOf } from '../api'
+import { Notice } from './ui/layout'
 
 interface OutcomeProps<R> {
   /** What useAction returned. */
@@ -13,25 +14,25 @@ interface OutcomeProps<R> {
 /** Says next to a button how its action went, and stays until the next try. */
 export function Outcome<R>({ action, busy, children }: OutcomeProps<R>) {
   const { isPending, error, data } = action
-  if (isPending) return busy ? <Notice key="busy">{busy}</Notice> : null
+  if (isPending) return busy ? <Said key="busy">{busy}</Said> : null
   if (error)
     return (
-      <Notice key="error" problem>
+      <Said key="error" problem>
         {messageOf(error)}
-      </Notice>
+      </Said>
     )
-  return data !== undefined && children ? <Notice key="done">{children(data)}</Notice> : null
+  return data !== undefined && children ? <Said key="done">{children(data)}</Said> : null
 }
 
-function Notice({ problem = false, children }: { problem?: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLParagraphElement>(null)
+function Said({ problem = false, children }: { problem?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     // Newer browsers return a promise here, which React would take for a cleanup function.
     void ref.current?.scrollIntoView({ block: 'nearest' })
   }, [])
   return (
-    <p ref={ref} className={problem ? 'notice problem' : 'notice'} role={problem ? 'alert' : 'status'}>
+    <Notice ref={ref} problem={problem} role={problem ? 'alert' : 'status'}>
       {children}
-    </p>
+    </Notice>
   )
 }

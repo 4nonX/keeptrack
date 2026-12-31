@@ -1,11 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link2, Palette } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Outcome } from '../components/outcome'
 import { PageSettings } from '../components/page-settings'
+import { Button, ButtonAnchor, ButtonLink, FileButton } from '../components/ui/button'
+import { Field, InlineForm } from '../components/ui/field'
+import { Actions, Notice, Section } from '../components/ui/layout'
+import { List, ListRow } from '../components/ui/list'
 import { useToast } from '../components/toast'
 import { Words } from '../components/words'
 import { ago, onDate } from '../format'
@@ -23,36 +26,31 @@ export function SettingsPage({ status }: { status: ServerStatus }) {
   return (
     <div className="narrow">
       <h1>{t('Settings')}</h1>
-      <section>
-        <h2>{t('Look and layout')}</h2>
+      <Section title={t('Look and layout')}>
         <p>{t('Colors, fonts, cover size, list view and what the Watch page shows.')}</p>
-        <Link className="button" to="/customize">
-          <Palette aria-hidden /> {t('Customize')}
-        </Link>
-      </section>
+        <ButtonLink icon={Palette} to="/customize">
+          {t('Customize')}
+        </ButtonLink>
+      </Section>
       <PageSettings />
-      <section>
-        <h2>{t('Connected services')}</h2>
+      <Section title={t('Connected services')}>
         <p>{t('Keep AniList, MyAnimeList, Trakt, Simkl, Letterboxd and Goodreads in step with KeepTrack.')}</p>
-        <Link className="button" to="/connections">
-          <Link2 aria-hidden /> {t('Connect services')}
-        </Link>
-      </section>
+        <ButtonLink icon={Link2} to="/connections">
+          {t('Connect services')}
+        </ButtonLink>
+      </Section>
       <Extension />
       <SaveButton />
       <TaughtSites />
       <Backup />
       <Password />
       {status.owner && <People />}
-      <section>
-        <h2>{t('This device')}</h2>
+      <Section title={t('This device')}>
         <p>
           <Words text="Signed in as <0>{name}</0>." tags={[<strong />]} values={{ name: status.username ?? '' }} />
         </p>
-        <button type="button" className="button" onClick={() => signOut.mutate()}>
-          {t('Sign out')}
-        </button>
-      </section>
+        <Button onClick={() => signOut.mutate()}>{t('Sign out')}</Button>
+      </Section>
       <p className="muted credits">
         <a href="https://www.themoviedb.org">
           <img src="/tmdb.svg" alt="TMDB" width="92" height="12" />
@@ -113,8 +111,7 @@ function Extension() {
     done: t('Disconnected'),
   })
   return (
-    <section id="extension">
-      <h2>{t('Browser extension')}</h2>
+    <Section id="extension" title={t('Browser extension')}>
       <p>{t('It saves open tabs and your place in the shows and films in your library, on every site you allow and whichever account you use there.')}</p>
       <h3>Vivaldi, Helium, Chrome, Edge, Brave</h3>
       <ol className="steps">
@@ -160,9 +157,7 @@ function Extension() {
         </li>
       </ol>
       <h3>{t('Android phone: Titanium')}</h3>
-      <p className="muted">
-        {t('Titanium is an open-source browser built on Vanadium, the browser of GrapheneOS, that also runs extensions. Chrome and Vanadium itself don’t run them.')}
-      </p>
+      <p className="muted">{t('Titanium is an open-source browser built on Vanadium, the browser of GrapheneOS, that also runs extensions. Chrome and Vanadium itself don’t run them.')}</p>
       <ol className="steps">
         <li>
           <Words text="Install <0>Titanium</0> and open this page in it." tags={[<a href="https://github.com/jqssun/android-titanium-browser/releases/latest" />]} />
@@ -201,9 +196,15 @@ function Extension() {
         <li>{t('After an update of KeepTrack, upload the new .xpi there as a new version, and install the signed file over the old one.')}</li>
       </ol>
       <h3>{t('Update the extension')}</h3>
-      <p>{t('Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.')}</p>
+      <p>
+        {t(
+          'Install the new version with the same steps as above. Vivaldi, Helium, Chrome, Edge and Brave load it from its own new folder, Floorp and Firefox install it over the old one. The browser stays connected. Don’t remove the old version first, because browsers then delete the connection and the extension’s settings with it.',
+        )}
+      </p>
       <p className="muted">
-        {t('One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Connect the new version, choose that browser from the list, allow your sites there again, and then remove the old one.')}
+        {t(
+          'One exception: in Vivaldi, Helium, Chrome, Edge, Brave and Titanium, versions before 2.0 show up next to the new one. Connect the new version, choose that browser from the list, allow your sites there again, and then remove the old one.',
+        )}
       </p>
       <p className="muted">
         <Words
@@ -212,23 +213,25 @@ function Extension() {
         />
       </p>
       <h3>{t('Connect it')}</h3>
-      <p>{t('Choose “Connect” on the page that opens when the extension is installed, or in its window in the toolbar or menu. This KeepTrack then opens, and you choose “Allow”. A browser that lost its connection gets it back the same way: choose it from the list there.')}</p>
+      <p>
+        {t(
+          'Choose “Connect” on the page that opens when the extension is installed, or in its window in the toolbar or menu. This KeepTrack then opens, and you choose “Allow”. A browser that lost its connection gets it back the same way: choose it from the list there.',
+        )}
+      </p>
       <h3>{t('Connection code')}</h3>
-      <p>{t('The way by hand, for example if a browser reaches KeepTrack under another address than the one you downloaded the extension from. Create a code and paste it into the extension’s options.')}</p>
-      <form
-        className="joined"
-        onSubmit={(e) => {
-          e.preventDefault()
-          create.mutate()
-        }}
-      >
+      <p>
+        {t(
+          'The way by hand, for example if a browser reaches KeepTrack under another address than the one you downloaded the extension from. Create a code and paste it into the extension’s options.',
+        )}
+      </p>
+      <InlineForm onSubmit={() => create.mutate()}>
         <input aria-label={t('Name for this browser')} placeholder={t('Name, such as Laptop')} value={name} onChange={(e) => setName(e.target.value)} />
-        <button type="submit" className="button button-main" disabled={create.isPending}>
+        <Button variant="main" type="submit" disabled={create.isPending}>
           {t('Create code')}
-        </button>
-      </form>
+        </Button>
+      </InlineForm>
       {shown && (
-        <div className="notice">
+        <Notice>
           <p>
             <Words
               text="This is the code of <0>{name}</0>. Open KeepTrack from this browser’s toolbar or menu and choose “Connect”, or paste the code into the extension of another browser. It gives access to your library, so keep it private."
@@ -238,30 +241,28 @@ function Extension() {
           </p>
           <div className="joined">
             <input readOnly data-keeptrack-code aria-label={t('Connection code')} value={shown.code} onFocus={(e) => e.target.select()} />
-            <button type="button" className="button" onClick={() => void copy(shown.code)}>
-              {t('Copy')}
-            </button>
+            <Button onClick={() => void copy(shown.code)}>{t('Copy')}</Button>
           </div>
-        </div>
+        </Notice>
       )}
       {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
-      <ul className="links browsers">
+      <List>
         {(tokens.data ?? []).map((token) => (
-          <li key={token.id}>
-            <strong>{token.name}</strong>
-            <span className="muted">{token.last_used_at ? t('last used {when}', { when: ago(token.last_used_at) }) : t('created {date}, not used yet', { date: onDate(token.created_at) })}</span>
-            <div className="row">
-              <button type="button" className="button" aria-label={t('Copy code of {name}', { name: token.name })} disabled={grab.isPending} onClick={() => grab.mutate(token)}>
-                {t('Copy code')}
-              </button>
-              <button type="button" className="button" aria-label={t('Disconnect {name}', { name: token.name })} onClick={() => remove.mutate(token.id)}>
-                {t('Disconnect')}
-              </button>
-            </div>
-          </li>
+          <ListRow
+            key={token.id}
+            title={token.name}
+            note={token.last_used_at ? t('last used {when}', { when: ago(token.last_used_at) }) : t('created {date}, not used yet', { date: onDate(token.created_at) })}
+          >
+            <Button aria-label={t('Copy code of {name}', { name: token.name })} disabled={grab.isPending} onClick={() => grab.mutate(token)}>
+              {t('Copy code')}
+            </Button>
+            <Button aria-label={t('Disconnect {name}', { name: token.name })} onClick={() => remove.mutate(token.id)}>
+              {t('Disconnect')}
+            </Button>
+          </ListRow>
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   )
 }
 
@@ -287,27 +288,24 @@ function People() {
     add.mutate({ username: String(data.get('username')), password: String(data.get('password')) }, { onSuccess: () => form.reset() })
   }
   return (
-    <section aria-label={t('People')}>
-      <h2>{t('People')}</h2>
+    <Section aria-label={t('People')} title={t('People')}>
       <p>{t('Everyone signs in with a name of their own and has their own library, connected services, browsers and look. Nobody sees another person’s library here.')}</p>
       {people.isError && <p className="problem">{messageOf(people.error)}</p>}
-      <ul className="links">
+      <List>
         {(people.data ?? []).map((p) => (
-          <li key={p.id}>
-            <strong>{p.username}</strong>
-            <span className="muted">{p.owner ? t('you, the owner of this server') : t('added {date}', { date: onDate(p.created_at) })}</span>
+          <ListRow key={p.id} title={p.username} note={p.owner ? t('you, the owner of this server') : t('added {date}', { date: onDate(p.created_at) })}>
             {!p.owner && leaving !== p.id && (
-              <button type="button" className="button" aria-label={t('Remove {name}', { name: p.username })} onClick={() => setLeaving(p.id)}>
+              <Button aria-label={t('Remove {name}', { name: p.username })} onClick={() => setLeaving(p.id)}>
                 {t('Remove')}
-              </button>
+              </Button>
             )}
-          </li>
+          </ListRow>
         ))}
-      </ul>
+      </List>
       {people.data
         ?.filter((p) => p.id === leaving)
         .map((p) => (
-          <div className="notice" key={p.id} role="alert">
+          <Notice key={p.id} role="alert">
             <p>
               <Words
                 text="This deletes the library and the login of <0>{name}</0> for good. If they want to keep it, they can download a backup in their settings first."
@@ -315,31 +313,29 @@ function People() {
                 values={{ name: p.username }}
               />
             </p>
-            <div className="row">
-              <button type="button" className="button button-danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
+            <Actions>
+              <Button variant="danger" disabled={remove.isPending} onClick={() => remove.mutate(p.id)}>
                 {t('Delete {name} and their library', { name: p.username })}
-              </button>
-              <button type="button" className="button" onClick={() => setLeaving('')}>
-                {t('Keep')}
-              </button>
-            </div>
-          </div>
+              </Button>
+              <Button onClick={() => setLeaving('')}>{t('Keep')}</Button>
+            </Actions>
+          </Notice>
         ))}
       <form className="fields" onSubmit={submit}>
-        <label>
-          {t('Name of the new person')}
+        <Field label={t('Name of the new person')}>
           <input name="username" autoComplete="off" maxLength={100} required />
-        </label>
-        <label>
-          {t('Their first password')}
+        </Field>
+        <Field label={t('Their first password')}>
           <input name="password" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-        <button type="submit" className="button" disabled={add.isPending}>
-          {t('Add person')}
-        </button>
+        </Field>
+        <Actions>
+          <Button type="submit" disabled={add.isPending}>
+            {t('Add person')}
+          </Button>
+        </Actions>
       </form>
       <p className="muted">{t('Tell them the password. They can change it in their own settings.')}</p>
-    </section>
+    </Section>
   )
 }
 
@@ -358,17 +354,18 @@ function SaveButton() {
   // React refuses to write script addresses, and this one is meant to be kept as a bookmark.
   const attach = (link: HTMLAnchorElement | null) => link?.setAttribute('href', code)
   return (
-    <section id="save-button">
-      <h2>{t('Any other browser')}</h2>
+    <Section id="save-button" title={t('Any other browser')}>
       <p>
-        {t('Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode and, where it can see the player, the time. It needs no extension, but it can’t follow a video while you watch. After a “Resume” link, click it once to jump to the saved time.')}
+        {t(
+          'Drag this button to your bookmarks bar. On any page, click it to save that page here, with its episode and, where it can see the player, the time. It needs no extension, but it can’t follow a video while you watch. After a “Resume” link, click it once to jump to the saved time.',
+        )}
       </p>
-      <a ref={attach} className="button" onClick={(event) => event.preventDefault()}>
+      <ButtonAnchor ref={attach} onClick={(event) => event.preventDefault()}>
         {t('Save to KeepTrack')}
-      </a>
+      </ButtonAnchor>
       <p className="muted">{t('If dragging doesn’t work, make a new bookmark and paste this as its address:')}</p>
       <input readOnly aria-label={t('Bookmark address')} value={code} onFocus={(event) => event.target.select()} />
-    </section>
+    </Section>
   )
 }
 
@@ -382,52 +379,36 @@ function TaughtSites() {
   })
   if (!rules.data?.length) return null
   return (
-    <section>
-      <h2>{t('Sites you taught')}</h2>
+    <Section title={t('Sites you taught')}>
       <p className="muted">{t('On these sites you pointed out where the title or episode is shown.')}</p>
-      <ul className="links">
+      <List>
         {rules.data.map((r) => (
-          <li key={r.site}>
-            <strong>{r.site}</strong>
-            <span />
-            <button type="button" className="button" onClick={() => forget.mutate(r.site)}>
-              {t('Forget')}
-            </button>
-          </li>
+          <ListRow key={r.site} title={r.site}>
+            <Button onClick={() => forget.mutate(r.site)}>{t('Forget')}</Button>
+          </ListRow>
         ))}
-      </ul>
-    </section>
+      </List>
+    </Section>
   )
 }
 
 function Backup() {
   const restore = useAction({ run: async (file: File) => api<ImportSummary>('POST', '/restore', file), done: t('Backup restored'), quiet: true })
   return (
-    <section>
-      <h2>{t('Backup')}</h2>
+    <Section title={t('Backup')}>
       <p className="muted">{t('The file holds your whole library, but not the logins of connected services. Restoring adds what is missing and leaves existing items alone.')}</p>
-      <div className="row">
-        <a className="button" href="/api/v1/export" download>
+      <Actions>
+        <ButtonAnchor href="/api/v1/export" download>
           {t('Download backup')}
-        </a>
-        <label className="button file-button">
+        </ButtonAnchor>
+        <FileButton accept=".json" disabled={restore.isPending} onFile={(file) => restore.mutate(file)}>
           {restore.isPending ? t('Restoring…') : t('Restore a backup')}
-          <input
-            type="file"
-            accept=".json"
-            disabled={restore.isPending}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              e.target.value = ''
-              if (file) restore.mutate(file)
-            }}
-          />
-        </label>
-      </div>
+        </FileButton>
+      </Actions>
       <Outcome action={restore} busy={t('Restoring your backup. A large one can take a few minutes.')}>
         {(summary) => t('{n} items restored, {skipped} already here.', { n: summary.added, skipped: summary.skipped })}
       </Outcome>
-    </section>
+    </Section>
   )
 }
 
@@ -445,22 +426,21 @@ function Password() {
     change.mutate({ current: String(data.get('current')), new: String(data.get('new')) }, { onSuccess: () => form.reset() })
   }
   return (
-    <section>
-      <h2>{t('Password')}</h2>
+    <Section title={t('Password')}>
       <p>{t('A new password signs out your other devices and disconnects the extension in every browser. Connect it again afterwards.')}</p>
       <form className="fields" onSubmit={submit}>
-        <label>
-          {t('Current password')}
+        <Field label={t('Current password')}>
           <input name="current" type="password" autoComplete="current-password" required />
-        </label>
-        <label>
-          {t('New password')}
+        </Field>
+        <Field label={t('New password')}>
           <input name="new" type="password" autoComplete="new-password" minLength={8} required />
-        </label>
-        <button type="submit" className="button" disabled={change.isPending}>
-          {t('Change password')}
-        </button>
+        </Field>
+        <Actions>
+          <Button type="submit" disabled={change.isPending}>
+            {t('Change password')}
+          </Button>
+        </Actions>
       </form>
-    </section>
+    </Section>
   )
 }

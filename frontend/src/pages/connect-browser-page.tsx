@@ -4,6 +4,10 @@ import { Link } from 'react-router'
 
 import { api, messageOf } from '../api'
 import { Outcome } from '../components/outcome'
+import { Button, ButtonLink } from '../components/ui/button'
+import { InlineForm } from '../components/ui/field'
+import { Actions, Section } from '../components/ui/layout'
+import { List, ListRow } from '../components/ui/list'
 import { Words } from '../components/words'
 import { ago } from '../format'
 import { useAction, useTitle } from '../hooks'
@@ -102,14 +106,12 @@ export function ConnectBrowserPage({ status }: { status: ServerStatus }) {
         <section>
           <p>{t('Settings lists it as “{name}”.', { name: allow.data })}</p>
           <p>{t('To save your place in videos, the extension also needs access to the sites you watch on. Allow them in its options, all at once or one by one.')}</p>
-          <div className="row">
-            <button type="button" className="button button-main" onClick={() => tell({ keeptrack: 'options' })}>
+          <Actions>
+            <Button variant="main" onClick={() => tell({ keeptrack: 'options' })}>
               {t('Open the extension’s options')}
-            </button>
-            <Link className="button" to="/">
-              {t('Go to my library')}
-            </Link>
-          </div>
+            </Button>
+            <ButtonLink to="/">{t('Go to my library')}</ButtonLink>
+          </Actions>
         </section>
       </div>
     )
@@ -141,37 +143,28 @@ export function ConnectBrowserPage({ status }: { status: ServerStatus }) {
           />
         </p>
         <p>{t('Name it, so that you recognise it there:')}</p>
-        <form
-          className="joined"
-          onSubmit={(e) => {
-            e.preventDefault()
-            allow.mutate(null)
-          }}
-        >
+        <InlineForm onSubmit={() => allow.mutate(null)}>
           <input aria-label={t('Name for this browser')} value={name} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
-          <button type="submit" className="button button-main" disabled={allow.isPending || tokens.isPending}>
+          <Button variant="main" type="submit" disabled={allow.isPending || tokens.isPending}>
             {t('Allow')}
-          </button>
-        </form>
+          </Button>
+        </InlineForm>
         <Outcome action={allow} busy={t('Connecting.')} />
         {tokens.isError && <p className="problem">{messageOf(tokens.error)}</p>}
       </section>
       {tokens.data && tokens.data.length > 0 && (
-        <section>
-          <h2>{t('Was it connected before?')}</h2>
+        <Section title={t('Was it connected before?')}>
           <p>{t('Then choose it here, and it keeps its place in the list.')}</p>
-          <ul className="links browsers">
+          <List>
             {tokens.data.map((token) => (
-              <li key={token.id}>
-                <strong>{token.name}</strong>
-                <span className="muted">{token.last_used_at ? t('last used {when}', { when: ago(token.last_used_at) }) : t('not used yet')}</span>
-                <button type="button" className="button" aria-label={t('This is {name}', { name: token.name })} disabled={allow.isPending} onClick={() => allow.mutate(token)}>
+              <ListRow key={token.id} title={token.name} note={token.last_used_at ? t('last used {when}', { when: ago(token.last_used_at) }) : t('not used yet')}>
+                <Button aria-label={t('This is {name}', { name: token.name })} disabled={allow.isPending} onClick={() => allow.mutate(token)}>
                   {t('This one')}
-                </button>
-              </li>
+                </Button>
+              </ListRow>
             ))}
-          </ul>
-        </section>
+          </List>
+        </Section>
       )}
     </div>
   )

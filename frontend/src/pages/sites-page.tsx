@@ -5,6 +5,8 @@ import { Link } from 'react-router'
 import { messageOf } from '../api'
 import { Cover } from '../components/cover'
 import { ago, nameOf } from '../format'
+import { Select } from '../components/ui/field'
+import { List, ListRow } from '../components/ui/list'
 import { Words } from '../components/words'
 import { useItems, useSites, useTitle } from '../hooks'
 import { locale, t } from '../language'
@@ -43,31 +45,27 @@ export function SitesPage() {
         <>
           <div className="filters">
             <input type="search" placeholder={t('Filter by name')} aria-label={t('Filter')} value={query} onChange={(e) => setQuery(e.target.value)} />
-            <select aria-label={t('Sort by')} value={order} onChange={(e) => setOrder(e.target.value)}>
+            <Select aria-label={t('Sort by')} value={order} onChange={(e) => setOrder(e.target.value)}>
               {Object.entries(orders).map(([key, o]) => (
                 <option key={key} value={key}>
                   {o.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           {shown.length === 0 && <p className="muted">{t('No site has that name.')}</p>}
-          <ul className="sites">
+          <List className="sites">
             {shown.map((s) => (
-              <li key={s.site}>
-                <div>
+              <ListRow
+                key={s.site}
+                title={
                   <a className="site-home" href={s.url} target="_blank" rel="noreferrer">
                     {s.site}
                     <ExternalLink aria-hidden />
                   </a>
-                  <p className="muted">
-                    <Words
-                      text="<0>{n} titles</0>, last visited {when}"
-                      tags={[<Link to={`/library?site=${encodeURIComponent(s.site)}`} />]}
-                      values={{ n: s.titles, when: ago(s.visited_at) }}
-                    />
-                  </p>
-                </div>
+                }
+                note={<Words text="<0>{n} titles</0>, last visited {when}" tags={[<Link to={`/library?site=${encodeURIComponent(s.site)}`} />]} values={{ n: s.titles, when: ago(s.visited_at) }} />}
+              >
                 <div className="site-covers">
                   {(titles.get(s.site) ?? []).slice(0, 4).map((item) => (
                     <Link key={item.id} to={`/item/${item.id}`} title={nameOf(item)} aria-label={nameOf(item)}>
@@ -75,9 +73,9 @@ export function SitesPage() {
                     </Link>
                   ))}
                 </div>
-              </li>
+              </ListRow>
             ))}
-          </ul>
+          </List>
         </>
       )}
     </div>
