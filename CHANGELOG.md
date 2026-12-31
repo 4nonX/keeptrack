@@ -13,7 +13,7 @@ Update the server, then load the new extension from Settings in each browser. Do
 
 ### Changed
 
-- One design for every page and the extension: buttons, fields, tabs and the menu have the same height, lists are built the same way, and distances and text sizes come from one scale. On touch screens everything that can be tapped is larger.
+- One design for every page and the extension: buttons, fields, tabs and the menu have the same height, lists are built the same way, and distances and text sizes come from one scale. On touch screens buttons, tabs and fields are larger.
 - The pencil next to the groups looks like it belongs there, and stays in view on a phone, however many groups there are.
 - On a phone, the filters stand in even pairs.
 - If you wrote CSS of your own: the colors and other variables listed under Settings, Customize are the same as before, but some names of classes changed.
