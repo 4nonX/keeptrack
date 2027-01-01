@@ -2,6 +2,8 @@
 
 Settings has the download and the steps. Once the extension is installed, choose “Connect” on the page that opens, or in its window in the toolbar or menu. Your KeepTrack opens, and you choose “Allow” there. The download holds the address of your server, so the extension knows where to go. If you upload the file to Mozilla for signing, that address goes with it.
 
+KeepTrack speaks the language of your browser. This page uses the English names of its buttons.
+
 If a browser reaches KeepTrack under another address than the one you downloaded the extension from, create a connection code in Settings and paste it into the extension’s options. Then:
 
 - **Save your open tabs:** click the KeepTrack button, then “Save open tabs…”. Check the list and choose “Save and close tabs”.

@@ -261,6 +261,9 @@ if (typeof globalThis.keeptrackWatching !== 'function' || !globalThis.keeptrackW
   const timer = setInterval(check, checkEvery * 1000)
   const leave = () => {
     if (current && !gone(current.video) && current.key === keyOf(current.video)) current.position = current.video.currentTime
+    // The report can get lost while the page closes. The background script then saves what it was told last, so that has to be
+    // just as new. A paused video is saved already, and something else may have been watched since.
+    if (current && !current.resume && current.position !== current.reported) tell()
     report(true)
   }
   addEventListener('pagehide', () => {

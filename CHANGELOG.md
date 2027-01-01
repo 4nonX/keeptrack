@@ -2,7 +2,7 @@
 
 What changed in each version of KeepTrack. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [2.3.0] - 2026-12-31
+## [2.3.0] - 2027-01-01
 
 Update the server, then load the new extension from Settings in each browser. Don't remove the old one first, so that the browser stays connected: [how to update the extension](docs/browsers.md#update-the-extension). The database stays as it is.
 
@@ -18,6 +18,10 @@ Update the server, then load the new extension from Settings in each browser. Do
 - On a phone, the filters stand in even pairs, and the menu fills the width.
 - The text of the extension is as large in Vivaldi, Helium, Chrome, Edge and Brave as it already was in Firefox and Floorp.
 - If you wrote CSS of your own: the colors and other variables listed under Settings, Customize are the same as before, but some names of classes changed.
+
+### Fixed
+
+- Closing a tab while a video plays saves the exact second, even if the browser drops the last message of the page. Firefox sometimes does, and the saved position was then up to a second old.
 
 ## [2.2.0] - 2026-12-31
 
